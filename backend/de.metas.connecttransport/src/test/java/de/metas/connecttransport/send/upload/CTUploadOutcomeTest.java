@@ -94,12 +94,9 @@ public class CTUploadOutcomeTest
 
 		final CTUploadOutcome outcome = CTUploadOutcome.of(http(500, body));
 
-		assertThat(outcome.describeFailedSteps())
-				.contains("20261123-N-17-D-0-90001")
-				.doesNotContain("A_2026")
-				.contains("Unknown ORDER_KEY")
-				.contains("Tour 4")
-				.contains("TOUR_NAME too long");
+		assertThat(outcome.describeFailedOrders()).isEqualTo("20261123-N-17-D-0-90001 (1302): Unknown ORDER_KEY");
+		assertThat(outcome.describeFailedTours()).isEqualTo("Tour 4 (20015): TOUR_NAME too long");
+		assertThat(outcome.toStoredMessage()).isEqualTo("Import failed for orders: 20261123-N-17-D-0-90001 (1302): Unknown ORDER_KEY; tours: Tour 4 (20015): TOUR_NAME too long");
 	}
 
 	@Test
@@ -199,7 +196,8 @@ public class CTUploadOutcomeTest
 		final CTUploadOutcome outcome = CTUploadOutcome.of(http(500, body));
 
 		assertThat(outcome.getFailedSteps()).hasSize(1);
-		assertThat(outcome.describeFailedSteps()).contains("K9").doesNotContain("Z_K9").contains("Bad stop");
+		assertThat(outcome.describeFailedOrders()).isEqualTo("K9 (1304): Bad stop");
+		assertThat(outcome.describeFailedTours()).isEqualTo("-");
 	}
 
 	/** No failing step found in a structure nobody expected: the notice still says something (an excerpt), not an empty list. */
@@ -210,7 +208,9 @@ public class CTUploadOutcomeTest
 
 		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.PARTLY_IMPORTED);
 		assertThat(outcome.getFailedSteps()).isEmpty();
-		assertThat(outcome.describeFailedSteps()).contains("unexpected shape");
+		assertThat(outcome.hasFailedSteps()).isFalse();
+		assertThat(outcome.describeResultExcerpt()).isEqualTo("\"unexpected shape\"");
+		assertThat(outcome.toStoredMessage()).isEqualTo("Import failed: \"unexpected shape\"");
 	}
 
 	/**
@@ -253,7 +253,7 @@ public class CTUploadOutcomeTest
 
 		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.PARTLY_IMPORTED);
 		assertThat(outcome.getFailedSteps()).hasSize(1);
-		assertThat(outcome.describeFailedSteps()).isEqualTo("M0999 (1302): Der Auftrag wurde nicht gefunden");
+		assertThat(outcome.describeFailedOrders()).isEqualTo("M0999 (1302): Der Auftrag wurde nicht gefunden");
 	}
 
 	/** The step of a tour that would exceed 2,500 stops carries {@code code = MAX_TOUR_STOPS_EXCEEDED}, possibly without an {@code error}. */
@@ -267,6 +267,25 @@ public class CTUploadOutcomeTest
 
 		assertThat(outcome.getFailedSteps()).hasSize(1);
 		assertThat(outcome.getFailedSteps().get(0).getTourRef()).isEqualTo("Tour 7");
-		assertThat(outcome.describeFailedSteps()).contains("Tour 7").contains("MAX_TOUR_STOPS_EXCEEDED");
+		assertThat(outcome.describeFailedTours()).isEqualTo("Tour 7 (MAX_TOUR_STOPS_EXCEEDED): MAX_TOUR_STOPS_EXCEEDED");
+		assertThat(outcome.describeFailedOrders()).isEqualTo("-");
+	}
+
+	/** Any status of the 4xx class other than 408 and 429 is refused for good, also one that has no name (e.g. 499) */
+	@Test
+	public void unnamed4xxStatus_isRefusedForGood()
+	{
+		assertThat(CTUploadOutcome.of(http(499, "{\"reason\":\"Client closed request\"}")).getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_FINAL);
+		assertThat(CTUploadOutcome.of(http(408, "{\"reason\":\"Timeout\"}")).getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		assertThat(CTUploadOutcome.of(http(429, "{\"reason\":\"Too many\"}")).getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		assertThat(CTUploadOutcome.of(http(599, "{\"reason\":\"Unnamed\"}")).getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+	}
+
+	/** An upload without response that did not reach Connect-Transport completely is a transport failure of the upload; a plain message is not. */
+	@Test
+	public void isUploadTransportFailure()
+	{
+		assertThat(CTUploadOutcome.of(NO_RESPONSE).isUploadTransportFailure()).isTrue();
+		assertThat(CTUploadOutcome.of(null).isUploadTransportFailure()).isFalse();
 	}
 }

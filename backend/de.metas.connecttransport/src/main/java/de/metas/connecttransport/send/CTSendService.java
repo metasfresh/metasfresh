@@ -484,7 +484,8 @@ public class CTSendService
 		final List<CTStop> builtStops = stopBuilder.build(selection.getSelected());
 		// CT does not truncate: a stop with a longer name or address would not be created there (and its earlier version deleted), so it is
 		// left out here, neither keyed nor in the snapshot (thus never locked), and stays open for a later send once the master data is fixed
-		final CTStopJsonMapper.StopsOverLimit overLimit = stopJsonMapper.getStopsOverLimit(builtStops);
+		final CTStopJsonMapper.StopsCheck stopsCheck = stopJsonMapper.checkStops(builtStops);
+		final CTStopJsonMapper.StopsOverLimit overLimit = stopsCheck.getOverLimit();
 		if (dueSend.isFinal() && !overLimit.getNameTooLong().isEmpty())
 		{
 			notifier.notifyNameTooLong(dueSend, getOrderDocumentNos(getScheduleIds(overLimit.getNameTooLong())), CTStopJsonMapper.MAX_NAME_LENGTH);
@@ -495,13 +496,9 @@ public class CTSendService
 		}
 		final List<CTStop> stops = builtStops.stream().filter(stop -> !overLimit.contains(stop)).collect(ImmutableList.toImmutableList());
 		// not held back, but the dispatcher is told: the place ID of such a stop is the customer number only
-		if (dueSend.isFinal())
+		if (dueSend.isFinal() && !stopsCheck.getAddressesWithoutPostal().isEmpty())
 		{
-			final List<String> withoutPostal = stopJsonMapper.describeStopsWithoutPostal(stops);
-			if (!withoutPostal.isEmpty())
-			{
-				notifier.notifyPostalMissing(dueSend, withoutPostal);
-			}
+			notifier.notifyPostalMissing(dueSend, stopsCheck.getAddressesWithoutPostal());
 		}
 
 		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, stops.size(), fileSendId);

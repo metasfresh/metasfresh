@@ -2,7 +2,6 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
@@ -14,7 +13,6 @@ import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.PInstanceId;
 import de.metas.shipping.ShipperId;
@@ -98,12 +96,17 @@ public class CTLockTest
 
 	private CTUploadResultService newUploadResults()
 	{
-		return new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository());
+		return testServices().newUploadResultService();
 	}
 
 	private CTSendService newSendService()
 	{
-		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), newUploadResults());
+		return testServices().newSendService(newUploadResults());
+	}
+
+	private CTSendTestServices testServices()
+	{
+		return CTSendTestServices.builder().notifier(notifier).runLock(runLock).build();
 	}
 
 	// ---------------------------------------------------------------- success callback

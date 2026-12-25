@@ -35,7 +35,6 @@ import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.notification.INotificationBL;
@@ -177,8 +176,9 @@ public class CTSendServiceTest
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		sendRepository = new CTSendRepository();
-		uploadResults = new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository());
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), uploadResults);
+		final CTSendTestServices services = testServices().selector(selector).planningEnsurer(planningEnsurer).sendRepository(sendRepository).build();
+		uploadResults = services.newUploadResultService();
+		service = services.newSendService(uploadResults);
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -942,7 +942,13 @@ public class CTSendServiceTest
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
 		// the file is built (to check it has data rows) before the export: from the send's snapshot, empty here
 		Mockito.when(stubbedSelector.getLines(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(ImmutableMap.of());
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+		return testServices().selector(stubbedSelector).planningEnsurer(new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository())).build().newSendService();
+	}
+
+	/** the collaborators every service of this test shares: the stub invoker, the notifier mock, the run lock spy and the invoice e-mail stub */
+	private CTSendTestServices.CTSendTestServicesBuilder testServices()
+	{
+		return CTSendTestServices.builder().invoker(invoker).notifier(notifier).runLock(runLock).invoiceEmailSource(invoiceEmailSource);
 	}
 
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain
@@ -1676,14 +1682,14 @@ public class CTSendServiceTest
 		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), withoutPostal.location.getC_BPartner_Location_ID());
 		final BPartnerLocationId otherLocationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), otherWithoutPostal.location.getC_BPartner_Location_ID());
 
-		final List<String> texts = new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource).describeStopsWithoutPostal(ImmutableList.of(
+		final List<String> texts = new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource).checkStops(ImmutableList.of(
 				stopOf(locationId, CTDirection.DELIVERY, "ORD-DELIVERY"),
 				stopOf(otherLocationId, CTDirection.DELIVERY, "ORD-OTHER"),
-				stopOf(locationId, CTDirection.PICKUP, "ORD-RETURN")));
+				stopOf(locationId, CTDirection.PICKUP, "ORD-RETURN"))).getAddressesWithoutPostal();
 
 		assertThat(texts).hasSize(2);
-		assertThat(texts.get(0)).contains("Postfreie Strasse 7").contains("ORD-DELIVERY").contains("ORD-RETURN").doesNotContain("ORD-OTHER");
-		assertThat(texts.get(1)).contains("Andere Strasse 9").contains("ORD-OTHER");
+		assertThat(texts.get(0)).endsWith(", Postfreie Strasse 7, Ortlos: ORD-DELIVERY, ORD-RETURN");
+		assertThat(texts.get(1)).as("no untranslated word: the address, then its order numbers").endsWith(", Andere Strasse 9, Andernorts: ORD-OTHER");
 	}
 
 	private CTStop stopOf(final BPartnerLocationId locationId, final CTDirection direction, final String orderNo)
@@ -1966,7 +1972,7 @@ public class CTSendServiceTest
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
 		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), CTMasterDataLoader.newInstanceForUnitTesting()));
 		Mockito.doThrow(new AdempiereException("master data gone")).when(failingSelector).getLines(ArgumentMatchers.any(), ArgumentMatchers.any());
-		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+		final CTSendService failingService = testServices().selector(failingSelector).planningEnsurer(new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository())).build().newSendService();
 
 		final CTSendResult result = failingService.send(dueSend);
 

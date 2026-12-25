@@ -7,7 +7,6 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.upload.CTLateAnswer;
 import de.metas.connecttransport.send.upload.CTUploadOutcome;
-import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.HttpUploadFailure;
@@ -117,9 +116,10 @@ public class CTSendErrorListenerTest
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).as("the answer is known now: sent, partly imported").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
-		final ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
-		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.PARTLY_IMPORTED), detail.capture());
-		assertThat(detail.getValue()).contains("20261123-N-17-D-0-90001").contains("Unknown ORDER_KEY").contains("Tour 4");
+		final ArgumentCaptor<CTUploadOutcome> outcome = ArgumentCaptor.forClass(CTUploadOutcome.class);
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.PARTLY_IMPORTED), outcome.capture());
+		assertThat(outcome.getValue().describeFailedOrders()).contains("20261123-N-17-D-0-90001").contains("Unknown ORDER_KEY");
+		assertThat(outcome.getValue().describeFailedTours()).contains("Tour 4");
 		Mockito.verify(notifier, Mockito.never()).notifyUploadPartlyImported(Mockito.any(), Mockito.any());
 	}
 
@@ -132,7 +132,7 @@ public class CTSendErrorListenerTest
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
-		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), rejectedWith("HTTP 400: Invalid token"));
 	}
 
 	@Test
@@ -145,7 +145,7 @@ public class CTSendErrorListenerTest
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
 		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("an hourly send locks nothing").isNull();
-		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.REJECTED_NOT_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.REJECTED_NOT_LOCKED), rejectedWith("HTTP 400: Invalid token"));
 	}
 
 	/**
@@ -215,13 +215,13 @@ public class CTSendErrorListenerTest
 
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(Mockito.any(), Mockito.any(), Mockito.any());
 		Mockito.verify(notifier).notifyUploadLateAnswer(
-				Mockito.argThat(send -> send.getCT_Send_ID() == finalSend.getCT_Send_ID()), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
+				Mockito.argThat(send -> send.getCT_Send_ID() == finalSend.getCT_Send_ID()), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), rejectedWith("HTTP 400: Invalid token"));
 	}
 
 	/** One late-rejection notice per run of the file: "run locked" for the final send's run, "nothing is locked" for the hourly send's run */
 	private void assertLateRejectionNotices(final I_CT_Send finalSend, final I_CT_Send hourly)
 	{
-		Mockito.verify(notifier, Mockito.times(2)).notifyUploadLateAnswer(Mockito.any(), Mockito.any(), Mockito.eq("HTTP 400: Invalid token"));
+		Mockito.verify(notifier, Mockito.times(2)).notifyUploadLateAnswer(Mockito.any(), Mockito.any(), rejectedWith("HTTP 400: Invalid token"));
 		Mockito.verify(notifier).notifyUploadLateAnswer(
 				Mockito.argThat(send -> send.getCT_Send_ID() == finalSend.getCT_Send_ID()), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.any());
 		Mockito.verify(notifier).notifyUploadLateAnswer(
@@ -270,9 +270,8 @@ public class CTSendErrorListenerTest
 		assertThat(finalSends.exists(RUN)).isTrue();
 		final ArgumentCaptor<CTUploadOutcome> captor = ArgumentCaptor.forClass(CTUploadOutcome.class);
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadPartlyImported(Mockito.any(), captor.capture());
-		assertThat(captor.getValue().describeFailedSteps())
-				.contains("20261123-N-17-D-0-90001").doesNotContain("Z_2026").contains("Unknown ORDER_KEY")
-				.contains("Tour 4").contains("TOUR_NAME too long");
+		assertThat(captor.getValue().describeFailedOrders()).contains("20261123-N-17-D-0-90001").doesNotContain("Z_2026").contains("Unknown ORDER_KEY");
+		assertThat(captor.getValue().describeFailedTours()).contains("Tour 4").contains("TOUR_NAME too long");
 		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
 	}
 
@@ -331,7 +330,7 @@ public class CTSendErrorListenerTest
 		finalSends = new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository());
 		listener = new CTSendErrorListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+				CTSendTestServices.builder().notifier(notifier).build().newUploadResultService());
 	}
 
 	private I_CT_Send newSend(final int pInstanceId, final String status)
@@ -405,9 +404,10 @@ public class CTSendErrorListenerTest
 
 		listener.onInvocationError(PInstanceId.ofRepoId(515), ExternalSystemInvocationContext.UNKNOWN, withoutResponse(HttpUploadFailure.Kind.TRANSPORT, "The upload failed without a response: Connection refused"));
 
-		final ArgumentCaptor<I_CT_Send> captor = ArgumentCaptor.forClass(I_CT_Send.class);
-		Mockito.verify(notifier).notifyUploadFailed(captor.capture());
-		assertThat(captor.getValue().getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed (The upload failed without a response: Connection refused)");
+		Mockito.verify(notifier).notifyUploadNoConnection(
+				Mockito.argThat(noticed -> noticed.getCT_Send_ID() == send.getCT_Send_ID()),
+				Mockito.eq("The upload failed without a response: Connection refused"));
+		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(send.getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed (The upload failed without a response: Connection refused)");
@@ -449,5 +449,10 @@ public class CTSendErrorListenerTest
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(send.getErrorMsg()).isEqualTo("first failure");
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
+	}
+
+	private static CTUploadOutcome rejectedWith(final String rejection)
+	{
+		return Mockito.argThat(outcome -> outcome != null && rejection.equals(outcome.describeRejection()));
 	}
 }

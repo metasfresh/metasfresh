@@ -8,6 +8,7 @@ import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.connecttransport.send.upload.CTLateAnswer;
 import de.metas.connecttransport.send.upload.CTUploadOutcome;
 import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.i18n.AdMessageKey;
@@ -205,7 +206,65 @@ public class CTNotifierTest
 
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1003", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown");
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1003", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown", "-");
+	}
+
+	/** The failed orders and the failed tours are parameters of their own, so the words around them stay in the translated text. */
+	@Test
+	public void notifyUploadPartlyImported_failedOrdersAndToursAreParametersOfTheirOwn()
+	{
+		final String body = "{\"result\":[{\"order_key\":\"Z_K2\",\"returncode\":1304,\"error\":\"Bad stop\"},{\"tour_ref\":\"7\",\"code\":\"MAX_TOUR_STOPS_EXCEEDED\"}],\"reason\":\"Import failed\"}";
+
+		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1008"), CTUploadOutcome.of(httpAnswer(500, body)));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1008", CTNotifier.MSG_UploadPartlyImported, "CT-1008", "K2 (1304): Bad stop", "7 (MAX_TOUR_STOPS_EXCEEDED): MAX_TOUR_STOPS_EXCEEDED");
+	}
+
+	/** No failed step found in the answer: a message of its own names an excerpt of the answer, no untranslated words around it. */
+	@Test
+	public void notifyUploadPartlyImported_withoutAFailedStepFound_namesAnExcerptOfTheAnswer()
+	{
+		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1009"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}")));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1009", CTNotifier.MSG_UploadPartlyImportedWithoutSteps, "CT-1009", "\"unexpected shape\"");
+	}
+
+	/** No connection or the upload not completed: the readable reason is in the translated text, the technical cause is the parameter. */
+	@Test
+	public void notifyUploadNoConnection()
+	{
+		notifier.notifyUploadNoConnection(sendWithDocumentNo("CT-1010"), "Connection refused");
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1010 failed: no connection to Connect-Transport, or the upload was not completed (Connection refused)",
+				CTNotifier.MSG_UploadNoConnection, "CT-1010", "Connection refused");
+	}
+
+	/** A late "partly imported" answer names the failed orders and tours as parameters of their own, like the regular notice. */
+	@Test
+	public void notifyUploadLateAnswer_partlyImported_failedOrdersAndToursAreParametersOfTheirOwn()
+	{
+		final String body = "{\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown\"}],\"reason\":\"Import failed\"}";
+
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1011"), CTLateAnswer.PARTLY_IMPORTED, CTUploadOutcome.of(httpAnswer(500, body)));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1011", CTLateAnswer.PARTLY_IMPORTED.getNoticeMessage(), "CT-1011", "K1 (1302): Unknown", "-");
+	}
+
+	@Test
+	public void notifyUploadLateAnswer_partlyImported_withoutAFailedStepFound_namesAnExcerptOfTheAnswer()
+	{
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1012"), CTLateAnswer.PARTLY_IMPORTED,
+				CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}")));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1012", CTNotifier.MSG_UploadLatePartlyImportedWithoutSteps, "CT-1012", "\"unexpected shape\"");
+	}
+
+	@Test
+	public void notifyUploadLateAnswer_rejected_namesTheRejection()
+	{
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1013"), CTLateAnswer.REJECTED_RUN_LOCKED, CTUploadOutcome.of(httpAnswer(400, "{\"reason\":\"Invalid token\"}")));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1013", CTLateAnswer.REJECTED_RUN_LOCKED.getNoticeMessage(), "CT-1013", "HTTP 400: Invalid token");
 	}
 
 	/**
@@ -270,6 +329,23 @@ public class CTNotifierTest
 		assertThat(sentNotifications()).as("the rejected re-upload is noticed").hasSize(4);
 	}
 
+	/**
+	 * What was noticed is remembered only as long as a send can be retried (a final send until its deadline on the same day): after
+	 * {@link CTNotifier#RETRIED_REJECTION_MEMORY} it is forgotten, so the memory does not grow for the life of the server.
+	 */
+	@Test
+	public void notifyUploadRejectedRetried_isForgottenAfterTheMemoryTime()
+	{
+		final I_CT_Send hourlySend = sendWithDocumentNo("CT-5001");
+		notifier.notifyUploadRejectedRetried(hourlySend, CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).hasSize(2);
+
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:00:00+01:00").plus(CTNotifier.RETRIED_REJECTION_MEMORY).plusMinutes(1));
+		notifier.notifyUploadRejectedRetried(hourlySend, CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+
+		assertThat(sentNotifications()).as("forgotten after the memory time").hasSize(4);
+	}
+
 	private static I_CT_Send finalSend(final String documentNo)
 	{
 		final I_CT_Send send = sendWithDocumentNo(documentNo);
@@ -278,9 +354,9 @@ public class CTNotifierTest
 		return send;
 	}
 
-	/** A response body can be a whole page: the AD_Issue summary stays within its column (2000). */
+	/** A response body can be a whole page: the notice and the AD_Issue carry the reason cut to {@link CTUploadOutcome#MAX_TEXT_LENGTH}. */
 	@Test
-	public void notifyUploadRejected_withAHugeReason_isCutToTheIssueColumn()
+	public void notifyUploadRejected_withAHugeReason_carriesTheCutReason()
 	{
 		final StringBuilder body = new StringBuilder();
 		for (int i = 0; i < 20_000; i++)
@@ -291,12 +367,14 @@ public class CTNotifierTest
 
 		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1006"), outcome);
 
-		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary().length()).isLessThanOrEqualTo(2000);
-		assertThat(sentNotifications()).allSatisfy(r -> assertThat(String.valueOf(r.getContentADMessageParams().get(1)).length()).isLessThanOrEqualTo(2000));
+		final String cutReason = "HTTP 502: " + body.substring(0, CTUploadOutcome.MAX_TEXT_LENGTH);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport rejected send CT-1006: " + cutReason);
+		assertThat(sentNotifications()).allSatisfy(r -> assertThat(r.getContentADMessageParams().get(1)).isEqualTo(cutReason));
 	}
 
+	/** The stored error message of the send goes into the AD_Issue as it is; the AD_Issue cuts its summary to the column itself. */
 	@Test
-	public void notifyUploadFailed_withAHugeMessage_isCutToTheIssueColumn()
+	public void notifyUploadFailed_withAHugeMessage_issueCarriesTheMessage()
 	{
 		final I_CT_Send send = sendWithDocumentNo("CT-1007");
 		final StringBuilder message = new StringBuilder();
@@ -308,7 +386,7 @@ public class CTNotifierTest
 
 		notifier.notifyUploadFailed(send);
 
-		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary().length()).isLessThanOrEqualTo(2000);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport send CT-1007 failed: " + message);
 	}
 
 	@Test
@@ -332,6 +410,22 @@ public class CTNotifierTest
 			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_FinalImported);
 			assertThat(r.getContentADMessageParams()).containsExactly("2026-12-07 N");
 			assertThat(r.getSeverity()).isEqualTo(NotificationSeverity.Notice);
+		});
+	}
+
+	/** The stops are sent all the same: an informational warning to the dispatcher, no AD_Issue (nothing failed). */
+	@Test
+	public void notifyPostalMissing_isAWarning_noIssue()
+	{
+		notifier.notifyPostalMissing(run(), ImmutableList.of("Muster (K1), Hauptstrasse 1, Ulm: SO-1"));
+
+		assertThat(issueCount()).isZero();
+		final List<UserNotificationRequest> sent = sentNotifications();
+		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
+		assertThat(sent).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_PostalMissing);
+			assertThat(r.getContentADMessageParams()).containsExactly("2026-12-07 N", "Muster (K1), Hauptstrasse 1, Ulm: SO-1");
+			assertThat(r.getSeverity()).isEqualTo(NotificationSeverity.Warning);
 		});
 	}
 

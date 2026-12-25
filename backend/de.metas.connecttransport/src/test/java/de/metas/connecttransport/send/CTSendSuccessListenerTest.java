@@ -4,7 +4,6 @@ import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.upload.CTLateAnswer;
-import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -29,7 +28,7 @@ public class CTSendSuccessListenerTest
 		notifier = Mockito.mock(CTNotifier.class);
 		listener = new CTSendSuccessListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+				CTSendTestServices.builder().notifier(notifier).build().newUploadResultService());
 	}
 
 	private static I_CT_Send newPendingSend(final int pInstanceId, final boolean isFinal)

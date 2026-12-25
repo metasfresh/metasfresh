@@ -1,7 +1,6 @@
 package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
-import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
@@ -9,7 +8,6 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -69,8 +67,9 @@ public class CTReUploadTest
 		SystemTime.setFixedTimeSource(NOW.atZone(ZONE));
 
 		notifier = Mockito.mock(CTNotifier.class);
-		uploadResults = new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository());
-		sendService = new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), uploadResults);
+		final CTSendTestServices services = CTSendTestServices.builder().notifier(notifier).build();
+		uploadResults = services.newUploadResultService();
+		sendService = services.newSendService(uploadResults);
 
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
 		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);

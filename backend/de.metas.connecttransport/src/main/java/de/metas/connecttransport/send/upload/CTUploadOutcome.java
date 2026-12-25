@@ -12,8 +12,12 @@ import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
+import org.springframework.http.HttpStatus;
 
 import javax.annotation.Nullable;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -58,9 +62,10 @@ public class CTUploadOutcome
 	/** A reason or a list of failing steps shown to the dispatcher (notice, {@code AD_Issue}) is cut here: a response body can be a whole page. */
 	public static final int MAX_TEXT_LENGTH = 1000;
 
-	private static final int HTTP_REQUEST_TIMEOUT = 408;
-	private static final int HTTP_TOO_MANY_REQUESTS = 429;
+	/** What a failed step list or an excerpt parameter of a notice shows when there is nothing to name */
+	private static final String NOTHING = "-";
 	private static final String REASON_IMPORT_FAILED = "Import failed";
+	/** The text of {@code CT_Send.ErrorMsg} and the {@code AD_Issue} (English, for support); the dispatcher gets the translated notice of its own */
 	private static final String REASON_TRANSPORT = "No connection to Connect-Transport, or the upload was not completed";
 	private static final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 
@@ -114,8 +119,9 @@ public class CTUploadOutcome
 	/** @see Kind#REJECTED_FINAL */
 	private static boolean isRefusedForGood(final int httpCode)
 	{
-		return httpCode >= 400 && httpCode < 500
-				&& httpCode != HTTP_REQUEST_TIMEOUT && httpCode != HTTP_TOO_MANY_REQUESTS;
+		return HttpStatus.Series.resolve(httpCode) == HttpStatus.Series.CLIENT_ERROR
+				&& httpCode != HttpStatus.REQUEST_TIMEOUT.value()
+				&& httpCode != HttpStatus.TOO_MANY_REQUESTS.value();
 	}
 
 	/**
@@ -160,20 +166,47 @@ public class CTUploadOutcome
 		return "HTTP " + httpCode + ": " + reason;
 	}
 
-	/** @return the failing steps for the dispatcher: the order keys without the {@code A_} / {@code Z_} side prefix, the tours, each with the error text of Connect-Transport */
-	@NonNull
-	public String describeFailedSteps()
+	/** @return {@code true} if failing steps were found in {@code result} of a partly imported file */
+	public boolean hasFailedSteps()
 	{
-		if (failedSteps.isEmpty())
-		{
-			// nothing recognisable in `result`: an excerpt, so the notice is not empty
-			return resultExcerpt != null ? "details: " + resultExcerpt : "details are in the response of Connect-Transport";
-		}
-		return cut(failedSteps.stream()
-				.map(step -> (step.getOrderKey() != null ? stripSidePrefix(step.getOrderKey()) : "tour " + step.getTourRef())
-						+ (step.getCode() != null ? " (" + step.getCode() + ")" : "")
-						+ ": " + step.getError())
-				.collect(Collectors.joining("; ")));
+		return !failedSteps.isEmpty();
+	}
+
+	/** @return the failing orders, each with its key without the {@code A_} / {@code Z_} side prefix and the error text of Connect-Transport; {@code -} if none failed */
+	@NonNull
+	public String describeFailedOrders()
+	{
+		return describeSteps(step -> step.getOrderKey() != null, step -> stripSidePrefix(Objects.requireNonNull(step.getOrderKey())));
+	}
+
+	/** @return the failing tours (steps without an order key), each with its reference and the error text of Connect-Transport; {@code -} if none failed */
+	@NonNull
+	public String describeFailedTours()
+	{
+		return describeSteps(step -> step.getOrderKey() == null, FailedStep::getTourRef);
+	}
+
+	/** @return an excerpt of {@code result} of a partly imported file in which no failing step was found; {@code -} without {@code result} */
+	@NonNull
+	public String describeResultExcerpt()
+	{
+		return resultExcerpt != null ? resultExcerpt : NOTHING;
+	}
+
+	@NonNull
+	private String describeSteps(@NonNull final Predicate<FailedStep> filter, @NonNull final Function<FailedStep, String> name)
+	{
+		final String steps = failedSteps.stream()
+				.filter(filter)
+				.map(step -> name.apply(step) + (step.getCode() != null ? " (" + step.getCode() + ")" : "") + ": " + step.getError())
+				.collect(Collectors.joining("; "));
+		return steps.isEmpty() ? NOTHING : cut(steps);
+	}
+
+	/** @return {@code true} for an upload without response that did not reach Connect-Transport completely: no connection, or the upload was not completed */
+	public boolean isUploadTransportFailure()
+	{
+		return kind == Kind.TRANSPORT && reason != null;
 	}
 
 	/** @return the text stored in {@code CT_Send.ErrorMsg} */
@@ -188,7 +221,9 @@ public class CTUploadOutcome
 				text = describeRejection();
 				break;
 			case PARTLY_IMPORTED:
-				text = "Import failed for: " + describeFailedSteps();
+				text = hasFailedSteps()
+						? "Import failed for orders: " + describeFailedOrders() + "; tours: " + describeFailedTours()
+						: "Import failed: " + describeResultExcerpt();
 				break;
 			default:
 				text = kind.name();

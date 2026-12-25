@@ -1,8 +1,5 @@
--- IDs allocated from idserver.metas.de (central ID server), one call per ID:
---   AD_MigrationScript 5841710 (file prefix)
---   AD_Message 546097, 546098, 546099, 546100
 -- Notices of an answer that arrives after the send was declared result unknown, one translated message per case:
--- imported, partly imported, rejected for a final send (run locked, re-upload) and rejected for an hourly send (nothing locked).
+-- imported, partly imported (with the failed orders and tours, or without a failed step found in the answer), rejected for a final send (run locked, re-upload) and rejected for an hourly send (nothing locked).
 
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
 VALUES (0, 0, 546097 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 12:00:02','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Die Antwort kam nach Ablauf der Wartezeit: importiert', 'I', NULL, TO_TIMESTAMP('2026-12-22 12:00:03','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLateImported')
@@ -28,7 +25,7 @@ WHERE AD_Language IN ('de_DE','de_CH') AND AD_Message_ID = 546097
 ;
 
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546098 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 12:00:07','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Die Antwort kam nach Ablauf der Wartezeit: teilweise importiert, fehlgeschlagen: {1}', 'I', NULL, TO_TIMESTAMP('2026-12-22 12:00:08','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLatePartlyImported')
+VALUES (0, 0, 546098 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 12:00:07','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Die Antwort kam nach Ablauf der Wartezeit: teilweise importiert. Fehlgeschlagene Aufträge: {1}. Fehlgeschlagene Touren: {2}', 'I', NULL, TO_TIMESTAMP('2026-12-22 12:00:08','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLatePartlyImported')
 ;
 
 INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
@@ -38,11 +35,11 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546098
   AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0}: the answer came after the waiting time had passed: imported partly, failed: {1}', Updated = TO_TIMESTAMP('2026-12-22 12:00:09','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0}: the answer came after the waiting time had passed: imported partly. Failed orders: {1}. Failed tours: {2}', Updated = TO_TIMESTAMP('2026-12-22 12:00:09','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546098
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : importée partiellement, échec : {1}', Updated = TO_TIMESTAMP('2026-12-22 12:00:10','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : importée partiellement. Commandes en échec : {1}. Tournées en échec : {2}', Updated = TO_TIMESTAMP('2026-12-22 12:00:10','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546098
 ;
 
@@ -94,4 +91,28 @@ WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546100
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 12:00:21','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language IN ('de_DE','de_CH') AND AD_Message_ID = 546100
+;
+
+-- de.metas.connecttransport.UploadLatePartlyImportedWithoutSteps: notification; no failed step found in the answer; {1} = an excerpt of the answer
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
+VALUES (0, 0, 546127 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 12:00:30','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Die Antwort kam nach Ablauf der Wartezeit: teilweise importiert. Die fehlgeschlagenen Aufträge und Touren stehen in der Antwort von Connect-Transport: {1}', 'I', NULL, TO_TIMESTAMP('2026-12-22 12:00:30','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLatePartlyImportedWithoutSteps')
+;
+
+INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Message t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546127
+  AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0}: the answer came after the waiting time had passed: imported partly. The failed orders and tours are in the answer of Connect-Transport: {1}', Updated = TO_TIMESTAMP('2026-12-22 12:00:31','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Message_ID = 546127
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : importée partiellement. Les commandes et tournées en échec figurent dans la réponse de Connect-Transport : {1}', Updated = TO_TIMESTAMP('2026-12-22 12:00:32','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546127
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 12:00:33','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID = 546127
 ;
