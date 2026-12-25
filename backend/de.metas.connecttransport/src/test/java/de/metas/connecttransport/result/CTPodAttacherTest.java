@@ -479,6 +479,38 @@ public class CTPodAttacherTest
 		assertThat(pendingRows()).allMatch(I_CT_PendingResult::isProcessed);
 	}
 
+	/**
+	 * An older {@code tour_assigned} (files are not polled in time order) that comes while the finish waits for its PDF does not apply the finish: the stop is
+	 * put on the tour and keeps waiting; the PDF then applies the newer finish, and the stop stays on its tour.
+	 */
+	@Test
+	public void olderTourAssignedWhileFinishWaitsForPdf_stopAssigned_finishStillWaitsForPdf()
+	{
+		sentRun();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_LATE));
+
+		applier.apply(tourAssigned(KEY_1, T_EARLY));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).as("planned, the finish still waits").isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(planning.getCT_Tour_ID()).as("on the tour").isPositive();
+		final int tourId = planning.getCT_Tour_ID();
+		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_EARLY));
+		assertThat(pendingRows()).hasSize(1);
+		assertThat(pendingRows().get(0).isProcessed()).as("the finish still waits for its PDF").isFalse();
+
+		attacher.attach(PDF_1, PDF_BYTES);
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
+		assertThat(planning.getCT_ResultAt()).isEqualTo(new Timestamp(T_LATE));
+		assertThat(planning.getCT_Tour_ID()).as("the tour is kept").isEqualTo(tourId);
+		assertThat(podNames(planning)).containsExactly(PDF_1);
+		assertThat(pendingRows()).allMatch(I_CT_PendingResult::isProcessed);
+	}
+
 	/** A cancel after the newer {@code tour_assigned} spares the stop as well: a stop that was delivered while its PDF was awaited never re-enters. */
 	@Test
 	public void tourCancelledAfterANewerTourAssigned_whileFinishWaitsForPdf_stopNotReEntered()

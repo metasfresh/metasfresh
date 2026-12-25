@@ -402,7 +402,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
-		if (eventType.isCancel() && !applyWaitingFinishes(plannings, stopKey))
+		if (eventType.isCancel() && !applyWaitingFinishes(plannings, stopKey, null))
 		{
 			return; // the stop has a finish that cannot be read: fail closed, the cancel must not re-enter a stop that may be delivered
 		}
@@ -462,13 +462,15 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	/**
-	 * A finish that still waits for its PDF is a delivered stop for Connect-Transport: it is applied before a cancel or a {@code tour_assigned} is looked at,
+	 * A finish that still waits for its PDF is a delivered stop for Connect-Transport: it is applied before a cancel or a newer {@code tour_assigned} is looked at,
 	 * so that the event finds the stop delivered (a delivered stop never re-enters and is not put on a tour again). Applied later, the finish would be older than
 	 * what the event left on the planning, and lost. The row is marked processed in the same transaction.
 	 *
+	 * @param onlyFinishedBefore if set, only finishes older than this time are applied: a finish that is not older than a {@code tour_assigned} is not lost by it
+	 *                           (the assignment does not move the planning past the finish) and keeps waiting for its PDF
 	 * @return false if a waiting finish cannot be read (reported): the event is then not applied
 	 */
-	private boolean applyWaitingFinishes(final List<I_M_Delivery_Planning> plannings, final String stopKey)
+	private boolean applyWaitingFinishes(final List<I_M_Delivery_Planning> plannings, final String stopKey, @Nullable final Timestamp onlyFinishedBefore)
 	{
 		for (final I_CT_PendingResult row : pendingResultRepository.getOpenByStopKey(stopKey))
 		{
@@ -485,6 +487,10 @@ public class CTEventApplierImpl implements CTEventApplier
 				return false; // stays open
 			}
 			final Timestamp finishedAt = new Timestamp(finish.getEventTimestamp());
+			if (onlyFinishedBefore != null && !finishedAt.before(onlyFinishedBefore))
+			{
+				continue; // not older than the event: stays open and waits for its PDF
+			}
 			final ImmutableList.Builder<I_M_Delivery_Planning> appliedPlannings = ImmutableList.builder();
 			for (final I_M_Delivery_Planning planning : plannings)
 			{
@@ -517,7 +523,8 @@ public class CTEventApplierImpl implements CTEventApplier
 	 * Puts the stop on the tour of the event: {@code CT_Tour} of the run's tour instance per {@code TOUR_REF}, and on the plannings of the stop the tour,
 	 * the position ({@code NR}), the ETAs, the status "planned" and the time the assignment was received. A stop moved to another tour of a newer event
 	 * leaves its old tour, which is deactivated when no stop is left on it. An event the plannings already carry (or an older one) changes nothing. A finish that
-	 * waits for its PDF is applied first ({@link #applyWaitingFinishes}): the stop is delivered and not touched.
+	 * waits for its PDF and is older than the event is applied first ({@link #applyWaitingFinishes}): the stop is delivered and not touched. A finish that is not
+	 * older keeps waiting: the stop is put on the tour, and the finish applied by its PDF later finds it there.
 	 */
 	private void applyTourAssigned(final TourEvent tourEvent)
 	{
@@ -552,7 +559,7 @@ public class CTEventApplierImpl implements CTEventApplier
 				return;
 			}
 
-			if (!applyWaitingFinishes(plannings, stopKey))
+			if (!applyWaitingFinishes(plannings, stopKey, eventAt))
 			{
 				return; // the stop has a finish that cannot be read: fail closed, the assignment must not make a stop that may be delivered "planned" again
 			}
