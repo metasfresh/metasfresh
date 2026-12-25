@@ -24,7 +24,10 @@ package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
 
 import lombok.NonNull;
 
-/** A feedback file could not be imported, and metasfresh was told so already: the poller does not report it a second time. */
+/**
+ * A feedback file could not be imported. The sink reports it to metasfresh itself, once per file (again at the next attempt if that report failed),
+ * so the poller does not report it a second time.
+ */
 public class CTFeedbackImportFailedException extends RuntimeException
 {
 	public CTFeedbackImportFailedException(@NonNull final String message, @NonNull final Throwable cause)

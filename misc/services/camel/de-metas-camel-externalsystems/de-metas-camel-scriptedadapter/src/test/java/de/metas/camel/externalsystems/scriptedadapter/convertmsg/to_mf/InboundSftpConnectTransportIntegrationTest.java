@@ -527,6 +527,24 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	}
 
 	@Test
+	void fileWhoseFailureCouldNotBeReportedIsReportedAtTheNextPoll() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		Files.write(archiveDir.resolve("CSV"), new byte[] { 0 }); // a file where the archive folder must be
+		backend.failingReports = 1;
+		final CTFeedbackPoller poller = poller();
+
+		poller.poll();
+		clock.advance(Duration.ofMinutes(1));
+		poller.poll();
+		clock.advance(Duration.ofMinutes(1));
+		poller.poll();
+
+		assertThat(backend.reportedFailures).hasSize(1);
+		assertThat(backend.reportedFailures.get(0)).startsWith("CSV/" + CSV_ORDER_FINISHED_OWN + "@").contains("archive");
+	}
+
+	@Test
 	void importErrorTheSinkReportedAlreadyIsNotReportedAgain() throws Exception
 	{
 		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
@@ -1018,6 +1036,8 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		/** {@code <file or ->: <error text>} per reported failure */
 		final List<String> reportedFailures = new ArrayList<>();
 		boolean failingFetchConfig;
+		/** the number of the next reports that fail */
+		int failingReports;
 
 		FakeBackend(final Instant fetchFrom)
 		{
@@ -1037,6 +1057,11 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		@Override
 		public void reportFetchFailure(final String fileName, final String errorText)
 		{
+			if (failingReports > 0)
+			{
+				failingReports--;
+				throw new IllegalStateException("Call to metasfresh POST /connecttransport/importError failed: 503");
+			}
 			reportedFailures.add((fileName != null ? fileName : "-") + ": " + errorText);
 		}
 

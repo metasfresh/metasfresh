@@ -309,25 +309,34 @@ public class CTFeedbackPoller
 		}
 	}
 
-	/** The sink reports an import error itself ({@link CTFeedbackImportFailedException}); any other failure of a file is reported here, once. */
+	/**
+	 * The sink reports an import error itself ({@link CTFeedbackImportFailedException}); any other failure of a file is reported here, once.
+	 * A report that fails counts as not made: the next failure of the file is reported again.
+	 */
 	private void reportFileFailureOnce(final String key, final Exception e)
 	{
-		if (!(e instanceof CTFeedbackImportFailedException) && reportedFileKeys.add(key))
+		if (!(e instanceof CTFeedbackImportFailedException) && !reportedFileKeys.contains(key) && reportToMetasfresh(key, e))
 		{
-			reportToMetasfresh(key, e);
+			reportedFileKeys.add(key);
 		}
 	}
 
-	/** A failing report must not hide the failure it reports: it is logged, and the caller goes on as before. */
-	private void reportToMetasfresh(@Nullable final String fileKey, final Exception failure)
+	/**
+	 * A failing report must not hide the failure it reports: it is logged, and the caller goes on as before.
+	 *
+	 * @return {@code true} if metasfresh got the report
+	 */
+	private boolean reportToMetasfresh(@Nullable final String fileKey, final Exception failure)
 	{
 		try
 		{
 			backend.reportFetchFailure(fileKey, CTFeedbackErrorText.of(failure));
+			return true;
 		}
 		catch (final RuntimeException e)
 		{
 			log.warn("Could not report the feedback fetch failure of {} to metasfresh", fileKey != null ? fileKey : "the poll", e);
+			return false;
 		}
 	}
 

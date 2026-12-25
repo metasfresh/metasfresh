@@ -266,7 +266,10 @@ class CTFeedbackToMetasfreshSinkTest
 		final CTFeedbackFile broken = file("CSV", "broken.csv", "\"ORDER_KEY\"\r\n\"unterminated".getBytes(StandardCharsets.ISO_8859_1), MODIFIED);
 		statusByPath.put("/importError", 500);
 
-		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(RuntimeException.class);
+		// the script error is thrown, not the failed report; the report failure rides along
+		assertThatThrownBy(() -> sink.accept(broken))
+				.isInstanceOf(CTFeedbackImportFailedException.class)
+				.satisfies(e -> assertThat(e.getSuppressed()).hasSize(1));
 		statusByPath.put("/importError", 200);
 		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(CTFeedbackImportFailedException.class);
 		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(CTFeedbackImportFailedException.class);

@@ -116,8 +116,9 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		}
 		catch (final RuntimeException e)
 		{
-			reportImportErrorOnce(file, e);
-			throw new CTFeedbackImportFailedException("Cannot import " + file.getKey() + ": " + CTFeedbackErrorText.of(e), e);
+			final CTFeedbackImportFailedException importFailed = new CTFeedbackImportFailedException("Cannot import " + file.getKey() + ": " + CTFeedbackErrorText.of(e), e);
+			reportImportErrorOnce(file, importFailed);
+			throw importFailed;
 		}
 
 		if (eventsJson != null)
@@ -148,15 +149,26 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		return events.isEmpty() ? null : output;
 	}
 
-	private void reportImportErrorOnce(final CTFeedbackFile file, final RuntimeException cause)
+	/** A report that fails is added to the import failure and counts as not made: the next attempt at the file reports again. */
+	private void reportImportErrorOnce(final CTFeedbackFile file, final CTFeedbackImportFailedException importFailed)
 	{
 		final String identity = file.getKey().getAsString();
 		if (notifiedFiles.contains(identity))
 		{
 			return;
 		}
-		// the file content never goes into the text; the exception message names the script and its error only
-		client.reportFetchFailure(file.getFolder() + "/" + file.getName(), CTFeedbackErrorText.of(cause));
+		final Throwable cause = importFailed.getCause();
+		try
+		{
+			// the file content never goes into the text; the exception message names the script and its error only
+			client.reportFetchFailure(file.getFolder() + "/" + file.getName(), CTFeedbackErrorText.of(cause));
+		}
+		catch (final RuntimeException reportFailure)
+		{
+			importFailed.addSuppressed(reportFailure);
+			log.warn("Import of {} failed and metasfresh could not be notified; notified at the next attempt", identity, importFailed);
+			return;
+		}
 		notifiedFiles.add(identity);
 		persistNotifiedFile(identity);
 		log.warn("Import of {} failed; metasfresh was notified once", identity, cause);
