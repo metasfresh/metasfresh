@@ -56,16 +56,16 @@ public class CTFeedbackPollerConfig
 	@NonNull
 	public static CTFeedbackPollerConfig ofParameters(@NonNull final Map<String, String> params)
 	{
-		final boolean keyAuthentication = ExternalSystemConstants.SFTP_AUTH_TYPE_SSH_KEY.equals(require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE));
+		final boolean keyAuthentication = ExternalSystemConstants.SFTP_AUTH_TYPE_SSH_KEY.equals(requireParameter(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE));
 		final String remoteBaseDir = params.getOrDefault(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_REMOTE_PATH, "/");
 		final String port = params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PORT);
 
 		return CTFeedbackPollerConfig.builder()
-				.host(require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST))
+				.host(requireParameter(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST))
 				.port(port == null || port.isBlank() ? 22 : Integer.parseInt(port.trim()))
-				.username(require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME))
-				.password(keyAuthentication ? null : require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD))
-				.privateKey(keyAuthentication ? require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PRIVATE_KEY) : null)
+				.username(requireParameter(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME))
+				.password(keyAuthentication ? null : requireParameter(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD))
+				.privateKey(keyAuthentication ? requireParameter(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PRIVATE_KEY) : null)
 				.remoteBaseDir(remoteBaseDir.startsWith("/") ? remoteBaseDir : "/" + remoteBaseDir)
 				.archiveDir(archiveDirOf(params, remoteBaseDir))
 				.build();
@@ -83,7 +83,9 @@ public class CTFeedbackPollerConfig
 		return Paths.get(baseDir, "connecttransport", discriminator.replaceAll("[^A-Za-z0-9._-]", "_"));
 	}
 
-	private static String require(final Map<String, String> params, final String name)
+	/** @return the non-blank value of the parameter; shared with the route builder of the poller */
+	@NonNull
+	static String requireParameter(@NonNull final Map<String, String> params, @NonNull final String name)
 	{
 		final String value = params.get(name);
 		if (value == null || value.isBlank())

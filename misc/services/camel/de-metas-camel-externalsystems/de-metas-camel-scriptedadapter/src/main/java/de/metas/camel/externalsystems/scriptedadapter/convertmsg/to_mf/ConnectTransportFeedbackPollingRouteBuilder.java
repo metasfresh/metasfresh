@@ -35,7 +35,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
-import org.apache.camel.RuntimeCamelException;
 import org.apache.camel.builder.RouteBuilder;
 import org.springframework.stereotype.Component;
 
@@ -97,9 +96,9 @@ public class ConnectTransportFeedbackPollingRouteBuilder extends RouteBuilder im
 	private void enablePolling(@NonNull final Exchange exchange) throws Exception
 	{
 		final Map<String, String> params = exchange.getIn().getBody(JsonExternalSystemRequest.class).getParameters();
-		final String routeKey = requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY);
-		final String endpointName = requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ENDPOINT_NAME);
-		final String scriptIdentifier = requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_SCRIPT_IDENTIFIER);
+		final String routeKey = CTFeedbackPollerConfig.requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY);
+		final String endpointName = CTFeedbackPollerConfig.requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ENDPOINT_NAME);
+		final String scriptIdentifier = CTFeedbackPollerConfig.requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_SCRIPT_IDENTIFIER);
 		final String mfAuthToken = AbstractScriptedImportConversionArchivingRouteBuilder.requireImporteurToken(params);
 		final Duration period = pollPeriodOf(params);
 		final CTFeedbackPollerConfig config = CTFeedbackPollerConfig.ofParameters(params);
@@ -123,7 +122,7 @@ public class ConnectTransportFeedbackPollingRouteBuilder extends RouteBuilder im
 	private void disablePolling(@NonNull final Exchange exchange) throws Exception
 	{
 		final Map<String, String> params = exchange.getIn().getBody(JsonExternalSystemRequest.class).getParameters();
-		final String routeKey = requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY);
+		final String routeKey = CTFeedbackPollerConfig.requireParameter(params, ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY);
 
 		removePollingRoute(routeKey);
 		log.info("Connect-Transport feedback polling route '{}' stopped and removed", routeKey);
@@ -149,17 +148,6 @@ public class ConnectTransportFeedbackPollingRouteBuilder extends RouteBuilder im
 			getCamelContext().getRouteController().stopRoute(routeKey);
 			getCamelContext().removeRoute(routeKey);
 		}
-	}
-
-	@NonNull
-	private static String requireParameter(@NonNull final Map<String, String> params, @NonNull final String name)
-	{
-		final String value = params.get(name);
-		if (value == null || value.isBlank())
-		{
-			throw new RuntimeCamelException("Parameter '" + name + "' is required!");
-		}
-		return value;
 	}
 
 	private void prepareExternalStatusCreateRequest(@NonNull final Exchange exchange, @NonNull final JsonExternalStatus externalStatus)
