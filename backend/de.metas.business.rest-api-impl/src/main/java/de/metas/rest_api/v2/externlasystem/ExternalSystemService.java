@@ -29,10 +29,10 @@ import de.metas.common.externalsystem.JsonESRuntimeParameterUpsertRequest;
 import de.metas.common.externalsystem.JsonExternalSystemInfo;
 import de.metas.common.externalsystem.JsonInvokeExternalSystemParams;
 import de.metas.common.externalsystem.JsonRuntimeParameterUpsertItem;
+import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.externalsystem.status.JsonExternalStatusResponse;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
 import de.metas.common.rest_api.v2.CreatePInstanceLogRequest;
-import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.rest_api.v2.JsonPInstanceLog;
@@ -44,12 +44,12 @@ import de.metas.error.InsertRemoteIssueRequest;
 import de.metas.externalsystem.ExternalSystem;
 import de.metas.externalsystem.ExternalSystemConfigRepository;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.ExternalSystemParentConfig;
 import de.metas.externalsystem.ExternalSystemParentConfigId;
 import de.metas.externalsystem.ExternalSystemProcesses;
 import de.metas.externalsystem.ExternalSystemRepository;
 import de.metas.externalsystem.ExternalSystemType;
-import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.externalsystem.IExternalSystemInvocationSuccessListener;
@@ -217,14 +217,37 @@ public class ExternalSystemService
 				.build();
 	}
 
-	@NonNull
+	/** @return {@code null} for a kind this side does not know: the listeners then get the message only, and the issue is stored all the same */
+	@Nullable
 	private static HttpUploadFailure toHttpUploadFailure(@NonNull final JsonHttpUploadFailure json)
 	{
+		final HttpUploadFailure.Kind kind = toHttpUploadFailureKindOrNull(json.getKind());
+		if (kind == null)
+		{
+			logger.warn("Unknown kind of HTTP upload failure {}: the error listeners get the message only", json.getKind());
+			return null;
+		}
 		return HttpUploadFailure.builder()
-				.kind(HttpUploadFailure.Kind.valueOf(json.getKind().name()))
+				.kind(kind)
 				.httpStatus(json.getHttpStatus())
 				.responseBody(json.getResponseBody())
 				.build();
+	}
+
+	@Nullable
+	private static HttpUploadFailure.Kind toHttpUploadFailureKindOrNull(@NonNull final JsonHttpUploadFailure.Kind kind)
+	{
+		switch (kind)
+		{
+			case HTTP_STATUS:
+				return HttpUploadFailure.Kind.HTTP_STATUS;
+			case TIMEOUT:
+				return HttpUploadFailure.Kind.TIMEOUT;
+			case TRANSPORT:
+				return HttpUploadFailure.Kind.TRANSPORT;
+			default:
+				return null;
+		}
 	}
 
 	public void storeExternalPinstanceLog(@NonNull final CreatePInstanceLogRequest request, @NonNull final PInstanceId pInstanceId)

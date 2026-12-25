@@ -210,15 +210,13 @@ public class ExternalSystemEndpointService
 	}
 
 	/**
-	 * The same reset for an endpoint about to be inserted, for {@code FormToken} only: a new record may still
-	 * carry what was entered before that type was chosen, and the send refuses a ticked file upload or array
-	 * fan-out. Other new records are left as they are, because a writer outside a window may insert a
-	 * half-configured one (see the class documentation).
+	 * Like {@link #resetFieldsHiddenByTheNewConfiguration}, for an HTTP endpoint with authentication type {@code FormToken} only: such an
+	 * endpoint is refused for a ticked file upload or array fan-out. Any other endpoint is left as it is.
 	 */
 	public void resetFieldsHiddenForNewFormTokenEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{
-		if (TransportType.HTTP.getCode().equals(endpoint.getTransportType())
-				&& EndpointAuthType.FormToken.getCode().equals(endpoint.getAuthType()))
+		if (TransportType.ofNullableCode(endpoint.getTransportType()) == TransportType.HTTP
+				&& EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
 		{
 			resetFieldsHiddenByTheNewConfiguration(endpoint);
 		}
