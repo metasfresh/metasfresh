@@ -271,6 +271,14 @@ public class CTUploadOutcomeTest
 		assertThat(outcome.describeFailedOrders()).isEqualTo("-");
 	}
 
+	@Test
+	public void failingStepWithoutOrderKeyAndTourRef_isNamedWithADash()
+	{
+		final CTUploadOutcome outcome = CTUploadOutcome.of(http(500, "{\"reason\":\"Import failed\",\"result\":[[{\"returncode\":1,\"error\":\"x\"}]]}"));
+
+		assertThat(outcome.describeFailedTours()).isEqualTo("- (1): x");
+	}
+
 	/** Any status of the 4xx class other than 408 and 429 is refused for good, also one that has no name (e.g. 499) */
 	@Test
 	public void unnamed4xxStatus_isRefusedForGood()

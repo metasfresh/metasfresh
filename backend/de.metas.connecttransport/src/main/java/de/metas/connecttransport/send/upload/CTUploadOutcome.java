@@ -126,7 +126,7 @@ public class CTUploadOutcome
 
 	/**
 	 * In the answer of Connect-Transport, {@code result} holds, per tour, a list of processing steps; a failing step has an {@code error}. The nesting is walked (arrays and
-	 * objects at any depth) and every object with a non-empty {@code error} is a failing step.
+	 * objects at any depth) and every object with a non-empty {@code error} or {@code code} is a failing step.
 	 */
 	private static ImmutableList<FailedStep> parseFailedSteps(@Nullable final JsonNode response)
 	{
@@ -183,7 +183,7 @@ public class CTUploadOutcome
 	@NonNull
 	public String describeFailedTours()
 	{
-		return describeSteps(step -> step.getOrderKey() == null, FailedStep::getTourRef);
+		return describeSteps(step -> step.getOrderKey() == null, step -> CoalesceUtil.coalesceNotNull(step.getTourRef(), NOTHING));
 	}
 
 	/** @return an excerpt of {@code result} of a partly imported file in which no failing step was found; {@code -} without {@code result} */
