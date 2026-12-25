@@ -35,6 +35,7 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
@@ -259,12 +260,27 @@ public class CTEventApplierImpl implements CTEventApplier
 		final Timestamp eventAt = new Timestamp(event.getEventTimestamp());
 		if (eventType == CTEventType.TOUR_ASSIGNED)
 		{
-			applyTourAssigned(new TourEvent(event, stopKey, keyParts, eventAt, tourRef, etaArrived, etaDone));
+			applyTourAssigned(TourEvent.builder()
+					.event(event)
+					.stopKey(stopKey)
+					.keyParts(keyParts)
+					.eventAt(eventAt)
+					.tourRef(tourRef)
+					.etaArrived(etaArrived)
+					.etaDone(etaDone)
+					.build());
 			return;
 		}
 		if (eventType == CTEventType.TOUR_FINISHED)
 		{
-			applyTourFinished(new TourEvent(event, stopKey, keyParts, eventAt, tourRef, null, null), batch.getToursReportedWithoutTour());
+			applyTourFinished(TourEvent.builder()
+							.event(event)
+							.stopKey(stopKey)
+							.keyParts(keyParts)
+							.eventAt(eventAt)
+							.tourRef(tourRef)
+							.build(),
+					batch.getToursReportedWithoutTour());
 			return;
 		}
 
@@ -274,7 +290,14 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
-		final StopEvent stopEvent = new StopEvent(event, eventType, stopKey, keyParts, eventAt, resultCode);
+		final StopEvent stopEvent = StopEvent.builder()
+				.event(event)
+				.eventType(eventType)
+				.stopKey(stopKey)
+				.keyParts(keyParts)
+				.eventAt(eventAt)
+				.resultCode(resultCode)
+				.build();
 		trxManager.runInNewTrx(() -> apply(stopEvent, batch));
 	}
 
@@ -325,24 +348,26 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	/** An event of a customer-side stop whose result is to be applied: the event with what was read from it */
 	@Value
+	@Builder
 	private static class StopEvent
 	{
-		JsonCTEvent event;
-		CTEventType eventType;
-		String stopKey;
-		CTStopKey.Parts keyParts;
-		Timestamp eventAt;
+		@NonNull JsonCTEvent event;
+		@NonNull CTEventType eventType;
+		@NonNull String stopKey;
+		@NonNull CTStopKey.Parts keyParts;
+		@NonNull Timestamp eventAt;
 		int resultCode;
 	}
 
 	/** A {@code tour_assigned} / {@code tour_finished} of a customer-side stop: the event with what was read from it */
 	@Value
+	@Builder
 	private static class TourEvent
 	{
-		JsonCTEvent event;
-		String stopKey;
-		CTStopKey.Parts keyParts;
-		Timestamp eventAt;
+		@NonNull JsonCTEvent event;
+		@NonNull String stopKey;
+		@NonNull CTStopKey.Parts keyParts;
+		@NonNull Timestamp eventAt;
 		@Nullable String tourRef;
 		/** {@code ETA_ARRIVED} with the date of the run's clock; {@code tour_assigned} only */
 		@Nullable LocalDateTime etaArrived;
@@ -537,8 +562,14 @@ public class CTEventApplierImpl implements CTEventApplier
 
 			final ZoneId zone = orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(tourInstance.getAD_Org_ID()));
 			final I_CT_Tour tour = saveTour(tourInstance, tourEvent, zone);
-			final StopAssignment assignment = new StopAssignment(
-					tour.getCT_Tour_ID(), stopSeqNo, toTimestamp(tourEvent.getEtaArrived(), zone), toTimestamp(tourEvent.getEtaDone(), zone), eventAt);
+			final CTTourId tourId = CTTourId.ofRepoId(tour.getCT_Tour_ID());
+			final StopAssignment assignment = StopAssignment.builder()
+					.tourId(tourId)
+					.stopSeqNo(stopSeqNo)
+					.arrivedAt(toTimestamp(tourEvent.getEtaArrived(), zone))
+					.doneAt(toTimestamp(tourEvent.getEtaDone(), zone))
+					.eventAt(eventAt)
+					.build();
 			reportUnreadableTime(stopKey, "ETA_ARRIVED", event.getEtaArrived(), tourEvent.getEtaArrived());
 			reportUnreadableTime(stopKey, "ETA_DONE", event.getEtaDone(), tourEvent.getEtaDone());
 
@@ -551,7 +582,7 @@ public class CTEventApplierImpl implements CTEventApplier
 				{
 					continue;
 				}
-				if (oldTourId != null && oldTourId.getRepoId() != tour.getCT_Tour_ID())
+				if (oldTourId != null && !oldTourId.equals(tourId))
 				{
 					leftTourIds.add(oldTourId);
 					repointed.add(planning);
@@ -564,9 +595,10 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	/** Where a {@code tour_assigned} puts the stop: its tour, its position and its ETAs */
 	@Value
+	@Builder
 	private static class StopAssignment
 	{
-		int ctTourId;
+		@NonNull CTTourId tourId;
 		int stopSeqNo;
 		@Nullable Timestamp arrivedAt;
 		@Nullable Timestamp doneAt;
@@ -576,14 +608,14 @@ public class CTEventApplierImpl implements CTEventApplier
 	/** @return {@code false} if the planning already carries all of it (the same event again): nothing is written */
 	private boolean assignStop(final I_M_Delivery_Planning planning, final StopAssignment assignment)
 	{
-		final int ctTourId = assignment.getCtTourId();
+		final CTTourId tourId = assignment.getTourId();
 		final int stopSeqNo = assignment.getStopSeqNo();
 		final Timestamp arrivedAt = assignment.getArrivedAt();
 		final Timestamp doneAt = assignment.getDoneAt();
 		final Timestamp eventAt = assignment.getEventAt();
 		final boolean isNewerEvent = planning.getCT_LastEventAt() == null || eventAt.after(planning.getCT_LastEventAt());
 		if (!isNewerEvent
-				&& planning.getCT_Tour_ID() == ctTourId
+				&& tourId.equals(CTTourId.ofRepoIdOrNull(planning.getCT_Tour_ID()))
 				&& planning.getCT_StopSeqNo() == stopSeqNo
 				&& Objects.equals(planning.getCT_ETA_Arrived(), arrivedAt)
 				&& Objects.equals(planning.getCT_ETA_Done(), doneAt)
@@ -592,7 +624,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			return false;
 		}
 
-		planning.setCT_Tour_ID(ctTourId);
+		planning.setCT_Tour_ID(tourId.getRepoId());
 		planning.setCT_StopSeqNo(stopSeqNo);
 		planning.setCT_ETA_Arrived(arrivedAt);
 		planning.setCT_ETA_Done(doneAt);

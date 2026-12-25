@@ -9,6 +9,7 @@ import de.metas.attachments.AttachmentEntryId;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.AttachmentEntryService.AttachmentEntryQuery;
 import de.metas.attachments.AttachmentTags;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.ToString;
 import lombok.Value;
@@ -109,6 +110,7 @@ public class CTPodAttachments
 
 	/** A PDF of a stop: the proof of delivery ({@link #DOC_POD}) or the confirmation of the depot leg ({@link #DOC_DEPOT_POC}) */
 	@Value
+	@Builder
 	public static class StopDocument
 	{
 		@NonNull String stopKey;

@@ -77,7 +77,12 @@ public class CTPodAttacherImpl implements CTPodAttacher
 				issueReporter.report(CTPodAttacherImpl.class, "proof of delivery " + fileName + " for stop " + stopKey + " has no delivery planning");
 				return false;
 			}
-			podAttachments.attach(plannings, new CTPodAttachments.StopDocument(stopKey, fileName, content, docKind));
+			podAttachments.attach(plannings, CTPodAttachments.StopDocument.builder()
+					.stopKey(stopKey)
+					.fileName(fileName)
+					.content(content)
+					.docKind(docKind)
+					.build());
 			if (isCustomerSide)
 			{
 				shipmentAttachmentService.linkPodToShipments(plannings, stopKey);
