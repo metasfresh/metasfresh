@@ -8,6 +8,7 @@ import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.AttachmentTags;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_PendingResult;
+import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryService;
@@ -15,6 +16,7 @@ import de.metas.connecttransport.result.process.CT_ApplyPendingResults;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
@@ -50,6 +52,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -451,6 +454,72 @@ public class CTPodAttacherTest
 		assertThat(issues()).hasSize(1);
 		assertThat(issues().get(0).getIssueSummary()).contains("reported delivered");
 		assertThat(pendingRows().get(0).isProcessed()).isTrue();
+	}
+
+	/**
+	 * The tour is re-planned while the finish waits for its PDF: the newer {@code tour_assigned} finds the stop delivered (the finish is applied first) and
+	 * does not make it "planned" again; the PDF that arrives later is attached to the delivered stop.
+	 */
+	@Test
+	public void newerTourAssignedWhileFinishWaitsForPdf_stopStaysDelivered_pdfAttached()
+	{
+		sentRun();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_EARLY));
+
+		applier.apply(tourAssigned(KEY_1, T_LATE));
+		attacher.attach(PDF_1, PDF_BYTES);
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
+		assertThat(planning.getCT_ResultAt()).isEqualTo(new Timestamp(T_EARLY));
+		assertThat(planning.getCT_LastEventAt()).as("the assignment was not applied").isEqualTo(new Timestamp(T_EARLY));
+		assertThat(podNames(planning)).containsExactly(PDF_1);
+		assertThat(pendingRows()).allMatch(I_CT_PendingResult::isProcessed);
+	}
+
+	/** A cancel after the newer {@code tour_assigned} spares the stop as well: a stop that was delivered while its PDF was awaited never re-enters. */
+	@Test
+	public void tourCancelledAfterANewerTourAssigned_whileFinishWaitsForPdf_stopNotReEntered()
+	{
+		sentRun();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_EARLY));
+		applier.apply(tourAssigned(KEY_1, T_LATE));
+
+		applier.apply(cancelEvent("tour_cancelled", KEY_1, "A", "1098", T_LATE + 1000L));
+		applier.apply(cancelEvent("tour_cancelled", KEY_1, "Z", "1098", T_LATE + 1000L));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_StopKey()).as("not re-entered").isEqualTo(KEY_1);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
+		assertThat(pendingRows()).allMatch(I_CT_PendingResult::isProcessed);
+	}
+
+	/** A waiting finish that cannot be read is no reason to put a stop that may be delivered on a tour again: the assignment is not applied, the dispatcher gets an issue. */
+	@Test
+	public void tourAssignedWhileAWaitingFinishIsUnreadable_notApplied_reported()
+	{
+		sentRun();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_CT_PendingResult broken = newInstance(I_CT_PendingResult.class);
+		broken.setCT_StopKey(KEY_1.toUpperCase());
+		broken.setEventTimestamp(new Timestamp(T_EARLY));
+		broken.setEventPayload("{not json");
+		broken.setReceivedAt(Timestamp.valueOf(RECEIVED_AT));
+		saveRecord(broken);
+
+		applier.apply(tourAssigned(KEY_1, T_LATE));
+
+		refresh(planning);
+		assertThat(planning.getCT_Tour_ID()).as("not assigned").isZero();
+		assertThat(planning.getCT_LastEventAt()).isNull();
+		assertThat(issues()).hasSize(1);
+		assertThat(issues().get(0).getIssueSummary()).contains(KEY_1.toUpperCase());
+		refresh(broken);
+		assertThat(broken.isProcessed()).isFalse();
 	}
 
 	/** A planning keeps its attachments when it re-enters: the PDF of its earlier (red) stop is no proof of delivery of the stop it is on now. */
@@ -939,6 +1008,35 @@ public class CTPodAttacherTest
 				.resultText("")
 				.pdfFileName(pdfFileName)
 				.build();
+	}
+
+	/** {@code tour_assigned} of the customer-side row of the stop */
+	private static JsonCTEvent tourAssigned(final String key, final long timestamp)
+	{
+		return JsonCTEvent.builder()
+				.eventType("tour_assigned").eventTimestamp(timestamp).orderKey(key).side("Z").stopPosition(5).tourRef("2026_12_01_Nachttour")
+				.driverName("driver.one").driverEMail("").tourStart("").etaArrived("17:28").etaDone("17:33")
+				.resultCode("3050").resultText("").pdfFileName("")
+				.build();
+	}
+
+	/** The night run of {@link #RUN_DATE}: its tour instance and the first send, through which a {@code tour_assigned} finds the run */
+	private static void sentRun()
+	{
+		final I_M_Tour tour = newInstance(I_M_Tour.class);
+		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
+		saveRecord(tour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
+		final I_M_Tour_Instance instance = new CTTourInstanceRepository().getOrCreateByRun(CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1)));
+		instance.setAD_Org_ID(AdempiereTestHelper.createOrgWithTimeZone(ZoneId.of("Europe/Berlin")).getRepoId());
+		saveRecord(instance);
+
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
+		send.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
+		send.setM_Tour_Instance_ID(instance.getM_Tour_Instance_ID());
+		saveRecord(send);
 	}
 
 	private static I_M_Delivery_Planning sentPlanning(final String key)
