@@ -234,8 +234,9 @@ public class ExternalSystemService
 				.build();
 	}
 
+	@VisibleForTesting
 	@Nullable
-	private static HttpUploadFailure.Kind toHttpUploadFailureKindOrNull(@NonNull final JsonHttpUploadFailure.Kind kind)
+	static HttpUploadFailure.Kind toHttpUploadFailureKindOrNull(@NonNull final JsonHttpUploadFailure.Kind kind)
 	{
 		switch (kind)
 		{

@@ -22,6 +22,7 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -125,7 +126,7 @@ public class CTUploadResultService
 	{
 		if (outcome.isUploadTransportFailure())
 		{
-			notifier.notifyUploadNoConnection(send, errorMessage);
+			notifier.notifyUploadNoConnection(send, StringUtils.trunc(errorMessage, CTUploadOutcome.MAX_TEXT_LENGTH));
 		}
 		else
 		{

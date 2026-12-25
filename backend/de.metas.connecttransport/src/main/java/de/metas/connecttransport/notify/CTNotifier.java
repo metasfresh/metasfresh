@@ -86,7 +86,7 @@ public class CTNotifier
 	 * How long a noticed retried rejection, and a reported refused run slot, is remembered: longer than a send is retried (a final send until its
 	 * deadline on the day of its run) and than a slot lasts.
 	 */
-	static final Duration RETRIED_REJECTION_MEMORY = Duration.ofHours(24);
+	static final Duration NOTICE_MEMORY = Duration.ofHours(24);
 
 	/** The clock of the memories below: {@link SystemTime}, so that they follow the time the rest of metasfresh sees */
 	private static final Ticker SYSTEM_TIME_TICKER = new Ticker()
@@ -104,13 +104,13 @@ public class CTNotifier
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	/** The retried rejections already noticed */
-	private final Map<RetriedRejectionKey, Boolean> noticedRetriedRejections = newMemory(RETRIED_REJECTION_MEMORY);
+	private final Map<RetriedRejectionKey, Boolean> noticedRetriedRejections = newMemory(NOTICE_MEMORY);
 
 	/** The endpoints whose connect / auth failure was notified within {@link #FETCH_FAILED_NOTIFICATION_WINDOW} */
 	private final Map<String, Boolean> notifiedFetchFailureEndpoints = newMemory(FETCH_FAILED_NOTIFICATION_WINDOW);
 
 	/** The refused runs already reported, per slot */
-	private final Map<RefusedRunSlotKey, Boolean> reportedRefusedRunSlots = newMemory(RETRIED_REJECTION_MEMORY);
+	private final Map<RefusedRunSlotKey, Boolean> reportedRefusedRunSlots = newMemory(NOTICE_MEMORY);
 
 	/** A failure that is no upload failure (SFTP delivery, building the file): {0} = send, {1} = its stored error message */
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
@@ -141,7 +141,7 @@ public class CTNotifier
 	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): the dispatcher is told once per send
 	 * and HTTP status. A final send is retried in each retry slot until the deadline, each time with a new {@code CT_Send}: those retries are one
 	 * send, until the final send goes through or a manual final send ("send final now", re-upload) starts a send of its own
-	 * ({@link #forgetRetriedRejectionsOfFinalSend}); each hourly send is a send of its own. Remembered for {@link #RETRIED_REJECTION_MEMORY}.
+	 * ({@link #forgetRetriedRejectionsOfFinalSend}); each hourly send is a send of its own. Remembered for {@link #NOTICE_MEMORY}.
 	 * The {@code AD_Issue} is written every time.
 	 */
 	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)

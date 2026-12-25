@@ -331,7 +331,7 @@ public class CTNotifierTest
 
 	/**
 	 * What was noticed is remembered only as long as a send can be retried (a final send until its deadline on the same day): after
-	 * {@link CTNotifier#RETRIED_REJECTION_MEMORY} it is forgotten, so the memory does not grow for the life of the server.
+	 * {@link CTNotifier#NOTICE_MEMORY} it is forgotten, so the memory does not grow for the life of the server.
 	 */
 	@Test
 	public void notifyUploadRejectedRetried_isForgottenAfterTheMemoryTime()
@@ -340,7 +340,7 @@ public class CTNotifierTest
 		notifier.notifyUploadRejectedRetried(hourlySend, CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
 		assertThat(sentNotifications()).hasSize(2);
 
-		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:00:00+01:00").plus(CTNotifier.RETRIED_REJECTION_MEMORY).plusMinutes(1));
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:00:00+01:00").plus(CTNotifier.NOTICE_MEMORY).plusMinutes(1));
 		notifier.notifyUploadRejectedRetried(hourlySend, CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
 
 		assertThat(sentNotifications()).as("forgotten after the memory time").hasSize(4);
