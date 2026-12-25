@@ -411,7 +411,7 @@ public class CTNotifierTest
 		assertThat(sent).allSatisfy(r -> {
 			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_OrdersNotDelivered);
 			assertThat(r.getContentADMessageParams()).containsExactly("SO-7: 1210 Abbruch (roter Stopp): Geopunkt falsch; SO-8: 1098 Abbruch: Problem melden");
-			assertThat(r.getSeverity()).isEqualTo(de.metas.notification.impl.NotificationSeverity.Warning);
+			assertThat(r.getSeverity()).isEqualTo(NotificationSeverity.Warning);
 		});
 	}
 
