@@ -101,7 +101,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport trans
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546128
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'La transmission Connect-Transport {0} a échoué : pas de connexion à Connect-Transport, ou l''envoi n''a pas été terminé ({1})', Updated = TO_TIMESTAMP('2026-12-22 09:10:52','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'La transmission Connect-Transport {0} a échoué : pas de connexion à Connect-Transport, ou l''''envoi n''''a pas été terminé ({1})', Updated = TO_TIMESTAMP('2026-12-22 09:10:52','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546128
 ;
 
@@ -154,14 +154,14 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'La transmission Connect
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546092
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : résultat inconnu, veuillez vérifier l''état des commandes dans Connect-Transport', Updated = TO_TIMESTAMP('2026-12-22 09:10:33','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : résultat inconnu, veuillez vérifier l''''état des commandes dans Connect-Transport', Updated = TO_TIMESTAMP('2026-12-22 09:10:33','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546093
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'L''envoi final Connect-Transport de la course {0} a été importé', Updated = TO_TIMESTAMP('2026-12-22 09:10:34','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'L''''envoi final Connect-Transport de la course {0} a été importé', Updated = TO_TIMESTAMP('2026-12-22 09:10:34','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546094
 ;
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 09:10:35','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID = 546092
+WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID IN (546091, 546092, 546094)
 ;

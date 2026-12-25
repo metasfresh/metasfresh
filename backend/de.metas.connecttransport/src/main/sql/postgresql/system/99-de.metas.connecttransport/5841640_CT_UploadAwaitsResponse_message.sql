@@ -20,3 +20,7 @@ WHERE AD_Language = 'en_US' AND AD_Message_ID = 546090
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Une transmission à Connect-Transport attend encore la réponse. Veuillez réessayer dans quelques minutes', Updated = TO_TIMESTAMP('2026-12-21 22:00:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546090
 ;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-21 22:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID IN (546090)
+;

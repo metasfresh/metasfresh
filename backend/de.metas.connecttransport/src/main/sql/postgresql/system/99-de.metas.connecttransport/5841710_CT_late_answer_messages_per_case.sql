@@ -16,7 +16,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport trans
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546097
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : importée', Updated = TO_TIMESTAMP('2026-12-22 12:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''''expiration du délai d''''attente : importée', Updated = TO_TIMESTAMP('2026-12-22 12:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546097
 ;
 
@@ -39,7 +39,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport trans
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546098
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : importée partiellement. Commandes en échec : {1}. Tournées en échec : {2}', Updated = TO_TIMESTAMP('2026-12-22 12:00:10','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''''expiration du délai d''''attente : importée partiellement. Commandes en échec : {1}. Tournées en échec : {2}', Updated = TO_TIMESTAMP('2026-12-22 12:00:10','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546098
 ;
 
@@ -62,7 +62,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport trans
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546099
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : rejetée, rien n''a été importé ({1}). La course reste verrouillée comme envoyée, veuillez la renvoyer avec l''action « Connect-Transport re-upload »', Updated = TO_TIMESTAMP('2026-12-22 12:00:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''''expiration du délai d''''attente : rejetée, rien n''''a été importé ({1}). La course reste verrouillée comme envoyée, veuillez la renvoyer avec l''''action « Connect-Transport re-upload »', Updated = TO_TIMESTAMP('2026-12-22 12:00:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546099
 ;
 
@@ -85,7 +85,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport trans
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546100
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : rejetée, rien n''a été importé ({1}). Rien n''est verrouillé, le prochain fichier horaire renvoie les commandes', Updated = TO_TIMESTAMP('2026-12-22 12:00:20','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''''expiration du délai d''''attente : rejetée, rien n''''a été importé ({1}). Rien n''''est verrouillé, le prochain fichier horaire renvoie les commandes', Updated = TO_TIMESTAMP('2026-12-22 12:00:20','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546100
 ;
 
@@ -109,7 +109,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport trans
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546127
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : importée partiellement. Les commandes et tournées en échec figurent dans la réponse de Connect-Transport : {1}', Updated = TO_TIMESTAMP('2026-12-22 12:00:32','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''''expiration du délai d''''attente : importée partiellement. Les commandes et tournées en échec figurent dans la réponse de Connect-Transport : {1}', Updated = TO_TIMESTAMP('2026-12-22 12:00:32','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546127
 ;
 

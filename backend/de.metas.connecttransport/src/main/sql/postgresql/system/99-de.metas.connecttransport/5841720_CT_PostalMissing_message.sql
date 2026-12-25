@@ -18,7 +18,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport run {
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546101
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Course Connect-Transport {0} : les adresses sans code postal sont envoyées sans code postal (l''ID de lieu se compose uniquement du numéro de client). Adresses avec leurs numéros de commande : {1}', Updated = TO_TIMESTAMP('2026-12-22 13:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Course Connect-Transport {0} : les adresses sans code postal sont envoyées sans code postal (l''''ID de lieu se compose uniquement du numéro de client). Adresses avec leurs numéros de commande : {1}', Updated = TO_TIMESTAMP('2026-12-22 13:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546101
 ;
 
