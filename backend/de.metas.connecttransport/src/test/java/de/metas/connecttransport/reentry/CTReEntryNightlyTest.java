@@ -68,7 +68,7 @@ public class CTReEntryNightlyTest
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()), notifier, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		uom = newInstance(I_C_UOM.class);

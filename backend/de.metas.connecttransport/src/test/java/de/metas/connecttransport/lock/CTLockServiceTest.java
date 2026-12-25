@@ -110,7 +110,7 @@ public class CTLockServiceTest
 		}).when(deliveryPlanningService).generateOutgoingDeliveryPlanning(any());
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()), commentsRepository, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);

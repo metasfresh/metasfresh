@@ -13,6 +13,7 @@ import de.metas.attachments.AttachmentTags;
 import de.metas.bpartner.service.IBPartnerOrgBL;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTDeliveryPlannings;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.document.engine.IDocument;
 import de.metas.i18n.AdMessageKey;
@@ -278,10 +279,7 @@ public class CTShipmentAttachmentService
 	/** @return the shipments of the plannings, each once */
 	private ImmutableList<I_M_InOut> getShipmentsOfStop(final Collection<I_M_Delivery_Planning> plannings)
 	{
-		final ImmutableSet<ShipmentScheduleId> scheduleIds = plannings.stream()
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = CTDeliveryPlannings.getScheduleIds(plannings);
 		final ImmutableListMultimap<ShipmentScheduleId, I_M_ShipmentSchedule_QtyPicked> allocationsBySchedule = shipmentScheduleAllocDAO.retrieveOnShipmentLineRecordsByScheduleIds(scheduleIds);
 		final Map<InOutLineId, InOutId> shipmentIdsByLineId = getShipmentIdsByLineId(allocationsBySchedule.values());
 

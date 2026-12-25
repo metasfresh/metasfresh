@@ -62,7 +62,7 @@ public class CTShipmentLinkAsyncTest
 		CTShipmentTestHelper.registerNoteLanguage("de_DE");
 		attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		podAttachments = new CTPodAttachments(attachmentService);
-		service = new CTShipmentAttachmentService(attachmentService, podAttachments, new CTDeliveryPlanningRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTIssueReporter());
+		service = new CTShipmentAttachmentService(attachmentService, podAttachments, new CTDeliveryPlanningRepository(), new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTIssueReporter());
 	}
 
 	private static I_C_Queue_WorkPackage workPackageWithElement(final I_M_InOut shipment)

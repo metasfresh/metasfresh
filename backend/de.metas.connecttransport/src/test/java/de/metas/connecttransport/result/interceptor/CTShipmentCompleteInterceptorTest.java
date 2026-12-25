@@ -65,7 +65,7 @@ public class CTShipmentCompleteInterceptorTest
 				attachmentService,
 				podAttachments,
 				new CTDeliveryPlanningRepository(),
-				new CTRunLock(new CTTourInstanceRepository()),
+				new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()),
 				new CTIssueReporter());
 		// the work package that the interceptor enqueues runs the link
 		linkEnqueuer = Mockito.mock(CTShipmentLinkEnqueuer.class);

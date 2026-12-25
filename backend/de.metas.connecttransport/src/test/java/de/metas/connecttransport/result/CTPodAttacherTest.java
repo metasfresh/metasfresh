@@ -97,7 +97,7 @@ public class CTPodAttacherTest
 		CTShipmentTestHelper.registerNoteLanguage("de_DE");
 		attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), planningRepository));
 		pendingResultRepository = new CTPendingResultRepository();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
 		shipmentAttachmentService = new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter());
@@ -115,7 +115,7 @@ public class CTPodAttacherTest
 				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
 				new CTSendRepository());
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
-		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService);
+		attacher = new CTPodAttacherImpl(runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService);
 	}
 
 	@AfterEach

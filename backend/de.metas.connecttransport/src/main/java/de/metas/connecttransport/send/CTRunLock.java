@@ -10,9 +10,11 @@ import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
@@ -33,6 +35,7 @@ import java.util.function.Supplier;
 public class CTRunLock
 {
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
+	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
 	/** Locks the run of the given tour instance and refreshes the record (it may have been changed by the transaction that held the lock). */
 	public void lock(@NonNull final I_M_Tour_Instance tourInstance)
@@ -80,6 +83,12 @@ public class CTRunLock
 			toLock.forEach(this::lockById);
 			lockedTourInstanceIds.addAll(toLock);
 		}
+	}
+
+	/** @return the plannings of the stop ({@link CTDeliveryPlanningRepository#getByStopKey}), read under the lock of their run: see {@link #readUnderRunLocks} */
+	public List<I_M_Delivery_Planning> readStopPlanningsUnderRunLocks(@NonNull final LocalDate runDate, @NonNull final String stopKey)
+	{
+		return readUnderRunLocks(() -> planningRepository.getByStopKey(runDate, stopKey), Function.identity());
 	}
 
 	private Set<TourInstanceId> getTourInstanceIds(final Collection<I_M_Delivery_Planning> plannings)

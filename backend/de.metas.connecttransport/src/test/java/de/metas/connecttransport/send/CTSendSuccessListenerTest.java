@@ -29,7 +29,7 @@ public class CTSendSuccessListenerTest
 		notifier = Mockito.mock(CTNotifier.class);
 		listener = new CTSendSuccessListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+				new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
 	}
 
 	private static I_CT_Send newPendingSend(final int pInstanceId, final boolean isFinal)

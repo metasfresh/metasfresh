@@ -1,5 +1,6 @@
 package de.metas.connecttransport.tour;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.organization.OrgId;
 import de.metas.tourplanning.model.TourInstanceId;
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Repository;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
+import java.util.List;
+import java.util.Set;
 
 /**
  * The tours of a tour instance as reported by Connect-Transport ({@code CT_Tour}).
@@ -55,6 +58,13 @@ public class CTTourRepository
 	public I_CT_Tour getById(@NonNull final CTTourId ctTourId)
 	{
 		return InterfaceWrapperHelper.load(ctTourId, I_CT_Tour.class);
+	}
+
+	/** @return the tours, in one query */
+	@NonNull
+	public List<I_CT_Tour> getByIds(@NonNull final Set<CTTourId> ctTourIds)
+	{
+		return ctTourIds.isEmpty() ? ImmutableList.of() : InterfaceWrapperHelper.loadByRepoIdAwares(ctTourIds, I_CT_Tour.class);
 	}
 
 	/** @return a new, not yet saved tour of the tour instance */

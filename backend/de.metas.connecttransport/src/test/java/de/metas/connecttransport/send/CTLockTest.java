@@ -77,7 +77,7 @@ public class CTLockTest
 		SystemTime.setFixedTimeSource(NOW.atZone(ZoneId.of("Europe/Berlin")));
 
 		notifier = Mockito.mock(CTNotifier.class);
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		listener = new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), newUploadResults());
 
 		tour = newInstance(I_M_Tour.class);
@@ -229,7 +229,7 @@ public class CTLockTest
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule schedule = newSchedule();
 		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1", send);
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())),
 				CTReEntryReason.BACKOFFICE_RELEASE);
 

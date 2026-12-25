@@ -82,7 +82,7 @@ public class CTShipmentAttachmentServiceTest
 				attachmentService,
 				podAttachments,
 				new CTDeliveryPlanningRepository(),
-				new CTRunLock(new CTTourInstanceRepository()),
+				new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()),
 				new CTIssueReporter());
 	}
 
@@ -623,7 +623,7 @@ public class CTShipmentAttachmentServiceTest
 	{
 		final MockedTrxManager trxManager = new MockedTrxManager();
 		Services.registerService(ITrxManager.class, trxManager);
-		service = new CTShipmentAttachmentService(attachmentService, podAttachments, new CTDeliveryPlanningRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTIssueReporter());
+		service = new CTShipmentAttachmentService(attachmentService, podAttachments, new CTDeliveryPlanningRepository(), new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTIssueReporter());
 		return trxManager;
 	}
 
@@ -657,7 +657,7 @@ public class CTShipmentAttachmentServiceTest
 		attachPod(planning);
 		final I_M_InOut shipment = completedShipment(RUN_DATE);
 		carry(shipment, planning);
-		final CTRunLock runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		final CTRunLock runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		final ITrxManager trxManager = Services.get(ITrxManager.class);
 		final List<String> trxNamesOfReads = new ArrayList<>();
 		Mockito.doAnswer(invocation -> {

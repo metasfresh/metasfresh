@@ -1,6 +1,5 @@
 package de.metas.connecttransport.result;
 
-import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.util.Services;
@@ -12,7 +11,6 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,7 +24,7 @@ import java.util.regex.Pattern;
  * <li>The stop is the key of the file name with its run date; a waiting result that names the file (the carrier encodes some characters of the place id in
  * the file name) gives the key instead. A name that is not in that format, an empty file and a stop without planning are written to {@code AD_Issue},
  * the file is not retried.</li>
- * <li>The plannings are read and the PDF attached under the lock of their run ({@link CTRunLock#readUnderRunLocks}); the same file twice attaches once
+ * <li>The plannings are read and the PDF attached under the lock of their run ({@link CTRunLock#readStopPlanningsUnderRunLocks}); the same file twice attaches once
  * ({@link CTPodAttachments}).</li>
  * <li>The proof of delivery is linked to the shipments of the stop as well ({@link CTShipmentAttachmentService}), so a PDF that arrives after its result
  * was applied, or a new PDF of a stop finished again, reaches the shipment.</li>
@@ -41,7 +39,6 @@ public class CTPodAttacherImpl implements CTPodAttacher
 
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
-	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTPodAttachments podAttachments;
 	@NonNull private final CTPendingResultService pendingResultService;
@@ -74,9 +71,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 		final String docKind = isCustomerSide ? CTPodAttachments.DOC_POD : CTPodAttachments.DOC_DEPOT_POC;
 
 		final boolean isAttachedToStop = trxManager.callInNewTrx(() -> {
-			final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(
-					() -> planningRepository.getByStopKey(keyParts.getRunDate(), stopKey),
-					Function.identity());
+			final List<I_M_Delivery_Planning> plannings = runLock.readStopPlanningsUnderRunLocks(keyParts.getRunDate(), stopKey);
 			if (plannings.isEmpty())
 			{
 				issueReporter.report(CTPodAttacherImpl.class, "proof of delivery " + fileName + " for stop " + stopKey + " has no delivery planning");

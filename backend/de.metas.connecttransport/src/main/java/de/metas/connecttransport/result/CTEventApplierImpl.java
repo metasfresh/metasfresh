@@ -12,6 +12,7 @@ import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTDeliveryPlannings;
 import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTPlanningStatus;
@@ -60,7 +61,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Function;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -80,7 +81,7 @@ import java.util.regex.Pattern;
  * <li>{@code tour_assigned}: {@code CT_Tour} per {@code TOUR_REF} of the run's tour instance, and on the stop's plannings the tour, {@code NR}, the ETAs, status P
  * and the time received ({@link #applyTourAssigned}); {@code tour_finished} finishes the tour only. The ETAs are {@code HH:mm} without a date and the tour start is
  * local time without a zone: they get the run date ({@link CTEtaClock}) and the time zone of the run's org.</li>
- * <li>The plannings are read under the lock of their run ({@link CTRunLock#readUnderRunLocks}), as every writer of a run's plannings does.</li>
+ * <li>The plannings are read under the lock of their run ({@link CTRunLock#readStopPlanningsUnderRunLocks}), as every writer of a run's plannings does.</li>
  * <li>The orders re-entered by the events of one batch ({@link #applyAll}) are announced in one notification, with the result code and its text.</li>
  * </ul>
  * The result text and the proof of delivery are no columns: they are attached to the stop's plannings and shipments ({@link CTShipmentAttachmentService}, {@link CTPodAttacherImpl}).
@@ -358,7 +359,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		final Timestamp eventAt = stopEvent.getEventAt();
 		final int resultCode = stopEvent.getResultCode();
 		// the lock of the run is held until the end of the transaction: no send / nightly re-entry of that run overwrites what is decided here
-		final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
+		final List<I_M_Delivery_Planning> plannings = runLock.readStopPlanningsUnderRunLocks(keyParts.getRunDate(), stopKey);
 		if (plannings.isEmpty())
 		{
 			if (eventType.isCancel() && isAlreadyCancelled(keyParts, eventAt, resultCode))
@@ -511,7 +512,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		final int stopSeqNo = event.getStopPosition();
 
 		trxManager.runInNewTrx(() -> {
-			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
+			final List<I_M_Delivery_Planning> plannings = runLock.readStopPlanningsUnderRunLocks(keyParts.getRunDate(), stopKey);
 			if (plannings.isEmpty())
 			{
 				reportNoPlanning(CTEventType.TOUR_ASSIGNED, stopKey);
@@ -629,14 +630,9 @@ public class CTEventApplierImpl implements CTEventApplier
 			tour.setDriverEMail(driverEMail);
 			isChanged = true;
 		}
-		final Timestamp tourStart = parseTourStart(event.getTourStart(), zone);
-		if (tourStart == null && StringUtils.trimBlankToNull(event.getTourStart()) != null)
+		final Timestamp tourStart = getTourStart(event, zone, "event " + CTEventType.TOUR_ASSIGNED.getCode() + " for stop " + stopKey, () -> true);
+		if (setTourStartIfChanged(tour, tourStart))
 		{
-			reportIssue("event " + CTEventType.TOUR_ASSIGNED.getCode() + " for stop " + stopKey + ": TOUR_START " + event.getTourStart() + " is not a date and time (yyyy-MM-dd HH:mm:ss); not applied");
-		}
-		if (tourStart != null && !tourStart.equals(tour.getTourStart()))
-		{
-			tour.setTourStart(tourStart);
 			isChanged = true;
 		}
 
@@ -661,19 +657,17 @@ public class CTEventApplierImpl implements CTEventApplier
 		final CTStopKey.Parts keyParts = tourEvent.getKeyParts();
 		final String tourRef = tourEvent.getTourRef();
 		trxManager.runInNewTrx(() -> {
-			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
+			final List<I_M_Delivery_Planning> plannings = runLock.readStopPlanningsUnderRunLocks(keyParts.getRunDate(), stopKey);
 			if (plannings.isEmpty())
 			{
 				reportNoPlanning(CTEventType.TOUR_FINISHED, stopKey);
 				return;
 			}
 
-			final List<I_CT_Tour> tours = plannings.stream()
+			final List<I_CT_Tour> tours = tourRepository.getByIds(plannings.stream()
 					.map(planning -> CTTourId.ofRepoIdOrNull(planning.getCT_Tour_ID()))
 					.filter(Objects::nonNull)
-					.distinct()
-					.map(tourRepository::getById)
-					.collect(ImmutableList.toImmutableList());
+					.collect(ImmutableSet.toImmutableSet()));
 			if (tours.isEmpty())
 			{
 				if (toursReportedWithoutTour.add(tourRef != null ? tourRef : stopKey))
@@ -684,11 +678,11 @@ public class CTEventApplierImpl implements CTEventApplier
 			}
 
 			final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
-			final Timestamp tourStart = parseTourStart(event.getTourStart(), orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(tourInstance != null ? tourInstance.getAD_Org_ID() : -1)));
-			if (tourStart == null && StringUtils.trimBlankToNull(event.getTourStart()) != null && toursReportedWithoutTour.add("start:" + tourRef))
-			{
-				reportIssue("event " + CTEventType.TOUR_FINISHED.getCode() + " for stop " + stopKey + " (tour " + tourRef + "): TOUR_START " + event.getTourStart() + " is not a date and time (yyyy-MM-dd HH:mm:ss); not applied");
-			}
+			final Timestamp tourStart = getTourStart(
+					event,
+					orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(tourInstance != null ? tourInstance.getAD_Org_ID() : -1)),
+					"event " + CTEventType.TOUR_FINISHED.getCode() + " for stop " + stopKey + " (tour " + tourRef + ")",
+					() -> toursReportedWithoutTour.add("start:" + tourRef));
 			for (final I_CT_Tour tour : tours)
 			{
 				boolean isChanged = false;
@@ -697,9 +691,8 @@ public class CTEventApplierImpl implements CTEventApplier
 					tour.setIsFinished(true);
 					isChanged = true;
 				}
-				if (tourStart != null && !tourStart.equals(tour.getTourStart()))
+				if (setTourStartIfChanged(tour, tourStart))
 				{
-					tour.setTourStart(tourStart);
 					isChanged = true;
 				}
 				if (isChanged)
@@ -740,6 +733,33 @@ public class CTEventApplierImpl implements CTEventApplier
 		return localDateTime != null ? Timestamp.from(localDateTime.atZone(zone).toInstant()) : null;
 	}
 
+	/**
+	 * @param eventDescription what the issue names, e.g. {@code event tour_assigned for stop <key>}
+	 * @param isToReport       asked only for a value that is not blank and cannot be read: whether to report it
+	 * @return {@code TOUR_START} in the zone; {@code null} if blank or unreadable (an unreadable one is reported)
+	 */
+	@Nullable
+	private Timestamp getTourStart(final JsonCTEvent event, final ZoneId zone, final String eventDescription, final BooleanSupplier isToReport)
+	{
+		final Timestamp tourStart = parseTourStart(event.getTourStart(), zone);
+		if (tourStart == null && StringUtils.trimBlankToNull(event.getTourStart()) != null && isToReport.getAsBoolean())
+		{
+			reportIssue(eventDescription + ": TOUR_START " + event.getTourStart() + " is not a date and time (yyyy-MM-dd HH:mm:ss); not applied");
+		}
+		return tourStart;
+	}
+
+	/** @return {@code true} if the tour got the start (not saved); a {@code null} start keeps what is there */
+	private static boolean setTourStartIfChanged(final I_CT_Tour tour, @Nullable final Timestamp tourStart)
+	{
+		if (tourStart == null || tourStart.equals(tour.getTourStart()))
+		{
+			return false;
+		}
+		tour.setTourStart(tourStart);
+		return true;
+	}
+
 	@Nullable
 	private static Timestamp parseTourStart(@Nullable final String text, final ZoneId zone)
 	{
@@ -764,14 +784,6 @@ public class CTEventApplierImpl implements CTEventApplier
 		{
 			reportIssue("event " + CTEventType.TOUR_ASSIGNED.getCode() + " for stop " + stopKey + ": " + column + " " + text + " is not a time (HH:mm); not applied");
 		}
-	}
-
-	/** Reads the plannings of the stop under the lock of their run: no send / nightly re-entry of that run overwrites what is decided here. */
-	private List<I_M_Delivery_Planning> readPlanningsUnderRunLock(final CTStopKey.Parts keyParts, final String stopKey)
-	{
-		return runLock.readUnderRunLocks(
-				() -> planningRepository.getByStopKey(keyParts.getRunDate(), stopKey),
-				Function.identity());
 	}
 
 	private void applyFinished(final I_M_Delivery_Planning planning, final Timestamp eventAt, final int resultCode)
@@ -818,18 +830,10 @@ public class CTEventApplierImpl implements CTEventApplier
 	 */
 	private boolean isAlreadyCancelled(final CTStopKey.Parts keyParts, final Timestamp eventAt, final int resultCode)
 	{
-		final Set<ShipmentScheduleId> scheduleIds = getScheduleIds(planningRepository.getByLastEvent(eventAt, resultCode));
+		final Set<ShipmentScheduleId> scheduleIds = CTDeliveryPlannings.getScheduleIds(planningRepository.getByLastEvent(eventAt, resultCode));
 		return !scheduleIds.isEmpty() && shipmentScheduleBL.getByIds(scheduleIds).values().stream()
 				.map(this::getLocationRepoId)
 				.anyMatch(locationRepoId -> locationRepoId == keyParts.getBpartnerLocationRepoId());
-	}
-
-	private static ImmutableSet<ShipmentScheduleId> getScheduleIds(final Collection<I_M_Delivery_Planning> plannings)
-	{
-		return plannings.stream()
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.collect(ImmutableSet.toImmutableSet());
 	}
 
 	private int getLocationRepoId(final I_M_ShipmentSchedule schedule)
@@ -846,7 +850,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	/** @return the number of the order of each planning's schedule: one query for the schedules, one for the orders */
 	private Map<ShipmentScheduleId, String> getOrderNosBySchedule(final Collection<I_M_Delivery_Planning> plannings)
 	{
-		final ImmutableSet<ShipmentScheduleId> scheduleIds = getScheduleIds(plannings);
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = CTDeliveryPlannings.getScheduleIds(plannings);
 		if (scheduleIds.isEmpty())
 		{
 			return ImmutableMap.of();
@@ -909,7 +913,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final LateChange lateChange)
 	{
 		// one query for all plannings of the stop
-		final Set<ShipmentScheduleId> scheduleIdsInPicking = pickingStartedChecker.getScheduleIdsInPicking(getScheduleIds(plannings));
+		final Set<ShipmentScheduleId> scheduleIdsInPicking = pickingStartedChecker.getScheduleIdsInPicking(CTDeliveryPlannings.getScheduleIds(plannings));
 		final TreeSet<String> orderNos = new TreeSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{

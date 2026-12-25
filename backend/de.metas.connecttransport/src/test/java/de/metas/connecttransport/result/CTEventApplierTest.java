@@ -97,7 +97,7 @@ public class CTEventApplierTest
 		AdempiereTestHelper.get().init();
 		Env.setContext(Env.getCtx(), Env.CTXNAME_AD_User_ID, 100); // the creator of an attachment entry
 		planningRepository = Mockito.spy(new CTDeliveryPlanningRepository());
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), planningRepository));
 		notifier = Mockito.mock(CTNotifier.class);
 		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTTourRepository()));
 		CTShipmentTestHelper.registerNoteLanguage("de_DE");

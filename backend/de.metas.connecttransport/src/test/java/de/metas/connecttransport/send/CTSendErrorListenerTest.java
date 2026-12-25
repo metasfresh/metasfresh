@@ -331,7 +331,7 @@ public class CTSendErrorListenerTest
 		finalSends = new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository());
 		listener = new CTSendErrorListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+				new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
 	}
 
 	private I_CT_Send newSend(final int pInstanceId, final String status)

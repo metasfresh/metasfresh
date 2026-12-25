@@ -45,7 +45,7 @@ public class CTReEntryServiceTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		service = new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository());
 	}
 
@@ -167,7 +167,7 @@ public class CTReEntryServiceTest
 	{
 		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
 
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
 
 		refresh(planning);
 		assertThat(planning.getCT_StopKey()).isNull();
