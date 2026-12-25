@@ -254,7 +254,7 @@ public interface I_ExternalSystem_Endpoint
 	String COLUMNNAME_ExternalSystem_Endpoint_ID = "ExternalSystem_Endpoint_ID";
 
 	/**
-	 * Set Form token: response timeout (sec).
+	 * Set Response timeout (sec).
 	 * Seconds to wait for the response to an upload with authentication type Form token.
 	 *
 	 * <br>Type: Integer
@@ -264,7 +264,7 @@ public interface I_ExternalSystem_Endpoint
 	void setFormTokenReadTimeoutSec (int FormTokenReadTimeoutSec);
 
 	/**
-	 * Get Form token: response timeout (sec).
+	 * Get Response timeout (sec).
 	 * Seconds to wait for the response to an upload with authentication type Form token.
 	 *
 	 * <br>Type: Integer

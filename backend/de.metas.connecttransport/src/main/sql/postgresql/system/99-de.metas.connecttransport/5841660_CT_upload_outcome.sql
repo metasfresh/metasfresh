@@ -1,9 +1,6 @@
 -- Connect-Transport (CT): the outcome classes of an upload (rejected, partly imported, result unknown, final imported): the list value U
--- "Result unknown" of the send status and the dispatcher notices. Base-language texts are German, en_US and fr_CH are translated.
--- IDs allocated from idserver.metas.de (central ID server), one call per ID:
---   AD_MigrationScript 5841660 (file prefix)
---   AD_Ref_List 544425
---   AD_Message 546091, 546092, 546093, 546094
+-- "Result unknown" of the send status, the check constraint of CT_Send.CT_SendStatus that allows it, and the dispatcher notices.
+-- Base-language texts are German, en_US and fr_CH are translated.
 
 -- CT_Send status (reference 542164): U = result unknown (no answer within the read timeout): counts as sent, locks the run, is not retried
 INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Reference_ID, AD_Ref_List_ID, Value, Name, EntityType, ValueName)
@@ -28,6 +25,9 @@ WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Ref_List_ID = 544425
 UPDATE AD_Ref_List_Trl SET IsTranslated = 'Y', Name = 'Résultat inconnu', Updated = TO_TIMESTAMP('2026-12-22 09:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Ref_List_ID = 544425
 ;
+
+SELECT public.db_alter_table('CT_Send', 'ALTER TABLE public.CT_Send DROP CONSTRAINT IF EXISTS CT_Send_CT_SendStatus_Check');
+SELECT public.db_alter_table('CT_Send', 'ALTER TABLE public.CT_Send ADD CONSTRAINT CT_Send_CT_SendStatus_Check CHECK (CT_SendStatus IN (''P'', ''S'', ''E'', ''U''))');
 
 -- de.metas.connecttransport.UploadRejected: notification
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)

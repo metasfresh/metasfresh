@@ -1,11 +1,6 @@
 -- Connect-Transport (CT): the re-upload asks the dispatcher to confirm that planning in Connect-Transport has not started yet: Connect-Transport takes
 -- no file that touches a tour after the start of its planning. The process refuses to run without the confirmation (message ReUploadPlanningNotConfirmed),
 -- so the Yes/No parameter itself is not mandatory (a Yes/No parameter always has a value).
--- IDs allocated from idserver.metas.de (central ID server), one call per ID (585767 and 543386 on 2026-12-23):
---   AD_MigrationScript 5841670 (file prefix)
---   AD_Element 585767 (IsReUploadConfirmed)
---   AD_Process_Para 543386 (process 585711 "Connect-Transport re-upload")
---   AD_Message 546095
 -- Base-language texts are German, en_US and fr_CH are translated.
 
 -- 1. AD_Element of the parameter

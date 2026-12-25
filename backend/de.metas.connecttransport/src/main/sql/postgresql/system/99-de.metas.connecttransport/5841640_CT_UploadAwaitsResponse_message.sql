@@ -1,8 +1,5 @@
 -- Connect-Transport (CT): refusal of a manual send (send final now, re-upload) while an upload still awaits the answer of Connect-Transport;
 -- it takes one file at a time. Base-language text is German, en_US and fr_CH are translated.
--- IDs allocated from idserver.metas.de (central ID server), one call per ID:
---   AD_MigrationScript 5841640 (file prefix)
---   AD_Message 546090
 
 -- de.metas.connecttransport.UploadAwaitsResponse: process rejection
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)

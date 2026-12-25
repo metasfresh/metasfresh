@@ -1,17 +1,10 @@
--- ExternalSystem_Endpoint:
---  * AuthType list value "FormToken": the token is sent as a multipart/form-data field instead of a header.
+-- ExternalSystem_Endpoint, authentication type "FormToken" (the token is sent as a multipart/form-data field instead of a header):
+--  * AD_Ref_List value FormToken.
 --  * optional column FormTokenReadTimeoutSec: seconds to wait for the response to a FormToken upload; empty = 900 s (15 minutes).
---    Shown for AuthType FormToken only: no other authentication type reads it.
--- The token field is now shown for AuthType FormToken as well; the file-upload flag is not offered for it (the FormToken upload builds its
--- own multipart body).
---
--- IDs allocated from idserver.metas.de on 2026-12-21 (AD_Ref_List) and 2026-12-23 (the rest, fresh for the column FormTokenReadTimeoutSec):
---   AD_Ref_List 544424 /*From ID Server*/ (FormToken on reference 542017)
---   AD_Element 585766 /*From ID Server*/ (FormTokenReadTimeoutSec)
---   AD_Column  594054 /*From ID Server*/ (ExternalSystem_Endpoint.FormTokenReadTimeoutSec)
---   AD_Field   789587 /*From ID Server*/ (field on tab 548506)
---   AD_UI_Element 657039 /*From ID Server*/ (in HTTP group 554995, SeqNo 125)
---   AD_MigrationScript 5842430 (this script)
+--    Shown for FormToken only (no other authentication type reads it), so its caption does not repeat the authentication type.
+--  * the token field is shown for FormToken as well, and is mandatory for it.
+--  * the file-upload flag, the array fan-out and the content type are not offered for FormToken: the FormToken upload builds its own
+--    multipart body of one file (the interceptor resets the hidden fields to their column defaults).
 
 -- 1. AD_Ref_List FormToken (AuthType column is VARCHAR(10), the value has 9 characters)
 INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive,
@@ -52,7 +45,7 @@ INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive,
 VALUES (585766 /*From ID Server*/, 0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:10:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     TO_TIMESTAMP('2026-12-21 10:10:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
-    'FormTokenReadTimeoutSec', 'Formular-Token: Antwort-Timeout (Sek.)', 'Formular-Token: Antwort-Timeout (Sek.)',
+    'FormTokenReadTimeoutSec', 'Antwort-Timeout (Sek.)', 'Antwort-Timeout (Sek.)',
     'Wartezeit in Sekunden auf die Antwort beim Upload mit dem Authentifizierungstyp Formular-Token.',
     'Leer: 900 Sekunden (15 Minuten). Wirkt nur beim Authentifizierungstyp Formular-Token.',
     'de.metas.externalsystem');
@@ -66,7 +59,7 @@ WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Element_ID=585766
   AND NOT EXISTS (SELECT 1 FROM AD_Element_Trl tt
                   WHERE tt.AD_Language=l.AD_Language AND tt.AD_Element_ID=t.AD_Element_ID);
 
-UPDATE AD_Element_Trl SET Name='Form token: response timeout (sec)', PrintName='Form token: response timeout (sec)',
+UPDATE AD_Element_Trl SET Name='Response timeout (sec)', PrintName='Response timeout (sec)',
     Description='Seconds to wait for the response to an upload with authentication type Form token.',
     Help='Empty: 900 seconds (15 minutes). Only applies to authentication type Form token.', IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:10:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
@@ -94,7 +87,7 @@ INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive,
 VALUES (594054 /*From ID Server*/, 0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:11:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     TO_TIMESTAMP('2026-12-21 10:11:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
-    585766 /*From ID Server*/, 542551, 'FormTokenReadTimeoutSec', 'Formular-Token: Antwort-Timeout (Sek.)', NULL, NULL,
+    585766 /*From ID Server*/, 542551, 'FormTokenReadTimeoutSec', 'Antwort-Timeout (Sek.)', NULL, NULL,
     0, 'de.metas.externalsystem', 11,
     'N', 'Y', 'N', 'N', 'N', 'N',
     10, 'N', 'N',
@@ -131,7 +124,7 @@ VALUES (0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:12:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     TO_TIMESTAMP('2026-12-21 10:12:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     789587 /*From ID Server*/, 548506, 594054,
-    'Formular-Token: Antwort-Timeout (Sek.)', 'Wartezeit in Sekunden auf die Antwort beim Upload mit dem Authentifizierungstyp Formular-Token.',
+    'Antwort-Timeout (Sek.)', 'Wartezeit in Sekunden auf die Antwort beim Upload mit dem Authentifizierungstyp Formular-Token.',
     'Leer: 900 Sekunden (15 Minuten). Wirkt nur beim Authentifizierungstyp Formular-Token.',
     'Y', 'N', 'N', 'N',
     0, 0, '@TransportType/X@=''HTTP'' & @AuthType/X@=''FormToken''', 'de.metas.externalsystem', 'N');
@@ -160,7 +153,7 @@ VALUES (0, 789587, 0, 548506, 554995,
     TO_TIMESTAMP('2026-12-21 10:13:00', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y',
     'N', 'N', 'Y', 'N',
     'N', 'N', 0,
-    'Formular-Token: Antwort-Timeout (Sek.)', 125, 0, 0,
+    'Antwort-Timeout (Sek.)', 125, 0, 0,
     TO_TIMESTAMP('2026-12-21 10:13:00', 'YYYY-MM-DD HH24:MI:SS'), 100);
 
 -- 6. The token field is shown for AuthType Token and FormToken
@@ -175,9 +168,24 @@ UPDATE AD_Field SET DisplayLogic='@TransportType/X@=''HTTP'' & @AuthType/X@!''Fo
 WHERE AD_Field_ID=780750;
 
 -- 7. French texts (fr_CH), propagated to the column and field
-UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Jeton de formulaire : délai de réponse (s)', PrintName = 'Jeton de formulaire : délai de réponse (s)',
+UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Délai de réponse (s)', PrintName = 'Délai de réponse (s)',
        Description = 'Temps d''attente en secondes de la réponse à un envoi avec le type d''authentification Jeton de formulaire.',
        Help = 'Vide : 900 secondes (15 minutes). S''applique uniquement au type d''authentification Jeton de formulaire.',
        Updated = TO_TIMESTAMP('2026-12-21 10:15:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Element_ID = 585766 AND AD_Language = 'fr_CH';
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585766, 'fr_CH');
+
+-- 8. Array fan-out: hidden for HTTP + FormToken, shown under every other configuration
+UPDATE AD_Field SET DisplayLogic='@TransportType/X@!''HTTP'' | @AuthType/X@!''FormToken''',
+    Updated=TO_TIMESTAMP('2026-12-21 10:16:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Field_ID=7802600;
+
+-- 9. Content type: hidden for FormToken
+UPDATE AD_Field SET DisplayLogic='@TransportType/X@=''HTTP'' & @AuthType/X@!''FormToken''',
+    Updated=TO_TIMESTAMP('2026-12-21 10:16:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Field_ID=774765;
+
+-- 10. ExternalSystem_Endpoint.AuthToken: mandatory for HTTP + FormToken
+UPDATE AD_Column SET MandatoryLogic='@TransportType/X@=''HTTP'' & @AuthType/X@=''FormToken''',
+    Updated=TO_TIMESTAMP('2026-12-21 10:16:02', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Column_ID=591484;

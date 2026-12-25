@@ -1,13 +1,8 @@
--- Connect-Transport (CT): upload outcome follow-ups.
+-- Connect-Transport (CT):
 -- * CT_Send status list value R "Rejected": rejected for good (an HTTP 4xx other than 408 and 429, or any rejection that arrived after the result was declared unknown), the final send is not retried automatically
--- * check constraint of CT_Send.CT_SendStatus: allows the list values U (result unknown, previous script) and R
+-- * check constraint of CT_Send.CT_SendStatus: allows the list value R
 -- * CT_Send.CT_ExportedAt: when the export of the send was invoked (set by code); an upload awaits its answer for the read timeout after it, then its result is unknown
---   (Connect-Transport integration state: EntityType de.metas.connecttransport; internal, set and read by code only, hence no AD_Field)
--- IDs allocated from idserver.metas.de (central ID server), one call per ID:
---   AD_MigrationScript 5841680 (file prefix)
---   AD_Ref_List 544426
---   AD_Element 585742 (CT_ExportedAt)
---   AD_Column 594007 (CT_Send.CT_ExportedAt)
+--   (internal, set and read by code only, hence no AD_Field)
 -- Base-language texts are German, en_US and fr_CH are translated.
 
 -- 1. Status R (reference 542164)
