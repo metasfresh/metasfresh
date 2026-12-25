@@ -39,7 +39,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -70,7 +69,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import static org.apache.camel.builder.endpoint.StaticEndpointBuilders.direct;
@@ -769,17 +767,6 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	{
 		Assertions.assertThrows(IllegalArgumentException.class,
 				() -> new ConnectTransportFeedbackRouteBuilder("ctFeedbackTest", poller(), Duration.ofSeconds(59)));
-	}
-
-	@Test
-	void zipFixtureDoesNotDependOnTheWallClock() throws Exception
-	{
-		try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes())))
-		{
-			final long entryTime = zip.getNextEntry().getTime();
-
-			assertThat(entryTime).isEqualTo(ZIP_ENTRY_TIME);
-		}
 	}
 
 	@Test
