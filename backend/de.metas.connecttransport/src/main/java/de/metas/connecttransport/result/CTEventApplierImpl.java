@@ -395,7 +395,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
-		if (batch.isWaitForPod() && eventType == CTEventType.ORDER_FINISHED && awaitsPod(event, plannings, eventAt, resultCode))
+		if (batch.isWaitForPod() && eventType == CTEventType.ORDER_FINISHED && awaitsPod(event, stopKey, plannings, eventAt, resultCode))
 		{
 			// decided under the lock of the run: a PDF that arrives now waits for that lock and finds the row
 			pendingResultRepository.addIfMissing(event, SystemTime.asTimestamp());
@@ -501,13 +501,13 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	/**
 	 * A green stop whose event names a PDF waits for it, as long as the event would change a planning (an older event or the one a planning carries already
-	 * changes nothing and is not held back) and no PDF is attached to the stop.
+	 * changes nothing and is not held back) and no PDF of this stop is attached to its plannings.
 	 */
-	private boolean awaitsPod(final JsonCTEvent event, final List<I_M_Delivery_Planning> plannings, final Timestamp eventAt, final int resultCode)
+	private boolean awaitsPod(final JsonCTEvent event, final String stopKey, final List<I_M_Delivery_Planning> plannings, final Timestamp eventAt, final int resultCode)
 	{
 		return StringUtils.trimBlankToNull(event.getPdfFileName()) != null
 				&& plannings.stream().anyMatch(planning -> !isOlderThanLastEvent(planning, eventAt) && !isFinishedAlready(planning, eventAt, resultCode))
-				&& !podAttachments.hasPod(plannings);
+				&& !podAttachments.hasPod(plannings, stopKey);
 	}
 
 	// ------------------------------------------------------------------ tour_assigned / tour_finished

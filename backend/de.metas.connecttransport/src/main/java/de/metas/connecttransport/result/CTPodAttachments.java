@@ -47,10 +47,10 @@ public class CTPodAttachments
 
 	@NonNull private final AttachmentEntryService attachmentEntryService;
 
-	/** @return true if a proof of delivery is attached to any of the plannings */
-	public boolean hasPod(@NonNull final Collection<I_M_Delivery_Planning> plannings)
+	/** @return true if a proof of delivery of the stop is attached to any of the plannings (a planning keeps the PDFs of the stops it was on before it re-entered: they do not count) */
+	public boolean hasPod(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final String stopKey)
 	{
-		return plannings.stream().anyMatch(planning -> !getEntries(planning, DOC_POD).isEmpty());
+		return plannings.stream().anyMatch(planning -> !getEntries(planning, stopKey, DOC_POD).isEmpty());
 	}
 
 	/**

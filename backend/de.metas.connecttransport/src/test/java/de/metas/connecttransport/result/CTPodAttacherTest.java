@@ -72,6 +72,8 @@ public class CTPodAttacherTest
 	private static final int LOCATION_1 = 1000101;
 	private static final String KEY_1 = "20261201-N-" + LOCATION_1 + "-D-0-12345";
 	private static final String PDF_1 = "Z_" + KEY_1 + ".pdf";
+	/** the key of the stop the planning was on before it re-entered */
+	private static final String KEY_EARLIER = "20261130-N-" + LOCATION_1 + "-D-0-12345";
 	private static final long T_FINISHED = 1796152215069L;
 	private static final long T_EARLY = 1000L;
 	private static final long T_LATE = 2000L;
@@ -449,6 +451,22 @@ public class CTPodAttacherTest
 		assertThat(issues()).hasSize(1);
 		assertThat(issues().get(0).getIssueSummary()).contains("reported delivered");
 		assertThat(pendingRows().get(0).isProcessed()).isTrue();
+	}
+
+	/** A planning keeps its attachments when it re-enters: the PDF of its earlier (red) stop is no proof of delivery of the stop it is on now. */
+	@Test
+	public void podOfAnEarlierStopOfThePlanning_doesNotReleaseTheWait()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		attachmentService.createNewAttachment(planning, AttachmentEntryCreateRequest.builderFromByteArray("Z_" + KEY_EARLIER + ".pdf", PDF_BYTES)
+				.tags(AttachmentTags.ofMap(ImmutableMap.of("ct-stop", KEY_EARLIER.toUpperCase(), "ct-doc", "pod")))
+				.build());
+
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).as("waits for the PDF of its own stop").isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(pendingRows()).hasSize(1);
 	}
 
 	/** The ePOC of the depot pickup ({@code A_}) is no proof of delivery: it does not release the wait, it is kept as a depot document. */
