@@ -3,14 +3,13 @@ package de.metas.connecttransport.notify;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.result.CTIssueReporter;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.send.upload.CTLateAnswer;
 import de.metas.connecttransport.send.upload.CTUploadOutcome;
-import de.metas.error.IErrorManager;
-import de.metas.error.IssueCreateRequest;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
@@ -22,6 +21,7 @@ import de.metas.user.UserId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.With;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class CTNotifier
 {
 	public static final String SYSCONFIG_NotifyRoleId = "de.metas.connecttransport.NotifyRoleId";
@@ -66,6 +67,7 @@ public class CTNotifier
 	public static final AdMessageKey MSG_PostalMissing = AdMessageKey.of("de.metas.connecttransport.PostalMissing");
 	public static final AdMessageKey MSG_OrdersRemainInCT = AdMessageKey.of("de.metas.connecttransport.OrdersRemainInCT");
 	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
+	public static final AdMessageKey MSG_OrdersNotDelivered = AdMessageKey.of("de.metas.connecttransport.OrdersNotDelivered");
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
 	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
 	public static final AdMessageKey MSG_ShipperWithoutOrderCutOffTime = AdMessageKey.of("de.metas.connecttransport.ShipperWithoutOrderCutOffTime");
@@ -73,8 +75,8 @@ public class CTNotifier
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
 
-	private final IErrorManager errorManager = Services.get(IErrorManager.class);
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
+	@NonNull private final CTIssueReporter issueReporter;
 	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
@@ -296,6 +298,33 @@ public class CTNotifier
 				MSG_OrdersReEntered, join(orderNos), join(waitingRemainderOrderNos));
 	}
 
+	/**
+	 * Connect-Transport reported stops as not delivered (a red stop or a cancelled tour); their orders are planned again. A warning notice, no issue.
+	 *
+	 * @param orderLines one entry per order: order number, result code and the text of the code
+	 */
+	public void notifyNotDelivered(@NonNull final Collection<String> orderLines)
+	{
+		final String orders = String.join("; ", orderLines);
+		log.info("Connect-Transport: not delivered, planned again: {}", orders);
+		notifyRoleUsers("orders not delivered, planned again: " + orders,
+				userNotice(MSG_OrdersNotDelivered, orders)
+						.withSeverity(NotificationSeverity.Warning));
+	}
+
+	/**
+	 * Connect-Transport changed an order after picking had started for it (the stop was moved to another tour, or cancelled): the warehouse
+	 * works on the order as it was sent, so the dispatcher decides what to do.
+	 *
+	 * @param detail the reference of the new tour ({@link CTLateChange#REPOINTED}) or the result code with its text ({@link CTLateChange#CANCELLED})
+	 */
+	public void notifyAfterPickingStarted(@NonNull final String orderNo, @NonNull final CTLateChange reason, @NonNull final String detail)
+	{
+		report("Connect-Transport order " + orderNo + " " + reason.getIssueText() + " after picking started: " + detail,
+				userNotice(reason.getMessage(), orderNo, detail)
+						.withSeverity(NotificationSeverity.Warning));
+	}
+
 	public void notifyImportError(@NonNull final String text)
 	{
 		report("Connect-Transport import error: " + text, MSG_ImportError, text);
@@ -361,17 +390,7 @@ public class CTNotifier
 
 	private void createIssue(final String text)
 	{
-		try
-		{
-			errorManager.createIssue(IssueCreateRequest.builder()
-					.summary(text)
-					.loggerName(CTNotifier.class.getName())
-					.build());
-		}
-		catch (final Exception ex)
-		{
-			log.warn("Failed creating the AD_Issue for: {}", text, ex);
-		}
+		issueReporter.createIssue(CTNotifier.class, text);
 	}
 
 	private void notifyRoleUsers(@NonNull final String text, @NonNull final UserNotice notice)

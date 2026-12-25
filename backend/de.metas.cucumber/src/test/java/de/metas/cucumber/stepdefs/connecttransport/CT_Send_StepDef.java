@@ -104,8 +104,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -127,7 +125,6 @@ public class CT_Send_StepDef
 	private static final String PROCESS_ReleaseLock = "C_Order_CT_ReleaseLock";
 	private static final String PROCESS_ReEntryNightly = "CT_ReEntryNightly";
 	private static final String PROCESS_OutboundJSON = "CT_Send_OutboundJSON";
-	private static final Pattern ORDER_DOCUMENT_NO_PATTERN = Pattern.compile("\\{order:([^}]+)}");
 	private static final String COLUMNNAME_IsExportInvoked = "IsExportInvoked";
 	private static final ImmutableSet<String> SEND_COLUMNS = ImmutableSet.of(
 			I_CT_Send.COLUMNNAME_CT_TourType,
@@ -776,7 +773,7 @@ public class CT_Send_StepDef
 		final List<String> result = new ArrayList<>();
 		for (final String part : commaSeparated.split(","))
 		{
-			result.add(resolveOrderDocumentNos(part.trim()));
+			result.add(CTOrderPlaceholders.resolve(part.trim(), orderTable));
 		}
 		return result;
 	}
@@ -1198,7 +1195,7 @@ public class CT_Send_StepDef
 	{
 		final int count = queryBL.createQueryBuilder(I_AD_Issue.class)
 				.addCompareFilter(I_AD_Issue.COLUMNNAME_AD_Issue_ID, CompareQueryFilter.Operator.GREATER, issueIdBaseline)
-				.addStringLikeFilter(I_AD_Issue.COLUMNNAME_IssueSummary, resolveOrderDocumentNos(text), false)
+				.addStringLikeFilter(I_AD_Issue.COLUMNNAME_IssueSummary, CTOrderPlaceholders.resolve(text, orderTable), false)
 				.create()
 				.count();
 		assertThat(count).as("notifications containing '%s'", text).isEqualTo(expectedCount);
@@ -1259,18 +1256,5 @@ public class CT_Send_StepDef
 			processInfo.addParameter("IsReUploadConfirmed", true);
 		}
 		processInfo.buildAndPrepareExecution().executeSync().getResult().propagateErrorIfAny();
-	}
-
-	/** Replaces {@code {order:<identifier>}} by the document number of that order. */
-	private String resolveOrderDocumentNos(final String text)
-	{
-		final Matcher matcher = ORDER_DOCUMENT_NO_PATTERN.matcher(text);
-		final StringBuffer result = new StringBuffer();
-		while (matcher.find())
-		{
-			matcher.appendReplacement(result, Matcher.quoteReplacement(orderTable.get(matcher.group(1)).getDocumentNo()));
-		}
-		matcher.appendTail(result);
-		return result.toString();
 	}
 }

@@ -11,7 +11,6 @@ import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.inout.ShipmentScheduleId;
@@ -92,7 +91,7 @@ public class CTSendService
 	@NonNull private final CTMasterDataLoader masterDataLoader;
 	@NonNull private final CTSendRepository sendRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
-	@NonNull private final PickingJobRepository pickingJobRepository;
+	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTStopBuilder stopBuilder;
 	@NonNull private final CTUploadLock uploadLock;
 	@NonNull private final CTUploadResultService uploadResults;
@@ -407,7 +406,7 @@ public class CTSendService
 	private void assertNoPickingStarted(final CTDueSend dueSend)
 	{
 		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
-		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingJobRepository.retrieveScheduleIdsWithPickingJobLine(finallySentScheduleIds));
+		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingStartedChecker.getScheduleIdsInPicking(finallySentScheduleIds));
 		if (!scheduleIdsInPicking.isEmpty())
 		{
 			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadPickingStarted, String.join(", ", getOrderDocumentNos(scheduleIdsInPicking)));
@@ -511,11 +510,12 @@ public class CTSendService
 			notifyOrdersRemainingInCT(send, dueSend);
 		}
 
-		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);
+		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = writeStops(stops, dueSend, sendId);
+		final Set<DeliveryPlanningId> keyedPlanningIds = stopKeysByPlanningId.keySet();
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
-		sendRepository.saveSnapshot(send, keyedPlanningIds);
+		sendRepository.saveSnapshot(send, stopKeysByPlanningId);
 
 		if (fileSendId == null)
 		{
@@ -665,11 +665,11 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ stop lifecycle
 
-	/** @return the ids of the plannings that carry a stop key after this send */
-	private Set<DeliveryPlanningId> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
+	/** @return the stop key the send issued, per planning that carries it after this send */
+	private Map<DeliveryPlanningId, CTStopKey> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
-		final Set<DeliveryPlanningId> keyedPlanningIds = new LinkedHashSet<>();
+		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = new LinkedHashMap<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
 		final ImmutableList<ShipmentScheduleId> scheduleIds = getScheduleIds(stops);
@@ -704,10 +704,10 @@ public class CTSendService
 					planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 				}
 				planningRepository.save(planning);
-				keyedPlanningIds.add(planningId);
+				stopKeysByPlanningId.put(planningId, stop.getKey());
 			}
 		}
-		return keyedPlanningIds;
+		return stopKeysByPlanningId;
 	}
 
 	/**

@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.CTTourMasterTestHelper;
 import de.metas.connecttransport.send.upload.CTLateAnswer;
@@ -175,10 +176,10 @@ public class CTSendServiceTest
 		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository()), planningEnsurer, CTMasterDataLoader.newInstanceForUnitTesting());
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		sendRepository = new CTSendRepository();
 		uploadResults = new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository());
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), uploadResults);
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock(), uploadResults);
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -245,6 +246,7 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
 		assertThat(planning.getCT_Send_ID()).as("the planning remembers the send that keyed it").isEqualTo(result.getSendId().getRepoId());
 		assertThat(snapshotRowsOf(planning.getM_Delivery_Planning_ID())).as("in the snapshot of the send: the order is Connect-Transport relevant").isEqualTo(1);
+		assertThat(new CTSendRepository().existsInSnapshotByStopKey(planning.getCT_StopKey())).as("the snapshot keeps the key as issued").isTrue();
 
 		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_StopCount()).isEqualTo(1);
@@ -530,7 +532,7 @@ public class CTSendServiceTest
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		uploadResults.markFileSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		setStatus(delivered, CTPlanningStatus.DELIVERED);
 		closed.closed(true);
@@ -613,7 +615,7 @@ public class CTSendServiceTest
 		final ScheduleBuilder s = schedule();
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		uploadResults.markFileSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(s).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		assertThat(TimeUtil.asLocalDate(currentPlanning(s).getCT_ReEntryFromRunDate())).isEqualTo(MON);
 
@@ -635,7 +637,7 @@ public class CTSendServiceTest
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		assertThat(TimeUtil.asLocalDate(currentPlanning(released).getCT_RunDate())).as("keyed by the hourly send").isEqualTo(MON);
 
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 
 		final CTSendResult laterHourly = service.send(due(MON, TUE, CTTourType.NIGHT, false));
@@ -942,7 +944,7 @@ public class CTSendServiceTest
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
 		// the file is built (to check it has data rows) before the export: from the send's snapshot, empty here
 		Mockito.when(stubbedSelector.getLines(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(ImmutableMap.of());
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock(), new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
 	}
 
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain
@@ -1966,7 +1968,7 @@ public class CTSendServiceTest
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
 		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), CTMasterDataLoader.newInstanceForUnitTesting()));
 		Mockito.doThrow(new AdempiereException("master data gone")).when(failingSelector).getLines(ArgumentMatchers.any(), ArgumentMatchers.any());
-		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock(), new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
+		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock(), new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
 
 		final CTSendResult result = failingService.send(dueSend);
 

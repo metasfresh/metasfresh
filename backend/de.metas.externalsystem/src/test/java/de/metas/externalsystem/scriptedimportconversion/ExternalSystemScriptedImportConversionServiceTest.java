@@ -48,6 +48,7 @@ import java.util.Map;
 import org.adempiere.exceptions.AdempiereException;
 
 import static de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ENDPOINT_NAME;
+import static de.metas.common.externalsystem.ExternalSystemConstants.SCRIPTEDADAPTER_CONNECT_TRANSPORT_FEEDBACK_SCRIPT_IDENTIFIER;
 import static de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY;
 import static de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST;
 import static de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PORT;
@@ -122,6 +123,27 @@ class ExternalSystemScriptedImportConversionServiceTest
 
 		assertThat(resolved).hasSize(1);
 		assertThat(resolved.get(0).getCommand()).isEqualTo(ScriptedImportConversionCommand.EnableSftpPolling);
+	}
+
+	@Test
+	void resolveCommands_sftpChildWithTheConnectTransportFeedbackScript_getsTheFeedbackPollingCommands()
+	{
+		final ExternalSystemParentConfigId parentId = ExternalSystemParentConfigId.ofRepoId(1);
+		final UserId userImportId = createUserId();
+		final ExternalSystemEndpointId sftpEndpointId = createEndpoint("ct-feedback-sftp", X_ExternalSystem_Endpoint.TRANSPORTTYPE_SFTP);
+		final ExternalSystemScriptedImportConversionConfigId feedbackChildId = createChild(parentId, "CT-FEEDBACK", sftpEndpointId, userImportId, SCRIPTEDADAPTER_CONNECT_TRANSPORT_FEEDBACK_SCRIPT_IDENTIFIER);
+		final ExternalSystemScriptedImportConversionConfigId ordersChildId = createChild(parentId, "ORDERS-SFTP", sftpEndpointId, userImportId);
+
+		final Map<Integer, ScriptedImportConversionCommand> started = service.resolveCommands(parentId, null, ScriptedImportConversionIntent.Start)
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(rc -> rc.getConfig().getId().getRepoId(), ExternalSystemScriptedImportConversionService.ResolvedChildCommand::getCommand));
+		final ImmutableList<ExternalSystemScriptedImportConversionService.ResolvedChildCommand> stopped =
+				service.resolveCommands(null, feedbackChildId, ScriptedImportConversionIntent.Stop);
+
+		assertThat(started.get(feedbackChildId.getRepoId())).isEqualTo(ScriptedImportConversionCommand.EnableConnectTransportFeedbackPolling);
+		assertThat(started.get(ordersChildId.getRepoId())).isEqualTo(ScriptedImportConversionCommand.EnableSftpPolling);
+		assertThat(stopped).extracting(ExternalSystemScriptedImportConversionService.ResolvedChildCommand::getCommand)
+				.containsExactly(ScriptedImportConversionCommand.DisableConnectTransportFeedbackPolling);
 	}
 
 	@Test
@@ -430,10 +452,20 @@ class ExternalSystemScriptedImportConversionServiceTest
 			final ExternalSystemEndpointId endpointId,
 			final UserId userImportId)
 	{
+		return createChild(parentId, value, endpointId, userImportId, "echo");
+	}
+
+	private static ExternalSystemScriptedImportConversionConfigId createChild(
+			final ExternalSystemParentConfigId parentId,
+			final String value,
+			final ExternalSystemEndpointId endpointId,
+			final UserId userImportId,
+			final String scriptIdentifier)
+	{
 		final I_ExternalSystem_Config_ScriptedImportConversion childRecord = newInstance(I_ExternalSystem_Config_ScriptedImportConversion.class);
 		childRecord.setExternalSystem_Config_ID(parentId.getRepoId());
 		childRecord.setExternalSystemValue(value);
-		childRecord.setScriptIdentifier("echo");
+		childRecord.setScriptIdentifier(scriptIdentifier);
 		childRecord.setAD_User_Import_ID(userImportId.getRepoId());
 		childRecord.setExternalSystem_Endpoint_ID(endpointId.getRepoId());
 		childRecord.setIsActive(true);

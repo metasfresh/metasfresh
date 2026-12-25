@@ -1,6 +1,7 @@
 package de.metas.connecttransport.notify;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.result.CTIssueReporter;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
@@ -65,7 +66,7 @@ public class CTNotifierTest
 		userRole(ROLE_ID + 1, OTHER_ROLE_USER);
 		setRoleSysConfig(String.valueOf(ROLE_ID));
 
-		notifier = new CTNotifier();
+		notifier = new CTNotifier(new CTIssueReporter());
 	}
 
 	@AfterEach
@@ -396,6 +397,35 @@ public class CTNotifierTest
 	{
 		notifier.notifyReEntered(ImmutableList.of("SO-7"), ImmutableList.of("SO-8"));
 		assertOneIssueAndNotificationToEveryRoleUser("re-entered for picking: SO-7; waiting remainders: SO-8", CTNotifier.MSG_OrdersReEntered, "SO-7", "SO-8");
+	}
+
+	/** A warning notice, not an error: no AD_Issue. One text with every order, its result code and the text of the code. */
+	@Test
+	public void notifyNotDelivered_isAWarningNoticeWithoutIssue_listingTheOrders()
+	{
+		notifier.notifyNotDelivered(ImmutableList.of("SO-7: 1210 Abbruch (roter Stopp): Geopunkt falsch", "SO-8: 1098 Abbruch: Problem melden"));
+
+		assertThat(issueCount()).isZero();
+		final List<UserNotificationRequest> sent = sentNotifications();
+		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
+		assertThat(sent).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_OrdersNotDelivered);
+			assertThat(r.getContentADMessageParams()).containsExactly("SO-7: 1210 Abbruch (roter Stopp): Geopunkt falsch; SO-8: 1098 Abbruch: Problem melden");
+			assertThat(r.getSeverity()).isEqualTo(NotificationSeverity.Warning);
+		});
+	}
+
+	/** Each late change has its own translated message: the order number and the detail; an AD_Issue for support as well. */
+	@Test
+	public void notifyAfterPickingStarted_repointed_andCancelled()
+	{
+		notifier.notifyAfterPickingStarted("SO-7", CTLateChange.REPOINTED, "2026_12_01_Nachttour_2");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport order SO-7 moved to another tour after picking started: 2026_12_01_Nachttour_2",
+				CTLateChange.REPOINTED.getMessage(), "SO-7", "2026_12_01_Nachttour_2");
+
+		notifier.notifyAfterPickingStarted("SO-8", CTLateChange.CANCELLED, "1210 Abbruch");
+		assertThat(sentNotifications()).extracting(UserNotificationRequest::getContentADMessage).contains(CTLateChange.CANCELLED.getMessage());
+		assertThat(CTLateChange.REPOINTED.getMessage()).isNotEqualTo(CTLateChange.CANCELLED.getMessage());
 	}
 
 	@Test

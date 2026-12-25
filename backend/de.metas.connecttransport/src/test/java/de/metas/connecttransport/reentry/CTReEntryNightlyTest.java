@@ -1,5 +1,7 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.tour.CTTourRepository;
+import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -66,8 +68,8 @@ public class CTReEntryNightlyTest
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()), notifier, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -389,6 +391,11 @@ public class CTReEntryNightlyTest
 		assertThat(f.planning.isCT_FinalSent()).isFalse();
 		assertThat(f.planning.getCT_StopKey()).isNull();
 		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
+		assertThat(f.planning.getCT_Tour_ID()).as("the tour of the run it left").isLessThanOrEqualTo(0);
+		assertThat(f.planning.getCT_StopSeqNo()).isZero();
+		assertThat(f.planning.getCT_ETA_Arrived()).isNull();
+		assertThat(f.planning.getCT_ETA_Done()).isNull();
+		assertThat(f.planning.getCT_AssignedReceivedAt()).isNull();
 	}
 
 	private static void assertNotReset(final Fixture f)
@@ -436,6 +443,13 @@ public class CTReEntryNightlyTest
 		planning.setCT_DeliveryDate(deliveryDate != null ? TimeUtil.asTimestamp(deliveryDate) : null);
 		planning.setIsCT_FinalSent(finalSent);
 		planning.setCT_Status(CTPlanningStatus.PLANNED.getCode());
+		final I_CT_Tour tour = newInstance(I_CT_Tour.class);
+		saveRecord(tour);
+		planning.setCT_Tour_ID(tour.getCT_Tour_ID());
+		planning.setCT_StopSeqNo(5);
+		planning.setCT_ETA_Arrived(TimeUtil.asTimestamp(X));
+		planning.setCT_ETA_Done(TimeUtil.asTimestamp(X));
+		planning.setCT_AssignedReceivedAt(TimeUtil.asTimestamp(X));
 		saveRecord(planning);
 		return planning;
 	}

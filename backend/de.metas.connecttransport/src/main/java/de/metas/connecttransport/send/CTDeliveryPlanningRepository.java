@@ -7,19 +7,24 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.connecttransport.tour.CTTourId;
 import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.inout.InOutId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.ICompositeQueryFilter;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
@@ -59,6 +64,120 @@ public class CTDeliveryPlanningRepository
 		return deliveryPlanningIds.stream()
 				.map(plannings::get)
 				.collect(ImmutableList.toImmutableList());
+	}
+
+	/**
+	 * @return the active plannings of the stop: they carry the key (case-insensitive) and the run date; one per shipment schedule of the stop's orders.
+	 * A planning that left its run (stop key cleared) is not among them.
+	 */
+	@NonNull
+	public List<I_M_Delivery_Planning> getByStopKey(@NonNull final LocalDate runDate, @NonNull final String stopKey)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/**
+	 * @return the plannings whose last applied Connect-Transport event is the one at {@code eventAt} with {@code resultCode}. The re-entry that follows a cancel
+	 * and the next send that keys the planning again leave both fields alone.
+	 */
+	@NonNull
+	public List<I_M_Delivery_Planning> getByLastEvent(@NonNull final Timestamp eventAt, final int resultCode)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, eventAt)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_ResultCode, resultCode)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return those of the Connect-Transport tours that an active planning still in a run has (a planning that left its run no longer belongs to its tour) */
+	@NonNull
+	public ImmutableSet<CTTourId> getTourIdsInRun(@NonNull final Collection<CTTourId> ctTourIds)
+	{
+		if (ctTourIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, ctTourIds)
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.create()
+				.listDistinct(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, Integer.class)
+				.stream()
+				.map(CTTourId::ofRepoId)
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	/** @return the active plannings that name the shipment and still carry a stop key */
+	@NonNull
+	public List<I_M_Delivery_Planning> getKeyedByInOutId(@NonNull final InOutId shipmentId)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_InOut_ID, shipmentId)
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the active plannings of the schedules that still carry a stop key (a planning that left its run is not among them) */
+	@NonNull
+	public List<I_M_Delivery_Planning> getKeyedByScheduleIds(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		final ImmutableList.Builder<I_M_Delivery_Planning> result = ImmutableList.builder();
+		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(shipmentScheduleIds), CTMasterDataLoader.MAX_IDS_PER_QUERY))
+		{
+			result.addAll(queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, chunk)
+					.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+					.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+					.create()
+					.list(I_M_Delivery_Planning.class));
+		}
+		return result.build();
+	}
+
+	/**
+	 * @return true if an active planning that still carries a stop key names the shipment or has one of the schedules. One query per chunk of schedules,
+	 * with {@code CT_StopKey IS NOT NULL} as a literal condition: the partial indexes on {@code M_InOut_ID} and {@code M_ShipmentSchedule_ID} serve it.
+	 */
+	public boolean existsKeyedByInOutIdOrScheduleIds(@NonNull final InOutId shipmentId, @NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		final List<List<ShipmentScheduleId>> chunks = shipmentScheduleIds.isEmpty()
+				? ImmutableList.of(ImmutableList.<ShipmentScheduleId>of())
+				: ImmutableList.copyOf(Iterables.partition(ImmutableSet.copyOf(shipmentScheduleIds), CTMasterDataLoader.MAX_IDS_PER_QUERY));
+		for (final List<ShipmentScheduleId> chunk : chunks)
+		{
+			final ICompositeQueryFilter<I_M_Delivery_Planning> namesTheShipmentOrHasASchedule = queryBL.createCompositeQueryFilter(I_M_Delivery_Planning.class)
+					.setJoinOr()
+					.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_InOut_ID, shipmentId);
+			if (!chunk.isEmpty())
+			{
+				namesTheShipmentOrHasASchedule.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, chunk);
+			}
+			final boolean exists = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+					.addOnlyActiveRecordsFilter()
+					.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+					.filter(namesTheShipmentOrHasASchedule)
+					.create()
+					.anyMatch();
+			if (exists)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @return the current planning of the schedule: its newest active one */

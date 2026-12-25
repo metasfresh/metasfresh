@@ -25,7 +25,9 @@ package de.metas.cucumber.stepdefs.apiauditfilter;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
+import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_API_Audit_Config;
 
@@ -36,6 +38,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
 public class API_Audit_Config_StepDef
 {
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final API_Audit_Config_StepDefData apiAuditConfigTable;
 
 	public API_Audit_Config_StepDef(@NonNull final API_Audit_Config_StepDefData apiAuditConfigTable)
@@ -69,6 +72,31 @@ public class API_Audit_Config_StepDef
 
 			final String recordIdentifier = DataTableUtil.extractRecordIdentifier(tableRow, I_API_Audit_Config.Table_Name);
 			apiAuditConfigTable.put(recordIdentifier, auditConfig);
+		}
+	}
+
+	/**
+	 * Deactivates the API_Audit_Config records with the given SeqNo (the records a scenario created, and leftovers of a failed run). They are not
+	 * deleted because stored API requests may reference them. Records shipped by migrations are not touched as long as their SeqNo differs, so use a SeqNo of your own.
+	 * The records are saved through the model, so the cache of the audit configs is reset (the running server would otherwise keep matching them).
+	 *
+	 * <p><b>Gherkin usage example</b>:
+	 * <pre>{@code
+	 * And the API_Audit_Config records with SeqNo 9970 are deactivated
+	 * }</pre>
+	 */
+	@And("the API_Audit_Config records with SeqNo {int} are deactivated")
+	public void API_Audit_Config_deactivate(final int seqNo)
+	{
+		final List<I_API_Audit_Config> configs = queryBL.createQueryBuilder(I_API_Audit_Config.class)
+				.addEqualsFilter(I_API_Audit_Config.COLUMNNAME_SeqNo, seqNo)
+				.addOnlyActiveRecordsFilter()
+				.create()
+				.list();
+		for (final I_API_Audit_Config config : configs)
+		{
+			config.setIsActive(false);
+			saveRecord(config);
 		}
 	}
 }

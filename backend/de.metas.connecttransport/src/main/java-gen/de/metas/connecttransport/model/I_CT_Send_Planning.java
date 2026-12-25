@@ -1,5 +1,6 @@
 package de.metas.connecttransport.model;
 
+import javax.annotation.Nullable;
 import org.adempiere.model.ModelColumn;
 
 /** Generated Interface for CT_Send_Planning
@@ -119,6 +120,29 @@ public interface I_CT_Send_Planning
 
 	ModelColumn<I_CT_Send_Planning, Object> COLUMN_CT_Send_Planning_ID = new ModelColumn<>(I_CT_Send_Planning.class, "CT_Send_Planning_ID", null);
 	String COLUMNNAME_CT_Send_Planning_ID = "CT_Send_Planning_ID";
+
+	/**
+	 * Set CT stop key.
+	 * Key of the stop in the Connect-Transport interface.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_StopKey (@Nullable java.lang.String CT_StopKey);
+
+	/**
+	 * Get CT stop key.
+	 * Key of the stop in the Connect-Transport interface.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_StopKey();
+
+	ModelColumn<I_CT_Send_Planning, Object> COLUMN_CT_StopKey = new ModelColumn<>(I_CT_Send_Planning.class, "CT_StopKey", null);
+	String COLUMNNAME_CT_StopKey = "CT_StopKey";
 
 	/**
 	 * Set Active.
