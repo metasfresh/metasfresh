@@ -209,12 +209,27 @@ public class ExternalSystemService
 						.collect(Collectors.joining("; ")))
 				.httpUploadFailure(jsonError.getErrors()
 						.stream()
-						.map(item -> JsonHttpUploadFailure.ofErrorItemOrNull(item, JsonObjectMapperHolder.sharedJsonObjectMapper()))
+						.map(ExternalSystemService::readUploadFailureOrNull)
 						.filter(Objects::nonNull)
 						.findFirst()
 						.map(ExternalSystemService::toHttpUploadFailure)
 						.orElse(null))
 				.build();
+	}
+
+	/** @return {@code null} if the item carries no failure, or one this side cannot read, e.g. of an unknown kind */
+	@Nullable
+	private static JsonHttpUploadFailure readUploadFailureOrNull(@NonNull final JsonErrorItem item)
+	{
+		try
+		{
+			return JsonHttpUploadFailure.ofErrorItemOrNull(item, JsonObjectMapperHolder.sharedJsonObjectMapper());
+		}
+		catch (final IllegalArgumentException e)
+		{
+			logger.warn("Unreadable HTTP upload failure: the error listeners get the message only", e);
+			return null;
+		}
 	}
 
 	/** @return {@code null} for a kind this side does not know: the listeners then get the message only, and the issue is stored all the same */

@@ -107,6 +107,23 @@ public class ExternalSystemServiceErrorTest
 		assertThat(error.getHttpUploadFailure()).isEmpty();
 	}
 
+	/** A sender that knows a kind this side lacks: the issue is stored and the listeners run all the same. */
+	@Test
+	void unknownKindOfUploadFailure_listenerGetsTheMessageOnly()
+	{
+		final PInstanceId pInstanceId = PInstanceId.ofRepoId(4003);
+		service.createIssue(JsonError.ofSingleItem(JsonErrorItem.builder()
+				.errorCode(JsonHttpUploadFailure.ERROR_CODE)
+				.parameter(JsonHttpUploadFailure.PARAMETER_NAME, Collections.singletonMap("kind", "X"))
+				.message("upload failed")
+				.errorContext(ExternalSystemInvocationContext.UNKNOWN.getCode())
+				.build()), pInstanceId);
+
+		final ExternalSystemInvocationError error = captureError(pInstanceId);
+		assertThat(error.getMessage()).isEqualTo("upload failed");
+		assertThat(error.getHttpUploadFailure()).isEmpty();
+	}
+
 	private ExternalSystemInvocationError captureError(final PInstanceId pInstanceId)
 	{
 		final ArgumentCaptor<ExternalSystemInvocationError> captor = ArgumentCaptor.forClass(ExternalSystemInvocationError.class);
