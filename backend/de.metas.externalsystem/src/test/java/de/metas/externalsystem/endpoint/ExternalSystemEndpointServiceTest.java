@@ -90,6 +90,9 @@ public class ExternalSystemEndpointServiceTest
 		endpoint.setOAuthScope("docuware.platform");
 		endpoint.setIsFileUpload(true);
 		endpoint.setIsArrayFanOut(true);
+		// FormToken's upload settings, which Basic does not show
+		endpoint.setHttpFilenamePattern("orders_{recordid}.txt");
+		endpoint.setHttpCharset("windows-1252");
 	}
 
 	/**
@@ -114,6 +117,8 @@ public class ExternalSystemEndpointServiceTest
 		assertThat(endpoint.getOAuthTokenUrl()).isNull();
 		assertThat(endpoint.getOAuthScope()).isNull();
 		assertThat(endpoint.isFileUpload()).isFalse();
+		assertThat(endpoint.getHttpFilenamePattern()).isNull();
+		assertThat(endpoint.getHttpCharset()).isNull();
 	}
 
 	/**
@@ -140,9 +145,11 @@ public class ExternalSystemEndpointServiceTest
 		assertThat(endpoint.isFileUpload()).isTrue();
 	}
 
-	/** The HTTP columns {@code AuthType='Basic'} does NOT show -- a token, OAuth and SAS credentials. */
+	/** The HTTP columns {@code AuthType='Basic'} does NOT show -- a token, OAuth and SAS credentials, FormToken's upload settings. */
 	private static void assertBasicAuthHiddenFieldsCleared(final I_ExternalSystem_Endpoint endpoint)
 	{
+		assertThat(endpoint.getHttpFilenamePattern()).isNull();
+		assertThat(endpoint.getHttpCharset()).isNull();
 		assertThat(endpoint.getAuthToken()).isNull();
 		assertThat(endpoint.getClientId()).isNull();
 		assertThat(endpoint.getClientSecret()).isNull();
@@ -579,19 +586,98 @@ public class ExternalSystemEndpointServiceTest
 			assertThat(endpoint.isFileUpload()).isFalse();
 		}
 
-		/** The window offers neither array fan-out nor a content type for FormToken: one upload is one file with a fixed content type. */
+		/** The window does not offer array fan-out for FormToken: one upload is one file. */
 		@Test
-		void basicToFormToken_resetsTheArrayFanOutFlagAndTheContentType()
+		void basicToFormToken_resetsTheArrayFanOutFlag()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
 			endpoint.setIsArrayFanOut(true);
-			endpoint.setContentType("application/xml");
 
 			endpoint.setAuthType("FormToken");
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
 
 			assertThat(endpoint.isArrayFanOut()).isFalse();
+		}
+
+		/**
+		 * Under FormToken the content type is the one of the uploaded file, under the other authentication types the one of the request body:
+		 * switching to FormToken empties it, so that the upload's default applies until a content type is chosen for the file.
+		 */
+		@Test
+		void basicToFormToken_emptiesTheContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setContentType("application/xml");
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isNull();
+		}
+
+		/** The upload settings are shown for FormToken: switching to it keeps them. */
+		@Test
+		void basicToFormToken_keepsTheUploadSettings()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setHttpFilenamePattern("orders_{recordid}.txt");
+			endpoint.setHttpCharset("windows-1252");
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getHttpFilenamePattern()).isEqualTo("orders_{recordid}.txt");
+			assertThat(endpoint.getHttpCharset()).isEqualTo("windows-1252");
+		}
+
+		/** The upload settings are not shown for any other authentication type: leaving FormToken clears them. */
+		@Test
+		void formTokenToToken_clearsTheUploadSettings_andPutsTheContentTypeDefaultBackForTheRequestBody()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+			endpoint.setHttpFilenamePattern("orders_{recordid}.txt");
+			endpoint.setHttpCharset("windows-1252");
+			InterfaceWrapperHelper.saveRecord(endpoint);
+
+			endpoint.setAuthType("Token");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getHttpFilenamePattern()).isNull();
+			assertThat(endpoint.getHttpCharset()).isNull();
+			// ContentType is mandatory for every HTTP authentication type but FormToken
 			assertThat(endpoint.getContentType()).isEqualTo("application/json");
+		}
+
+		/** A content type chosen for the file is a content type all the same: leaving FormToken keeps it. */
+		@Test
+		void formTokenToToken_keepsAChosenContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+			endpoint.setContentType("text/xml");
+			InterfaceWrapperHelper.saveRecord(endpoint);
+
+			endpoint.setAuthType("Token");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/xml");
+		}
+
+		/** A new FormToken endpoint carries the column default application/json from its creation: it is emptied as on a switch to FormToken. */
+		@Test
+		void newFormTokenEndpoint_emptiesTheContentTypeDefault()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("application/json");
+
+			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isNull();
 		}
 
 		@Test

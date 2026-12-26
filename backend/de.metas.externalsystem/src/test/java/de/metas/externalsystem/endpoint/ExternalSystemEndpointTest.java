@@ -259,4 +259,45 @@ class ExternalSystemEndpointTest
 		assertThat(endpoint.getFormTokenReadTimeout()).isNull();
 		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).isNull();
 	}
+
+	/** The upload settings of an HTTP endpoint reach the integration as they are stored, the content type among them. */
+	@Test
+	void getById_formTokenUploadSettings_reachTheIntegration()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpointWithUploadSettings");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		endpointRecord.setHttpFilenamePattern("orders_{recordid}.txt");
+		endpointRecord.setHttpCharset("windows-1252");
+		endpointRecord.setContentType("text/csv");
+		saveRecord(endpointRecord);
+
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		final JsonExternalSystemEndpoint json = endpoint.toJson();
+		assertThat(json.getHttpFilenamePattern()).isEqualTo("orders_{recordid}.txt");
+		assertThat(json.getHttpCharset()).isEqualTo("windows-1252");
+		assertThat(json.getContentType()).isEqualTo("text/csv");
+	}
+
+	/** Empty upload settings stay empty on the way out: the integration applies its own defaults. */
+	@Test
+	void getById_formTokenUploadSettingsNotSet_areNotSent()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpointWithoutUploadSettings");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		endpointRecord.setContentType(null);
+		saveRecord(endpointRecord);
+
+		final JsonExternalSystemEndpoint json = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID())).toJson();
+
+		assertThat(json.getHttpFilenamePattern()).isNull();
+		assertThat(json.getHttpCharset()).isNull();
+		assertThat(json.getContentType()).isNull();
+	}
 }

@@ -123,4 +123,12 @@ public class JsonExternalSystemEndpoint
 	/** Seconds to wait for the response to a {@code FormToken} upload (only that authentication type uses it); unset = the client's default. */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	Integer formTokenReadTimeoutSec;
+
+	/** Pattern for the name of the file a {@code FormToken} upload sends, with the placeholders of {@link #sftpFilenamePattern}; unset = the client's default. */
+	@JsonInclude(JsonInclude.Include.NON_EMPTY)
+	String httpFilenamePattern;
+
+	/** Charset (e.g. "windows-1252") the file of a {@code FormToken} upload is written in; unset = the client's default. */
+	@JsonInclude(JsonInclude.Include.NON_EMPTY)
+	String httpCharset;
 }

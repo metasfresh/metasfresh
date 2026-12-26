@@ -125,6 +125,15 @@ public class ExternalSystemEndpoint
 	@Nullable Duration formTokenReadTimeout;
 
 	/**
+	 * Pattern for the name of the file a {@code FormToken} upload sends (only that authentication type uses it); null = the integration's
+	 * default. The content type of that file is {@link #contentType}.
+	 */
+	@Nullable String httpFilenamePattern;
+
+	/** Charset the file of a {@code FormToken} upload is written in (only that authentication type uses it); null = the integration's default. */
+	@Nullable String httpCharset;
+
+	/**
 	 * Converts this endpoint to a JSON DTO. The transport type (HTTP, SFTP, or LOCAL_FILE) is always
 	 * included; only the HTTP and SFTP outbound-dispatch fields are carried, as LOCAL_FILE endpoints
 	 * have no outbound-relevant fields to serialize.
@@ -159,6 +168,8 @@ public class ExternalSystemEndpoint
 				.oauthScope(oauthScope)
 				.isFileUpload(isFileUpload ? Boolean.TRUE : null)
 				.formTokenReadTimeoutSec(formTokenReadTimeout != null ? Math.toIntExact(formTokenReadTimeout.getSeconds()) : null)
+				.httpFilenamePattern(httpFilenamePattern)
+				.httpCharset(httpCharset)
 				.build();
 	}
 }

@@ -28,6 +28,7 @@ import de.metas.audit.apirequest.HttpMethod;
 import de.metas.cache.CCache;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
 import de.metas.util.Check;
+import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
@@ -145,6 +146,8 @@ public class ExternalSystemEndpointRepository
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
 				.formTokenReadTimeout(formTokenReadTimeoutOf(endpointRecord.getFormTokenReadTimeoutSec(), authType))
+				.httpFilenamePattern(StringUtils.trimBlankToNull(endpointRecord.getHttpFilenamePattern()))
+				.httpCharset(StringUtils.trimBlankToNull(endpointRecord.getHttpCharset()))
 				.build();
 	}
 

@@ -27,3 +27,14 @@ Feature: the endpoint interceptor's rules are the dictionary's own
   @allure.label.feature:F00380_ExternalSystem_Scripted-Import-Processor
   Scenario: every rule repeats its column's default value, and the same columns carry one on both sides
     Then the ExternalSystem_Endpoint interceptor's column defaults are exactly the dictionary's
+
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00380_ExternalSystem_Scripted-Import-Processor
+  Scenario: the settings of a FormToken upload are offered for FormToken only, the content type for every HTTP endpoint
+    Then the ExternalSystem_Endpoint window shows these columns
+      | ColumnName              | DisplayLogic                                        | MandatoryLogic                                      |
+      | HttpFilenamePattern     | @TransportType/X@='HTTP' & @AuthType/X@='FormToken' |                                                     |
+      | HttpCharset             | @TransportType/X@='HTTP' & @AuthType/X@='FormToken' |                                                     |
+      | FormTokenReadTimeoutSec | @TransportType/X@='HTTP' & @AuthType/X@='FormToken' |                                                     |
+      | ContentType             | @TransportType/X@='HTTP'                            | @TransportType/X@='HTTP' & @AuthType/X@!'FormToken' |

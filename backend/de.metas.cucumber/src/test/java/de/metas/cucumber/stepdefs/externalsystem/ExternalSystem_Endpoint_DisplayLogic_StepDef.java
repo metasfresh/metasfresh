@@ -31,6 +31,7 @@ import de.metas.externalsystem.endpoint.ExternalSystemEndpointService;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
+import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.Value;
@@ -39,6 +40,7 @@ import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
 import org.compiere.model.I_AD_Column;
 import org.compiere.model.I_AD_Field;
+import org.compiere.model.I_AD_UI_Element;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -70,6 +72,7 @@ import static org.assertj.core.api.Assertions.fail;
  *   Then the ExternalSystem_Endpoint interceptor's display logic is exactly the window's
  *   Then the ExternalSystem_Endpoint interceptor's column defaults are exactly the dictionary's
  * </pre>
+ * Plus {@link #windowShowsTheseColumns(DataTable)}, which states the dictionary of named columns itself.
  */
 public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 {
@@ -133,6 +136,81 @@ public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 		if (!problems.isEmpty())
 		{
 			fail(DEFAULTS_HEADER + "\n\n" + String.join("\n\n", problems) + "\n");
+		}
+	}
+
+	/**
+	 * Pins what the window shows of the given columns -- unlike the two steps above, which compare the interceptor's copies with whatever the
+	 * dictionary says, this one states the dictionary itself. Per row: the column's active {@code AD_Field} carries exactly that
+	 * {@code DisplayLogic}, the column exactly that {@code MandatoryLogic} (empty = none), and an active, displayed {@code AD_UI_Element}
+	 * renders the field.
+	 * <pre>
+	 *   Then the ExternalSystem_Endpoint window shows these columns
+	 *     | ColumnName  | DisplayLogic             | MandatoryLogic |
+	 *     | ContentType | @TransportType/X@='HTTP' | ...            |
+	 * </pre>
+	 */
+	@Then("the ExternalSystem_Endpoint window shows these columns")
+	public void windowShowsTheseColumns(@NonNull final DataTable dataTable)
+	{
+		final AdTableId adTableId = tableDAO.retrieveAdTableId(I_ExternalSystem_Endpoint.Table_Name);
+
+		final List<String> problems = new ArrayList<>();
+		for (final Map<String, String> row : dataTable.asMaps())
+		{
+			final String columnName = row.get("ColumnName");
+			final String expectedDisplayLogic = StringUtils.trimBlankToNull(row.get("DisplayLogic"));
+			final String expectedMandatoryLogic = StringUtils.trimBlankToNull(row.get("MandatoryLogic"));
+
+			final I_AD_Column column = queryBL.createQueryBuilder(I_AD_Column.class)
+					.addEqualsFilter(I_AD_Column.COLUMNNAME_AD_Table_ID, adTableId)
+					.addEqualsFilter(I_AD_Column.COLUMNNAME_ColumnName, columnName)
+					.addOnlyActiveRecordsFilter()
+					.create()
+					.firstOnly(I_AD_Column.class);
+			if (column == null)
+			{
+				problems.add(columnName + ": no active AD_Column");
+				continue;
+			}
+			if (!Objects.equals(expectedMandatoryLogic, StringUtils.trimBlankToNull(column.getMandatoryLogic())))
+			{
+				problems.add(columnName + ": MandatoryLogic is " + column.getMandatoryLogic() + ", expected " + expectedMandatoryLogic);
+			}
+
+			final List<I_AD_Field> fields = queryBL.createQueryBuilder(I_AD_Field.class)
+					.addEqualsFilter(I_AD_Field.COLUMNNAME_AD_Column_ID, column.getAD_Column_ID())
+					.addOnlyActiveRecordsFilter()
+					.create()
+					.list(I_AD_Field.class);
+			if (fields.isEmpty())
+			{
+				problems.add(columnName + ": no active AD_Field");
+				continue;
+			}
+			for (final I_AD_Field field : fields)
+			{
+				if (!Objects.equals(expectedDisplayLogic, StringUtils.trimBlankToNull(field.getDisplayLogic())))
+				{
+					problems.add(columnName + ": AD_Field " + field.getAD_Field_ID() + " has DisplayLogic " + field.getDisplayLogic() + ", expected " + expectedDisplayLogic);
+				}
+
+				final boolean isRendered = queryBL.createQueryBuilder(I_AD_UI_Element.class)
+						.addEqualsFilter(I_AD_UI_Element.COLUMNNAME_AD_Field_ID, field.getAD_Field_ID())
+						.addEqualsFilter(I_AD_UI_Element.COLUMNNAME_IsDisplayed, true)
+						.addOnlyActiveRecordsFilter()
+						.create()
+						.anyMatch();
+				if (!isRendered)
+				{
+					problems.add(columnName + ": AD_Field " + field.getAD_Field_ID() + " has no active, displayed AD_UI_Element");
+				}
+			}
+		}
+
+		if (!problems.isEmpty())
+		{
+			fail("The " + I_ExternalSystem_Endpoint.Table_Name + " window does not show the columns as stated:\n  " + String.join("\n  ", problems));
 		}
 	}
 

@@ -35,8 +35,9 @@ import * as fs from 'node:fs';
  * 9. Switching transport away and back (LOCAL_FILE <-> SFTP) leaves no foreign transport values behind
  * 10. Switching HTTP + Basic -> SFTP + PASSWORD keeps the password, because both configurations show it
  * 11. The LOCAL_FILE field labels render in German and in English
- * 12. AuthType=FormToken -> response timeout shown; file upload, array fan-out and content type hidden; the token is
- *     mandatory; switching the saved endpoint back shows them again and clears the timeout (German and English)
+ * 12. AuthType=FormToken -> response timeout and upload settings (file name pattern, charset) shown; file upload and array
+ *     fan-out hidden; the content type stays offered but starts empty; the token is mandatory; switching the saved endpoint
+ *     back shows the flags again, clears the timeout and the upload settings and keeps a chosen content type (German and English)
  */
 
 const EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID = 541967;
@@ -875,14 +876,19 @@ async function tickCheckbox(page, fieldName) {
 }
 
 /** The fields an HTTP endpoint offers for every authentication type but FormToken. */
-const NOT_OFFERED_FOR_FORM_TOKEN = ['IsFileUpload', 'IsArrayFanOut', 'ContentType'];
+const NOT_OFFERED_FOR_FORM_TOKEN = ['IsFileUpload', 'IsArrayFanOut'];
+
+/** The fields an HTTP endpoint offers for FormToken only: the response timeout and the settings of the uploaded file. */
+const OFFERED_FOR_FORM_TOKEN_ONLY = ['FormTokenReadTimeoutSec', 'HttpFilenamePattern', 'HttpCharset'];
 
 async function expectAuthTypeFields(page, { formToken }) {
-  const timeout = page.locator('.form-field-FormTokenReadTimeoutSec');
-  if (formToken) {
-    await expect(timeout).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
-  } else {
-    await expect(timeout).toBeHidden({ timeout: SLOW_ACTION_TIMEOUT });
+  for (const fieldName of OFFERED_FOR_FORM_TOKEN_ONLY) {
+    const field = page.locator(`.form-field-${fieldName}`);
+    if (formToken) {
+      await expect(field, `${fieldName} is offered for FormToken`).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+    } else {
+      await expect(field, `${fieldName} is offered for FormToken only`).toBeHidden({ timeout: SLOW_ACTION_TIMEOUT });
+    }
   }
   for (const fieldName of NOT_OFFERED_FOR_FORM_TOKEN) {
     const field = page.locator(`.form-field-${fieldName}`);
@@ -892,8 +898,10 @@ async function expectAuthTypeFields(page, { formToken }) {
       await expect(field, `${fieldName} is offered`).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
     }
   }
-  // the token itself is sent by both authentication types this scenario switches between
+  // the token itself is sent by both authentication types this scenario switches between, and both have a content type
+  // (of the request body, or under FormToken of the uploaded file)
   await expect(page.locator('.form-field-AuthToken')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+  await expect(page.locator('.form-field-ContentType')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
 }
 
 const FORM_TOKEN_CASES = [
@@ -916,11 +924,14 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
       allure.description(`
 ## ExternalSystem_Endpoint — AuthType=FormToken (${label})
 
-0. On a new endpoint tick array fan-out and file upload, then choose FormToken -> saved with both unticked
-1. Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout field
-2. Switch to FormToken -> response timeout shown; file upload, array fan-out and content type hidden and reset
-3. Remove the token -> the endpoint is invalid; type it again and a timeout -> saved
-4. Switch back to Token -> the hidden fields are back, the timeout field is gone and its value cleared
+0. On a new endpoint tick array fan-out and file upload, then choose FormToken -> saved with both unticked and no content type
+1. Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout or upload settings
+2. Switch to FormToken -> response timeout and upload settings shown; file upload and array fan-out hidden and reset; the content
+   type emptied (empty = text/plain)
+3. Remove the token -> the endpoint is invalid; type it again, a timeout and the upload settings (file name pattern, charset,
+   content type text/csv) -> saved
+4. Switch back to Token -> the hidden flags are back, the timeout and the upload settings are gone and cleared, the content type
+   text/csv is kept
       `);
 
       test.setTimeout(240000);
@@ -946,6 +957,7 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         const fields = (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), newRecordId)).fieldsByName;
         expect(fields.IsArrayFanOut.value, 'the hidden array fan-out flag must not be saved ticked').toBe(false);
         expect(fields.IsFileUpload.value, 'the hidden file-upload flag must not be saved ticked').toBe(false);
+        expect(emptyish(fields.ContentType.value), 'a new FormToken endpoint has no content type (the upload sends text/plain)').toBe(true);
       });
 
       let recordId;
@@ -975,6 +987,7 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         const fields = await getFields();
         expect(fields.IsFileUpload.value, 'the hidden file-upload flag is reset').toBe(false);
         expect(fields.IsArrayFanOut.value, 'the hidden array fan-out flag is reset').toBe(false);
+        expect(emptyish(fields.ContentType.value), 'the content type of the request body is no content type of the file').toBe(true);
       });
 
       await test.step('The token is mandatory', async () => {
@@ -988,7 +1001,19 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
       await test.step('Type the token and a response timeout, save', async () => {
         await fillTextField(page, 'AuthToken', 'form-token');
         await fillNumericField(page, 'FormTokenReadTimeoutSec', '120');
+        await fillTextField(page, 'HttpFilenamePattern', 'orders_{recordid}_{timestamp}.txt');
+        await fillTextField(page, 'HttpCharset', 'windows-1252');
+        await selectListValue(page, 'ContentType', 'text/csv');
         await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after saving the FormToken endpoint');
+        for (const [columnName, expectedValue] of [
+          ['HttpFilenamePattern', 'orders_{recordid}_{timestamp}.txt'],
+          ['HttpCharset', 'windows-1252'],
+          ['ContentType', 'text/csv'],
+        ]) {
+          await expectStoredColumnValue(`the FormToken endpoint stores ${columnName}`, {
+            tableName: 'ExternalSystem_Endpoint', recordId, columnName, expectedValue,
+          });
+        }
 
         await page.reload();
         await expect(page.locator('.form-field-FormTokenReadTimeoutSec input')).toHaveValue('120', { timeout: SLOW_ACTION_TIMEOUT });
@@ -1018,6 +1043,9 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         const fields = await getFields();
         expect(fields.AuthType.value.key).toBe('Token');
         expect(emptyish(fields.FormTokenReadTimeoutSec.value), 'the hidden timeout is cleared').toBe(true);
+        expect(emptyish(fields.HttpFilenamePattern.value), 'the hidden file name pattern is cleared').toBe(true);
+        expect(emptyish(fields.HttpCharset.value), 'the hidden charset is cleared').toBe(true);
+        expect(fields.ContentType.value.key, 'a content type chosen for the file is kept').toBe('text/csv');
         await saveStill(page, `endpoint-window-FormToken-switched-back-to-Token-${language}.png`);
       });
     });

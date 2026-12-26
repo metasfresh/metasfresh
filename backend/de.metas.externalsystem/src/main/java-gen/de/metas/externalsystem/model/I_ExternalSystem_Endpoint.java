@@ -300,6 +300,29 @@ public interface I_ExternalSystem_Endpoint
 	String COLUMNNAME_Frequency = "Frequency";
 
 	/**
+	 * Set Upload charset.
+	 * Charset the file is uploaded in with authentication type Form token.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setHttpCharset (@Nullable java.lang.String HttpCharset);
+
+	/**
+	 * Get Upload charset.
+	 * Charset the file is uploaded in with authentication type Form token.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getHttpCharset();
+
+	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_HttpCharset = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "HttpCharset", null);
+	String COLUMNNAME_HttpCharset = "HttpCharset";
+
+	/**
 	 * Set HTTP Endpoint.
 	 * HTTP endpoint URL. Used for both inbound (REST import) and outbound (export) transport.
 	 *
@@ -321,6 +344,53 @@ public interface I_ExternalSystem_Endpoint
 
 	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_HttpEndPoint = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "HttpEndPoint", null);
 	String COLUMNNAME_HttpEndPoint = "HttpEndPoint";
+
+	/**
+	 * Set Upload file name pattern.
+	 * Pattern for the name of the uploaded file with authentication type Form token. Placeholders: 
+{
+timestamp}
+ = send time (yyyyMMdd_HHmmss), 
+{
+documentno}
+ = document number, 
+{
+table}
+ = table name, 
+{
+recordid}
+ = record ID.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setHttpFilenamePattern (@Nullable java.lang.String HttpFilenamePattern);
+
+	/**
+	 * Get Upload file name pattern.
+	 * Pattern for the name of the uploaded file with authentication type Form token. Placeholders: 
+{
+timestamp}
+ = send time (yyyyMMdd_HHmmss), 
+{
+documentno}
+ = document number, 
+{
+table}
+ = table name, 
+{
+recordid}
+ = record ID.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getHttpFilenamePattern();
+
+	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_HttpFilenamePattern = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "HttpFilenamePattern", null);
+	String COLUMNNAME_HttpFilenamePattern = "HttpFilenamePattern";
 
 	/**
 	 * Set Import Filename Pattern.

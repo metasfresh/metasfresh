@@ -3,8 +3,11 @@
 --  * optional column FormTokenReadTimeoutSec: seconds to wait for the response to a FormToken upload; empty = 900 s (15 minutes).
 --    Shown for FormToken only (no other authentication type reads it), so its caption does not repeat the authentication type.
 --  * the token field is shown for FormToken as well, and is mandatory for it.
---  * the file-upload flag, the array fan-out and the content type are not offered for FormToken: the FormToken upload builds its own
---    multipart body of one file (the interceptor resets the hidden fields to their column defaults).
+--  * the file-upload flag and the array fan-out are not offered for FormToken: the FormToken upload builds its own multipart body of one
+--    file (the interceptor resets the hidden fields to their column defaults).
+--  * the settings of the uploaded file: optional columns HttpFilenamePattern and HttpCharset (shown for FormToken only), and the content
+--    type, shown for FormToken as for every HTTP endpoint but not mandatory for it. Empty = {table}_{recordid}_{timestamp}.csv, UTF-8,
+--    text/plain. The content type list gets text/plain and text/csv.
 
 -- 1. AD_Ref_List FormToken (AuthType column is VARCHAR(10), the value has 9 characters)
 INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive,
@@ -180,12 +183,270 @@ UPDATE AD_Field SET DisplayLogic='@TransportType/X@!''HTTP'' | @AuthType/X@!''Fo
     Updated=TO_TIMESTAMP('2026-12-21 10:16:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Field_ID=7802600;
 
--- 9. Content type: hidden for FormToken
-UPDATE AD_Field SET DisplayLogic='@TransportType/X@=''HTTP'' & @AuthType/X@!''FormToken''',
+-- 9. Content type: not mandatory for FormToken, where it is the content type of the uploaded file and empty means text/plain
+--    (the field stays shown for every HTTP endpoint)
+UPDATE AD_Column SET MandatoryLogic='@TransportType/X@=''HTTP'' & @AuthType/X@!''FormToken''',
     Updated=TO_TIMESTAMP('2026-12-21 10:16:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
-WHERE AD_Field_ID=774765;
+WHERE AD_Column_ID=592116;
 
 -- 10. ExternalSystem_Endpoint.AuthToken: mandatory for HTTP + FormToken
 UPDATE AD_Column SET MandatoryLogic='@TransportType/X@=''HTTP'' & @AuthType/X@=''FormToken''',
     Updated=TO_TIMESTAMP('2026-12-21 10:16:02', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Column_ID=591484;
+
+-- 11. Content type list: text/plain and text/csv, the content types of an uploaded text file
+INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    AD_Reference_ID, AD_Ref_List_ID, Value, Name,
+    EntityType, ValueName)
+VALUES (0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:17:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:17:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    542065, 544430 /*From ID Server*/, 'text/plain', 'text/plain',
+    'de.metas.externalsystem', 'text_plain');
+
+INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    AD_Reference_ID, AD_Ref_List_ID, Value, Name,
+    EntityType, ValueName)
+VALUES (0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:17:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:17:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    542065, 544431 /*From ID Server*/, 'text/csv', 'text/csv',
+    'de.metas.externalsystem', 'text_csv');
+
+-- a content type reads the same in every language, so every row is final
+INSERT INTO AD_Ref_List_Trl (AD_Language, AD_Ref_List_ID, Name, IsTranslated,
+    AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Ref_List_ID, t.Name, 'Y',
+    t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Ref_List t
+WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Ref_List_ID IN (544430, 544431)
+  AND NOT EXISTS (SELECT 1 FROM AD_Ref_List_Trl tt
+                  WHERE tt.AD_Language=l.AD_Language AND tt.AD_Ref_List_ID=t.AD_Ref_List_ID);
+
+-- 12. Content type field (its own element 585112): what it means for FormToken
+UPDATE AD_Element_Trl SET Help='Beim Authentifizierungstyp Formular-Token: Content-Type der hochgeladenen Datei; leer: text/plain.', IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:17:10', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Element_ID=585112 AND AD_Language IN ('de_DE', 'de_CH');
+
+UPDATE AD_Element_Trl SET Help='With authentication type Form token: the content type of the uploaded file; empty: text/plain.', IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:17:11', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Element_ID=585112 AND AD_Language='en_US';
+
+UPDATE AD_Element_Trl SET Help='Avec le type d''authentification Jeton de formulaire : type de contenu du fichier envoyé ; vide : text/plain.', IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:17:12', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Element_ID=585112 AND AD_Language='fr_CH';
+
+SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585112, NULL);
+
+-- 13. AD_Element HttpFilenamePattern and HttpCharset (named for the transport like the SFTP pair; shown for FormToken only)
+INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    ColumnName, Name, PrintName, Description, Help, EntityType)
+VALUES (585768 /*From ID Server*/, 0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:18:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:18:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    'HttpFilenamePattern', 'Upload-Dateinamensmuster', 'Upload-Dateinamensmuster',
+    'Muster für den Namen der hochgeladenen Datei beim Authentifizierungstyp Formular-Token. Platzhalter: {timestamp} = Sendezeitpunkt (yyyyMMdd_HHmmss), {documentno} = Belegnummer, {table} = Tabellenname, {recordid} = Datensatz-ID.',
+    'Leer: {table}_{recordid}_{timestamp}.csv. Platzhalter in geschweiften Klammern werden beim Senden ersetzt, unbekannte bleiben unverändert. Beispiel: Export_{recordid}_{timestamp}.csv',
+    'de.metas.externalsystem');
+
+INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    ColumnName, Name, PrintName, Description, Help, EntityType)
+VALUES (585769 /*From ID Server*/, 0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:18:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:18:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    'HttpCharset', 'Upload-Zeichensatz', 'Upload-Zeichensatz',
+    'Zeichensatz, in dem die Datei beim Authentifizierungstyp Formular-Token hochgeladen wird.',
+    'Name eines Java-Zeichensatzes, z.B. windows-1252 oder UTF-8. Leer: UTF-8.',
+    'de.metas.externalsystem');
+
+INSERT INTO AD_Element_Trl (AD_Element_ID, AD_Language, AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy, IsTranslated, Name, PrintName, Description, Help)
+SELECT t.AD_Element_ID, l.AD_Language, t.AD_Client_ID, t.AD_Org_ID, 'Y',
+    t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'N', t.Name, t.PrintName, t.Description, t.Help
+FROM AD_Language l, AD_Element t
+WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Element_ID IN (585768, 585769)
+  AND NOT EXISTS (SELECT 1 FROM AD_Element_Trl tt
+                  WHERE tt.AD_Language=l.AD_Language AND tt.AD_Element_ID=t.AD_Element_ID);
+
+UPDATE AD_Element_Trl SET IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:18:10', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID IN (585768, 585769);
+
+UPDATE AD_Element_Trl SET Name='Upload file name pattern', PrintName='Upload file name pattern',
+    Description='Pattern for the name of the uploaded file with authentication type Form token. Placeholders: {timestamp} = send time (yyyyMMdd_HHmmss), {documentno} = document number, {table} = table name, {recordid} = record ID.',
+    Help='Empty: {table}_{recordid}_{timestamp}.csv. Placeholders in curly braces are replaced when the file is sent, unknown ones are left unchanged. Example: Export_{recordid}_{timestamp}.csv',
+    IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:18:11', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Language='en_US' AND AD_Element_ID=585768;
+
+UPDATE AD_Element_Trl SET Name='Upload charset', PrintName='Upload charset',
+    Description='Charset the file is uploaded in with authentication type Form token.',
+    Help='Name of a Java charset, e.g. windows-1252 or UTF-8. Empty: UTF-8.',
+    IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:18:12', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Language='en_US' AND AD_Element_ID=585769;
+
+UPDATE AD_Element_Trl SET Name='Modèle de nom du fichier envoyé', PrintName='Modèle de nom du fichier envoyé',
+    Description='Modèle pour le nom du fichier envoyé avec le type d''authentification Jeton de formulaire. Espaces réservés : {timestamp} = heure d''envoi (yyyyMMdd_HHmmss), {documentno} = numéro de document, {table} = nom de table, {recordid} = ID d''enregistrement.',
+    Help='Vide : {table}_{recordid}_{timestamp}.csv. Les espaces réservés entre accolades sont remplacés à l''envoi, les inconnus restent inchangés. Exemple : Export_{recordid}_{timestamp}.csv',
+    IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:18:13', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Language='fr_CH' AND AD_Element_ID=585768;
+
+UPDATE AD_Element_Trl SET Name='Jeu de caractères de l''envoi', PrintName='Jeu de caractères de l''envoi',
+    Description='Jeu de caractères dans lequel le fichier est envoyé avec le type d''authentification Jeton de formulaire.',
+    Help='Nom d''un jeu de caractères Java, p. ex. windows-1252 ou UTF-8. Vide : UTF-8.',
+    IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-21 10:18:14', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Language='fr_CH' AND AD_Element_ID=585769;
+
+-- 14. AD_Column HttpFilenamePattern and HttpCharset
+INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    AD_Element_ID, AD_Table_ID, ColumnName, Name, Description, Help,
+    Version, EntityType, AD_Reference_ID,
+    IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, IsKey, IsParent,
+    FieldLength, IsTranslated, IsSelectionColumn,
+    PersonalDataCategory,
+    CloningStrategy, FacetFilterSeqNo, IsAdvancedText, IsAllowLogging,
+    IsAutoApplyValidationRule, IsAutocomplete, IsCalculated, IsDimension,
+    IsDLMPartitionBoundary, IsEncrypted, IsExcludeFromZoomTargets, IsFacetFilter,
+    IsForceIncludeInGeneratedModel, IsGenericZoomKeyColumn, IsGenericZoomOrigin,
+    IsLazyLoading, IsRestAPICustomColumn, IsShowFilterIncrementButtons,
+    IsShowFilterInline, IsStaleable, IsSyncDatabase, IsUseDocSequence, MaxFacetsToFetch,
+    SelectionColumnSeqNo, SeqNo)
+VALUES (594055 /*From ID Server*/, 0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:19:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:19:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    585768 /*From ID Server*/, 542551, 'HttpFilenamePattern', 'Upload-Dateinamensmuster', NULL, NULL,
+    0, 'de.metas.externalsystem', 10,
+    'N', 'Y', 'N', 'N', 'N', 'N',
+    255, 'N', 'N',
+    'NP',
+    'DC', 0, 'N', 'Y',
+    'N', 'N', 'N', 'N',
+    'N', 'N', 'Y', 'N',
+    'N', 'N', 'N',
+    'N', 'N', 'N',
+    'N', 'N', 'N', 'N', 0,
+    0, 0);
+
+INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    AD_Element_ID, AD_Table_ID, ColumnName, Name, Description, Help,
+    Version, EntityType, AD_Reference_ID,
+    IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, IsKey, IsParent,
+    FieldLength, IsTranslated, IsSelectionColumn,
+    PersonalDataCategory,
+    CloningStrategy, FacetFilterSeqNo, IsAdvancedText, IsAllowLogging,
+    IsAutoApplyValidationRule, IsAutocomplete, IsCalculated, IsDimension,
+    IsDLMPartitionBoundary, IsEncrypted, IsExcludeFromZoomTargets, IsFacetFilter,
+    IsForceIncludeInGeneratedModel, IsGenericZoomKeyColumn, IsGenericZoomOrigin,
+    IsLazyLoading, IsRestAPICustomColumn, IsShowFilterIncrementButtons,
+    IsShowFilterInline, IsStaleable, IsSyncDatabase, IsUseDocSequence, MaxFacetsToFetch,
+    SelectionColumnSeqNo, SeqNo)
+VALUES (594056 /*From ID Server*/, 0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:19:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:19:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    585769 /*From ID Server*/, 542551, 'HttpCharset', 'Upload-Zeichensatz', NULL, NULL,
+    0, 'de.metas.externalsystem', 10,
+    'N', 'Y', 'N', 'N', 'N', 'N',
+    40, 'N', 'N',
+    'NP',
+    'DC', 0, 'N', 'Y',
+    'N', 'N', 'N', 'N',
+    'N', 'N', 'Y', 'N',
+    'N', 'N', 'N',
+    'N', 'N', 'N',
+    'N', 'N', 'N', 'N', 0,
+    0, 0);
+
+INSERT INTO AD_Column_Trl (AD_Column_ID, AD_Language, AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy, IsTranslated, Name)
+SELECT c.AD_Column_ID, l.AD_Language, c.AD_Client_ID, c.AD_Org_ID, 'Y',
+    c.Created, c.CreatedBy, c.Updated, c.UpdatedBy, 'N', c.Name
+FROM AD_Language l, AD_Column c
+WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND c.AD_Column_ID IN (594055, 594056)
+  AND NOT EXISTS (SELECT 1 FROM AD_Column_Trl ct
+                  WHERE ct.AD_Language=l.AD_Language AND ct.AD_Column_ID=c.AD_Column_ID);
+
+SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585768, NULL);
+SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585769, NULL);
+
+SELECT public.db_alter_table('ExternalSystem_Endpoint', 'ALTER TABLE public.ExternalSystem_Endpoint ADD COLUMN HttpFilenamePattern VARCHAR(255)');
+SELECT public.db_alter_table('ExternalSystem_Endpoint', 'ALTER TABLE public.ExternalSystem_Endpoint ADD COLUMN HttpCharset VARCHAR(40)');
+
+-- 15. AD_Field HttpFilenamePattern and HttpCharset: shown for FormToken only, the one HTTP authentication type that uploads a file of its own
+INSERT INTO AD_Field (AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    AD_Field_ID, AD_Tab_ID, AD_Column_ID,
+    Name, Description, Help,
+    IsDisplayed, IsReadOnly, IsMandatory, IsEncrypted,
+    SeqNo, SeqNoGrid, DisplayLogic, EntityType, IsDisplayedGrid)
+VALUES (0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:20:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:20:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    789588 /*From ID Server*/, 548506, 594055,
+    'Upload-Dateinamensmuster', NULL, NULL,
+    'Y', 'N', 'N', 'N',
+    0, 0, '@TransportType/X@=''HTTP'' & @AuthType/X@=''FormToken''', 'de.metas.externalsystem', 'N');
+
+INSERT INTO AD_Field (AD_Client_ID, AD_Org_ID, IsActive,
+    Created, CreatedBy, Updated, UpdatedBy,
+    AD_Field_ID, AD_Tab_ID, AD_Column_ID,
+    Name, Description, Help,
+    IsDisplayed, IsReadOnly, IsMandatory, IsEncrypted,
+    SeqNo, SeqNoGrid, DisplayLogic, EntityType, IsDisplayedGrid)
+VALUES (0, 0, 'Y',
+    TO_TIMESTAMP('2026-12-21 10:20:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    TO_TIMESTAMP('2026-12-21 10:20:01', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    789589 /*From ID Server*/, 548506, 594056,
+    'Upload-Zeichensatz', NULL, NULL,
+    'Y', 'N', 'N', 'N',
+    0, 0, '@TransportType/X@=''HTTP'' & @AuthType/X@=''FormToken''', 'de.metas.externalsystem', 'N');
+
+INSERT INTO AD_Field_Trl (AD_Language, AD_Field_ID, Name, Description, Help, IsTranslated,
+    AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Field_ID, t.Name, t.Description, t.Help, 'N',
+    t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Field t
+WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Field_ID IN (789588, 789589)
+  AND NOT EXISTS (SELECT 1 FROM AD_Field_Trl tt
+                  WHERE tt.AD_Language=l.AD_Language AND tt.AD_Field_ID=t.AD_Field_ID);
+
+SELECT update_FieldTranslation_From_AD_Name_Element(585768);
+SELECT update_FieldTranslation_From_AD_Name_Element(585769);
+DELETE FROM AD_Element_Link WHERE AD_Field_ID IN (789588, 789589);
+SELECT AD_Element_Link_Create_Missing_Field(789588);
+SELECT AD_Element_Link_Create_Missing_Field(789589);
+
+-- 16. AD_UI_Element in the HTTP group, after the response timeout
+INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID,
+    AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive,
+    IsAdvancedField, IsAllowFiltering, IsDisplayed, IsDisplayedGrid,
+    IsDisplayed_SideList, IsMultiLine, MultiLine_LinesCount,
+    Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
+VALUES (0, 789588, 0, 548506, 554995,
+    657040 /*From ID Server*/, 'F',
+    TO_TIMESTAMP('2026-12-21 10:21:00', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y',
+    'N', 'N', 'Y', 'N',
+    'N', 'N', 0,
+    'Upload-Dateinamensmuster', 130, 0, 0,
+    TO_TIMESTAMP('2026-12-21 10:21:00', 'YYYY-MM-DD HH24:MI:SS'), 100);
+
+INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID,
+    AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive,
+    IsAdvancedField, IsAllowFiltering, IsDisplayed, IsDisplayedGrid,
+    IsDisplayed_SideList, IsMultiLine, MultiLine_LinesCount,
+    Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
+VALUES (0, 789589, 0, 548506, 554995,
+    657041 /*From ID Server*/, 'F',
+    TO_TIMESTAMP('2026-12-21 10:21:01', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y',
+    'N', 'N', 'Y', 'N',
+    'N', 'N', 0,
+    'Upload-Zeichensatz', 135, 0, 0,
+    TO_TIMESTAMP('2026-12-21 10:21:01', 'YYYY-MM-DD HH24:MI:SS'), 100);

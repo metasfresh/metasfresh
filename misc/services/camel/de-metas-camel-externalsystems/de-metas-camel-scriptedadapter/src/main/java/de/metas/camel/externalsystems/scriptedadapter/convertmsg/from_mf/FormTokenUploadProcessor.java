@@ -32,6 +32,7 @@ import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.util.Check;
 import de.metas.common.util.StringUtils;
 import lombok.NonNull;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.camel.Exchange;
 import org.apache.camel.InvalidPayloadException;
@@ -47,6 +48,7 @@ import org.springframework.stereotype.Component;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -56,9 +58,10 @@ import static com.google.common.net.HttpHeaders.AUTHORIZATION;
 import static de.metas.camel.externalsystems.scriptedadapter.ScriptedAdapterConstants.ROUTE_MSG_FROM_MF_CONTEXT;
 
 /**
- * The upload of the authentication type {@code FormToken}. Its wire format is fixed: {@code multipart/form-data} with the form field
- * {@code token} (never a header) and the file field {@code upload} (the script's output as {@code text/plain}, UTF-8, named
- * {@value #UPLOAD_FILENAME_PATTERN}).
+ * The upload of the authentication type {@code FormToken}: {@code multipart/form-data} with the form field {@code token} (never a header) and
+ * the file field {@code upload} carrying the script's output. These two field names are what defines the authentication type, so they are
+ * fixed. The file itself follows the endpoint's settings: its name ({@code httpFilenamePattern}), its charset ({@code httpCharset}) and the
+ * content type of its part ({@code contentType}); an empty setting takes its default from {@link UploadSettings}.
  * <p>
  * The upload is in flight from {@link #markInFlight} to {@link #endInFlight}; {@link #wrapFailure} turns an exception of exactly that call into an
  * {@link HttpUploadFailedException}: a non-2xx response into one of kind {@code HTTP_STATUS} with the status and body, a call without response
@@ -75,8 +78,6 @@ public class FormTokenUploadProcessor
 
 	/** Holds an {@link AtomicBoolean} that the request entity sets once the whole request body was written to the connection. */
 	private static final String EXCHANGE_PROPERTY_UPLOAD_SENT = "formTokenUploadSent";
-
-	@VisibleForTesting static final String UPLOAD_FILENAME_PATTERN = "{table}_{recordid}_{timestamp}.csv";
 
 	/** The response body handed to metasfresh is cut here, so one error stays a sane size. */
 	@VisibleForTesting static final int MAX_RESPONSE_BODY_LENGTH = 200_000;
@@ -100,12 +101,13 @@ public class FormTokenUploadProcessor
 			throw new RuntimeCamelException("IsFileUpload cannot be combined with authentication type FormToken: the FormToken upload builds its own multipart body. Clear IsFileUpload on the endpoint");
 		}
 
-		final String fileName = FilenamePatternResolver.resolve(UPLOAD_FILENAME_PATTERN, OutboundFileHelper.buildFilenameVariables(msgFromMfContext, null));
+		final UploadSettings settings = UploadSettings.of(endpoint);
+		final String fileName = FilenamePatternResolver.resolve(settings.getFilenamePattern(), OutboundFileHelper.buildFilenameVariables(msgFromMfContext, null));
 		OutboundFileHelper.setMultipartBody(exchange, MultipartEntityBuilder.create()
 				.addTextBody("token", endpoint.getToken(), ContentType.TEXT_PLAIN)
 				.addBinaryBody("upload",
-						Objects.requireNonNull(msgFromMfContext.getScriptReturnValue(), "scriptReturnValue").getBytes(StandardCharsets.UTF_8),
-						ContentType.create("text/plain"),
+						Objects.requireNonNull(msgFromMfContext.getScriptReturnValue(), "scriptReturnValue").getBytes(settings.getCharset()),
+						settings.getContentType(),
 						fileName)
 				.build());
 
@@ -225,6 +227,45 @@ public class FormTokenUploadProcessor
 			super.writeTo(outStream);
 			outStream.flush();
 			sent.set(true);
+		}
+	}
+
+	/** The settings of the uploaded file: the endpoint's own, and the defaults for the ones it leaves empty. */
+	@Value
+	private static class UploadSettings
+	{
+		private static final String DEFAULT_FILENAME_PATTERN = "{table}_{recordid}_{timestamp}.csv";
+		private static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
+		private static final ContentType DEFAULT_CONTENT_TYPE = ContentType.create("text/plain");
+
+		@NonNull String filenamePattern;
+		@NonNull Charset charset;
+		/** as configured, without a charset parameter of its own unless the configured value has one */
+		@NonNull ContentType contentType;
+
+		@NonNull
+		static UploadSettings of(@NonNull final JsonExternalSystemEndpoint endpoint)
+		{
+			final String filenamePattern = StringUtils.trimBlankToNull(endpoint.getHttpFilenamePattern());
+			final String charsetName = StringUtils.trimBlankToNull(endpoint.getHttpCharset());
+			final String contentType = StringUtils.trimBlankToNull(endpoint.getContentType());
+			return new UploadSettings(
+					filenamePattern != null ? filenamePattern : DEFAULT_FILENAME_PATTERN,
+					charsetName != null ? toCharset(charsetName) : DEFAULT_CHARSET,
+					contentType != null ? ContentType.parse(contentType) : DEFAULT_CONTENT_TYPE);
+		}
+
+		@NonNull
+		private static Charset toCharset(@NonNull final String charsetName)
+		{
+			try
+			{
+				return Charset.forName(charsetName);
+			}
+			catch (final IllegalArgumentException e)
+			{
+				throw new RuntimeCamelException("The upload charset " + charsetName + " of the endpoint is no charset this system knows. Correct it on the endpoint (e.g. UTF-8 or windows-1252)", e);
+			}
 		}
 	}
 

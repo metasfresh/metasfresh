@@ -45,6 +45,7 @@ import org.springframework.stereotype.Service;
 import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Resets every endpoint field the window no longer shows to the value a newly created record would carry:
@@ -103,11 +104,14 @@ public class ExternalSystemEndpointService
 	private static final String VISIBLE_FOR_SFTP = "@TransportType/X@='SFTP'";
 	private static final String VISIBLE_FOR_LOCAL_FILE = "@TransportType/X@='LOCAL_FILE'";
 	private static final String VISIBLE_FOR_HTTP_FORM_TOKEN = "@TransportType/X@='HTTP' & @AuthType/X@='FormToken'";
-	/** The FormToken upload builds its own multipart body, so the generic file-upload flag and content type are not offered for it. */
+	/** The FormToken upload builds its own multipart body, so the generic file-upload flag is not offered for it. */
 	private static final String VISIBLE_FOR_HTTP_EXCEPT_FORM_TOKEN = "@TransportType/X@='HTTP' & @AuthType/X@!'FormToken'";
 	/** One FormToken upload is one file, so array fan-out is not offered for it; every other configuration keeps it. */
 	private static final String VISIBLE_EXCEPT_FOR_HTTP_FORM_TOKEN = "@TransportType/X@!'HTTP' | @AuthType/X@!'FormToken'";
 	private static final String VISIBLE_FOR_HTTP_OAUTH2 = "@TransportType/X@='HTTP' & @AuthType/X@='OAuth2'";
+
+	/** verbatim copy of {@code ExternalSystem_Endpoint.ContentType}'s {@code AD_Column.DefaultValue}: the content type of a JSON request body */
+	private static final String CONTENT_TYPE_COLUMN_DEFAULT = "application/json";
 
 	private ImmutableList<HideableColumn> createHideableColumns()
 	{
@@ -116,8 +120,10 @@ public class ExternalSystemEndpointService
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_HttpEndPoint, VISIBLE_FOR_HTTP),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_OutboundHttpMethod, VISIBLE_FOR_HTTP),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_FormTokenReadTimeoutSec, VISIBLE_FOR_HTTP_FORM_TOKEN),
-				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, VISIBLE_FOR_HTTP_EXCEPT_FORM_TOKEN,
-						"application/json"),
+				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_HttpFilenamePattern, VISIBLE_FOR_HTTP_FORM_TOKEN),
+				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_HttpCharset, VISIBLE_FOR_HTTP_FORM_TOKEN),
+				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, VISIBLE_FOR_HTTP,
+						CONTENT_TYPE_COLUMN_DEFAULT),
 				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_IsFileUpload, VISIBLE_FOR_HTTP_EXCEPT_FORM_TOKEN,
 						false),
 				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_IsArrayFanOut, VISIBLE_EXCEPT_FOR_HTTP_FORM_TOKEN,
@@ -211,7 +217,8 @@ public class ExternalSystemEndpointService
 
 	/**
 	 * Like {@link #resetFieldsHiddenByTheNewConfiguration}, for an HTTP endpoint with authentication type {@code FormToken} only: such an
-	 * endpoint is refused for a ticked file upload or array fan-out. Any other endpoint is left as it is.
+	 * endpoint is refused for a ticked file upload or array fan-out, and its content type starts empty instead of at the column default.
+	 * Any other endpoint is left as it is.
 	 */
 	public void resetFieldsHiddenForNewFormTokenEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{
@@ -231,12 +238,43 @@ public class ExternalSystemEndpointService
 		// AuthType must not change the verdict already reached for Password
 		final Evaluatee newConfiguration = extractVisibilityGoverningValues(endpoint);
 
-		final ImmutableList<ColumnValue> hiddenColumnValues = hideableColumns.get().stream()
+		final ImmutableList.Builder<ColumnValue> columnValues = ImmutableList.builder();
+		hideableColumns.get().stream()
 				.filter(column -> !column.isVisible(newConfiguration))
 				.map(column -> ColumnValue.of(column.getColumnName(), column.getValueWhenHidden()))
-				.collect(ImmutableList.toImmutableList());
+				.forEach(columnValues::add);
+		contentTypeOfTheNewConfiguration(endpoint).ifPresent(columnValues::add);
 
-		endpointRepository.setColumnValues(endpoint, hiddenColumnValues);
+		endpointRepository.setColumnValues(endpoint, columnValues.build());
+	}
+
+	/**
+	 * {@code ContentType} is shown for every HTTP endpoint, but means two things: the content type of the request body, whose default is
+	 * {@value #CONTENT_TYPE_COLUMN_DEFAULT} and which every authentication type but {@code FormToken} requires; and, under {@code FormToken},
+	 * the content type of the uploaded file, which may be empty (the upload then sends its default). So:
+	 * <ul>
+	 * <li>a switch to {@code FormToken} empties it -- the value a request body had is no content type of the file, and the column default a
+	 * new record starts with even less so;</li>
+	 * <li>an HTTP endpoint of any other authentication type that has none (it left {@code FormToken} empty) gets the column default back.</li>
+	 * </ul>
+	 * Another transport hides the field, which {@link #hideableColumns} covers.
+	 */
+	@NonNull
+	private static Optional<ColumnValue> contentTypeOfTheNewConfiguration(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		if (TransportType.ofNullableCode(endpoint.getTransportType()) != TransportType.HTTP)
+		{
+			return Optional.empty();
+		}
+		if (EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
+		{
+			return Optional.of(ColumnValue.of(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, null));
+		}
+		if (Check.isBlank(endpoint.getContentType()))
+		{
+			return Optional.of(ColumnValue.of(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, CONTENT_TYPE_COLUMN_DEFAULT));
+		}
+		return Optional.empty();
 	}
 
 	/**
