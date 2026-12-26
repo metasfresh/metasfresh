@@ -7,8 +7,10 @@
 --    file (the interceptor resets the hidden fields to their column defaults).
 --  * the settings of the uploaded file: optional columns HttpFilenamePattern and HttpCharset (shown for FormToken only), and the content
 --    type, shown for FormToken as for every HTTP endpoint but not mandatory for it. Empty = {table}_{recordid}_{timestamp}.csv, UTF-8,
---    text/plain. The content type list gets text/plain and text/csv. A charset this system does not know is refused when it is saved
+--    text/plain. The content type list gets text/plain and text/csv. A charset this system cannot write in is refused when it is saved
 --    (AD_Message de.metas.externalsystem.endpoint.ExternalSystemEndpointService.UnknownHttpCharset).
+--  * the help of the endpoint URL says that a FormToken URL must be https: the token and the file travel in the form. Not checked by
+--    the system.
 
 -- 1. AD_Ref_List FormToken (AuthType column is VARCHAR(10), the value has 9 characters)
 INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive,
@@ -455,11 +457,13 @@ VALUES (0, 789589, 0, 548506, 554995,
     'Upload-Zeichensatz', 135, 0, 0,
     TO_TIMESTAMP('2026-12-21 10:21:01', 'YYYY-MM-DD HH24:MI:SS'), 100);
 
--- 17. AD_Message: a charset this system does not know is refused when the endpoint is saved ({0} = the charset name as saved)
-INSERT INTO AD_Message (AD_Client_ID, AD_Message_ID, AD_Org_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType,
+-- 17. AD_Message: a charset this system cannot write in is refused when the endpoint is saved ({0} = the charset name as saved).
+--     The text is a java.text.MessageFormat pattern: a plain apostrophe would start a quoted section and swallow {0}, so the French text
+--     uses the typographic apostrophe.
+INSERT INTO AD_Message (AD_Client_ID, AD_Message_ID, AD_Org_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode,
     Updated, UpdatedBy, Value)
 VALUES (0, 546129 /*From ID Server*/, 0, TO_TIMESTAMP('2026-12-26 12:00:00', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.externalsystem', 'Y',
-    'Upload-Zeichensatz "{0}" ist kein Zeichensatz, den dieses System kennt. Bitte einen gültigen angeben, z.B. UTF-8 oder windows-1252.', 'E',
+    'Upload-Zeichensatz "{0}" ist kein Zeichensatz, in dem dieses System schreiben kann. Bitte einen gültigen angeben, z.B. UTF-8 oder windows-1252.', 'E', 'EXTERNAL_SYSTEM_UNKNOWN_HTTP_CHARSET',
     TO_TIMESTAMP('2026-12-26 12:00:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     'de.metas.externalsystem.endpoint.ExternalSystemEndpointService.UnknownHttpCharset');
 
@@ -476,10 +480,25 @@ UPDATE AD_Message_Trl SET IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-26 12:00:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Message_ID=546129 AND AD_Language IN ('de_DE', 'de_CH');
 
-UPDATE AD_Message_Trl SET MsgText='Upload charset "{0}" is no charset this system knows. Please enter a valid one, e.g. UTF-8 or windows-1252.',
+UPDATE AD_Message_Trl SET MsgText='Upload charset "{0}" is no charset this system can write in. Please enter a valid one, e.g. UTF-8 or windows-1252.',
     IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-26 12:00:02', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Message_ID=546129 AND AD_Language='en_US';
 
-UPDATE AD_Message_Trl SET MsgText='Le jeu de caractères de l''envoi « {0} » n''est pas connu de ce système. Veuillez en indiquer un valide, p. ex. UTF-8 ou windows-1252.',
+UPDATE AD_Message_Trl SET MsgText='Le jeu de caractères de l’envoi « {0} » n’est pas un jeu de caractères dans lequel ce système peut écrire. Veuillez en indiquer un valide, p. ex. UTF-8 ou windows-1252.',
     IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-26 12:00:03', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Message_ID=546129 AND AD_Language='fr_CH';
+
+-- 18. Endpoint URL (its own element 585109): a FormToken URL must be https, the token and the file travel in the form (not checked)
+UPDATE AD_Element_Trl SET Help='Beim Authentifizierungstyp Formular-Token muss die URL mit https:// beginnen: Token und Datei gehen im Formular mit und wären über http unverschlüsselt. Das System prüft das nicht.',
+    IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-26 12:01:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Element_ID=585109 AND AD_Language IN ('de_DE', 'de_CH');
+
+UPDATE AD_Element_Trl SET Help='With authentication type Form token the URL must start with https://: the token and the file travel in the form and would be unencrypted over http. The system does not check this.',
+    IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-26 12:01:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Element_ID=585109 AND AD_Language='en_US';
+
+UPDATE AD_Element_Trl SET Help='Avec le type d''authentification Jeton de formulaire, l''URL doit commencer par https:// : le jeton et le fichier sont envoyés dans le formulaire et ne seraient pas chiffrés en http. Le système ne le vérifie pas.',
+    IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-26 12:01:02', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Element_ID=585109 AND AD_Language='fr_CH';
+
+SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585109, NULL);

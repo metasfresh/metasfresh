@@ -234,8 +234,25 @@ public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 	@Then("a FormToken ExternalSystem_Endpoint with HttpCharset {string} is refused on save with")
 	public void formTokenEndpointWithHttpCharsetIsRefused(@NonNull final String httpCharset, @NonNull final DataTable dataTable)
 	{
-		final I_ExternalSystem_Endpoint endpoint = newFormTokenEndpoint(httpCharset);
+		assertSaveIsRefused(newFormTokenEndpoint(httpCharset), httpCharset, dataTable);
+	}
 
+	/** Like {@link #formTokenEndpointWithHttpCharsetIsRefused}, for an endpoint saved with charset UTF-8 first: a change is checked too. */
+	@Then("a saved FormToken ExternalSystem_Endpoint whose HttpCharset is changed to {string} is refused on save with")
+	public void savedFormTokenEndpointChangedToHttpCharsetIsRefused(@NonNull final String httpCharset, @NonNull final DataTable dataTable)
+	{
+		final I_ExternalSystem_Endpoint endpoint = newFormTokenEndpoint("UTF-8");
+		InterfaceWrapperHelper.save(endpoint);
+
+		endpoint.setHttpCharset(httpCharset);
+		assertSaveIsRefused(endpoint, httpCharset, dataTable);
+	}
+
+	private static void assertSaveIsRefused(
+			@NonNull final I_ExternalSystem_Endpoint endpoint,
+			@NonNull final String httpCharset,
+			@NonNull final DataTable dataTable)
+	{
 		final Throwable thrown = catchThrowable(() -> InterfaceWrapperHelper.save(endpoint));
 		assertThat(thrown).as("saving an endpoint with HttpCharset '%s'", httpCharset).isNotNull();
 

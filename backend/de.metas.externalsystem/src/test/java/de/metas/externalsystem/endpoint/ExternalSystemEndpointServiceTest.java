@@ -524,6 +524,18 @@ public class ExternalSystemEndpointServiceTest
 							.isEqualTo(ExternalSystemEndpointService.MSG_UNKNOWN_HTTP_CHARSET));
 		}
 
+		/** a charset that can only read (here the JDK's Japanese auto-detection) cannot write the file either */
+		@Test
+		void aCharsetThatCannotEncode_isRefusedToo()
+		{
+			final I_ExternalSystem_Endpoint endpoint = formTokenEndpointWithCharset("x-JISAutoDetect");
+
+			assertThatThrownBy(() -> service.assertHttpCharsetIsKnown(endpoint))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(e -> assertThat(((AdempiereException)e).getParameter("AD_Message"))
+							.isEqualTo(ExternalSystemEndpointService.MSG_UNKNOWN_HTTP_CHARSET));
+		}
+
 		/** the upload trims the name as well, so surrounding blanks are no reason to refuse it */
 		@Test
 		void aKnownCharset_passes()

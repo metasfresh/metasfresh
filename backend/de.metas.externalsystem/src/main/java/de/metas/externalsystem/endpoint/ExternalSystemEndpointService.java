@@ -225,8 +225,8 @@ public class ExternalSystemEndpointService
 	}
 
 	/**
-	 * Like {@link #resetFieldsHiddenByTheNewConfiguration}, for an HTTP endpoint with authentication type {@code FormToken} only: such an
-	 * endpoint is refused for a ticked file upload or array fan-out, and its content type starts empty instead of at the column default
+	 * Like {@link #resetFieldsHiddenByTheNewConfiguration}, for an HTTP endpoint with authentication type {@code FormToken} only: on such an
+	 * endpoint a ticked file upload or array fan-out is unticked, and its content type starts empty instead of at the column default
 	 * (a content type of its own stays).
 	 * Any other endpoint is left as it is.
 	 */
@@ -300,8 +300,8 @@ public class ExternalSystemEndpointService
 	}
 
 	/**
-	 * Refuses an {@code HttpCharset} this system knows no charset for: the FormToken upload writes its file in that charset, so every send
-	 * would fail on it. Read as the upload reads it -- trimmed, empty meaning its default UTF-8.
+	 * Refuses an {@code HttpCharset} this system knows no charset for, or only one that cannot write: the FormToken upload writes its file
+	 * in that charset, so every send would fail on it. Read as the upload reads it -- trimmed, empty meaning its default UTF-8.
 	 */
 	public void assertHttpCharsetIsKnown(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{
@@ -311,13 +311,22 @@ public class ExternalSystemEndpointService
 			return;
 		}
 
+		if (!isCharsetThatCanEncode(charsetName))
+		{
+			throw new AdempiereException(MSG_UNKNOWN_HTTP_CHARSET, charsetName).markAsUserValidationError();
+		}
+	}
+
+	/** a decode-only charset (e.g. the JDK's x-JISAutoDetect) cannot write the file, so it is no upload charset either */
+	private static boolean isCharsetThatCanEncode(@NonNull final String charsetName)
+	{
 		try
 		{
-			Charset.forName(charsetName);
+			return Charset.forName(charsetName).canEncode();
 		}
 		catch (final IllegalArgumentException e) // IllegalCharsetNameException or UnsupportedCharsetException
 		{
-			throw new AdempiereException(MSG_UNKNOWN_HTTP_CHARSET, charsetName).markAsUserValidationError();
+			return false;
 		}
 	}
 
