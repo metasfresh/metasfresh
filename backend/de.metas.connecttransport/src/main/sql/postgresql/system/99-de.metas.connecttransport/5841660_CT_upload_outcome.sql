@@ -167,7 +167,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID IN (546091, 546092, 546094)
 ;
 
--- de.metas.connecttransport.UploadFailed (created by 5839790): notification; {1} = the stored error of the send, now also {2} = the run of the file
+-- de.metas.connecttransport.UploadFailed (created by 5839790): notification; {1} = the stored error of the send, {2} = the run of the file
 UPDATE AD_Message SET MsgText = 'Connect-Transport-Übertragung {0} (Lauf {2}) ist fehlgeschlagen: {1}', Updated = TO_TIMESTAMP('2026-12-22 09:11:00','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Message_ID = 546054
 ;
