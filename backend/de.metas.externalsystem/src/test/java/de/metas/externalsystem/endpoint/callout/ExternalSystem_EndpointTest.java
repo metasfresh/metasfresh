@@ -200,6 +200,21 @@ public class ExternalSystem_EndpointTest
 		assertThat(endpoint.getContentType()).isEqualTo("text/xml");
 	}
 
+	/** A new endpoint has no stored content type to give back: leaving FormToken gets the column default. */
+	@Test
+	void newRecord_choosingFormTokenAndBasic_getsTheContentTypeDefault()
+	{
+		final I_ExternalSystem_Endpoint endpoint = newRecordInTheWindow();
+
+		endpoint.setAuthType("FormToken");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+		assertThat(endpoint.getContentType()).isNull();
+		endpoint.setAuthType("Basic");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+
+		assertThat(endpoint.getContentType()).isEqualTo("application/json");
+	}
+
 	@Test
 	void formTokenEndpoint_choosingToken_keepsAChosenContentType()
 	{

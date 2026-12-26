@@ -94,8 +94,8 @@ public class ExternalSystemEndpointRepository
 	}
 
 	/**
-	 * The content type the endpoint is stored with, read out of transaction and not from {@link #getById}'s cache: for the window, whose
-	 * record holds unsaved values.
+	 * The stored content type of the endpoint, ignoring unsaved changes of any record instance; read out of transaction, not from
+	 * {@link #getById}'s cache.
 	 */
 	@Nullable
 	public String getStoredContentType(@NonNull final ExternalSystemEndpointId id)
