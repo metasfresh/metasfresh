@@ -1238,6 +1238,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | U             |
     # one notice per run of the file: the final send of each run is result unknown
     And CT: 2 notifications contain "result unknown"
+    # each notice names the run of the file
+    And CT: 1 notification contains "of run 2026-11-23 N: result unknown"
+    And CT: 1 notification contains "of run 2026-11-23 T: result unknown"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | Y           |
@@ -1274,6 +1277,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | R             |
     # one notice per run of the file: the final send of each run is rejected
     And CT: 2 notifications contain "HTTP 400: Invalid token"
+    # each notice names the run of the file
+    And CT: 1 notification contains "of run 2026-11-23 N: HTTP 400: Invalid token"
+    And CT: 1 notification contains "of run 2026-11-23 T: HTTP 400: Invalid token"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | N           |

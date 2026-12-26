@@ -122,16 +122,19 @@ public class CTNotifier
 
 	/**
 	 * The upload got no response and did not reach Connect-Transport completely (no connection, or the upload was not completed): {0} = send,
-	 * {1} = the technical cause
+	 * {1} = the technical cause, {2} = the run of the file
 	 */
 	public void notifyUploadNoConnection(@NonNull final I_CT_Send send, @NonNull final String cause)
 	{
-		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: no connection to Connect-Transport, or the upload was not completed (" + cause + ")";
-		report(text, userNotice(MSG_UploadNoConnection, send.getDocumentNo(), cause)
+		final String text = "Connect-Transport send " + describeSendAndRun(send) + " failed: no connection to Connect-Transport, or the upload was not completed (" + cause + ")";
+		report(text, userNotice(MSG_UploadNoConnection, send.getDocumentNo(), cause, describeRun(send))
 				.withTarget(targetOf(send)));
 	}
 
-	/** The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of Connect-Transport */
+	/**
+	 * The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of
+	 * Connect-Transport, {2} = the run of the file
+	 */
 	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
 		reportRejection(send, outcome);
@@ -197,26 +200,26 @@ public class CTNotifier
 
 	private void reportRejection(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		report(rejectionText(send, outcome), userNotice(MSG_UploadRejected, send.getDocumentNo(), outcome.describeRejection()).withTarget(targetOf(send)));
+		report(rejectionText(send, outcome), userNotice(MSG_UploadRejected, send.getDocumentNo(), outcome.describeRejection(), describeRun(send)).withTarget(targetOf(send)));
 	}
 
 	@NonNull
 	private static String rejectionText(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		return "Connect-Transport rejected send " + send.getDocumentNo() + ": " + outcome.describeRejection();
+		return "Connect-Transport rejected send " + describeSendAndRun(send) + ": " + outcome.describeRejection();
 	}
 
 	/**
 	 * The file was imported except the failing orders and tours: counts as sent. {0} = send, {1} = the failed orders, {2} = the failed tours (each
-	 * with Connect-Transport's error text); if no failing step was found in the answer, {1} = an excerpt of it
-	 * ({@link #MSG_UploadPartlyImportedWithoutSteps}).
+	 * with Connect-Transport's error text), {3} = the run of the file; if no failing step was found in the answer, {1} = an excerpt of it and
+	 * {2} = the run ({@link #MSG_UploadPartlyImportedWithoutSteps}).
 	 */
 	public void notifyUploadPartlyImported(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
 		final String failed = outcome.hasFailedSteps()
 				? "failed orders: " + outcome.describeFailedOrders() + "; failed tours: " + outcome.describeFailedTours()
 				: "no failed step found in the answer: " + outcome.describeResultExcerpt();
-		report("Connect-Transport send " + send.getDocumentNo() + " was imported partly, " + failed,
+		report("Connect-Transport send " + describeSendAndRun(send) + " was imported partly, " + failed,
 				partlyImportedNotice(send, outcome, MSG_UploadPartlyImported, MSG_UploadPartlyImportedWithoutSteps));
 	}
 
@@ -227,16 +230,19 @@ public class CTNotifier
 			@NonNull final AdMessageKey withoutSteps)
 	{
 		final UserNotice notice = outcome.hasFailedSteps()
-				? userNotice(withSteps, send.getDocumentNo(), outcome.describeFailedOrders(), outcome.describeFailedTours())
-				: userNotice(withoutSteps, send.getDocumentNo(), outcome.describeResultExcerpt());
+				? userNotice(withSteps, send.getDocumentNo(), outcome.describeFailedOrders(), outcome.describeFailedTours(), describeRun(send))
+				: userNotice(withoutSteps, send.getDocumentNo(), outcome.describeResultExcerpt(), describeRun(send));
 		return notice.withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send));
 	}
 
-	/** No answer within the read timeout: counts as sent, the dispatcher checks the state of the orders in Connect-Transport */
+	/**
+	 * No answer within the read timeout: counts as sent, the dispatcher checks the state of the orders in Connect-Transport. {0} = send,
+	 * {1} = the run of the file
+	 */
 	public void notifyUploadResultUnknown(@NonNull final I_CT_Send send)
 	{
-		report("Connect-Transport send " + send.getDocumentNo() + ": result unknown",
-				userNotice(MSG_UploadResultUnknown, send.getDocumentNo())
+		report("Connect-Transport send " + describeSendAndRun(send) + ": result unknown",
+				userNotice(MSG_UploadResultUnknown, send.getDocumentNo(), describeRun(send))
 						.withSeverity(NotificationSeverity.Warning)
 						.withTarget(targetOf(send)));
 	}
@@ -244,17 +250,17 @@ public class CTNotifier
 	/**
 	 * The answer of Connect-Transport came after the send was declared result unknown and was applied. Each case has its own translated message:
 	 * {0} = send; for {@link CTLateAnswer#PARTLY_IMPORTED} the parameters of {@link #notifyUploadPartlyImported}, for a rejection {1} = the HTTP
-	 * status and reason.
+	 * status and reason; the run of the file is the last parameter ({1} for {@link CTLateAnswer#IMPORTED}, {2} for a rejection).
 	 *
 	 * @param outcome the failure Connect-Transport answered; {@code null} for {@link CTLateAnswer#IMPORTED}
 	 */
 	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final CTLateAnswer answer, @Nullable final CTUploadOutcome outcome)
 	{
-		final String text = "Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown (" + answer
+		final String text = "Connect-Transport send " + describeSendAndRun(send) + ": the answer came after the result was declared unknown (" + answer
 				+ (outcome != null ? ", " + outcome.toStoredMessage() : "") + ")";
 		if (outcome == null)
 		{
-			report(text, userNotice(answer.getNoticeMessage(), send.getDocumentNo()).withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send)));
+			report(text, userNotice(answer.getNoticeMessage(), send.getDocumentNo(), describeRun(send)).withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send)));
 		}
 		else if (answer == CTLateAnswer.PARTLY_IMPORTED)
 		{
@@ -262,7 +268,7 @@ public class CTNotifier
 		}
 		else
 		{
-			report(text, userNotice(answer.getNoticeMessage(), send.getDocumentNo(), outcome.describeRejection()).withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send)));
+			report(text, userNotice(answer.getNoticeMessage(), send.getDocumentNo(), outcome.describeRejection(), describeRun(send)).withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send)));
 		}
 	}
 
@@ -515,6 +521,18 @@ public class CTNotifier
 		@NonNull List<Object> params;
 		@With @NonNull NotificationSeverity severity;
 		@With @Nullable TargetRecordAction target;
+	}
+
+	/** The run of the file a send carries, as the notices about that file name it (see {@link CTRun#describe()}) */
+	private static String describeRun(@NonNull final I_CT_Send send)
+	{
+		return CTRun.ofSend(send).describe();
+	}
+
+	/** e.g. {@code CT-1002 of run 2026-11-23 N}, for the English AD_Issue texts */
+	private static String describeSendAndRun(@NonNull final I_CT_Send send)
+	{
+		return send.getDocumentNo() + " of run " + describeRun(send);
 	}
 
 	private static String describe(final CTDueSend run)

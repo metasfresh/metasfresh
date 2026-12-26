@@ -421,6 +421,12 @@ public class CTUploadResultService
 	/**
 	 * A send whose upload got no answer within the read timeout (plus a margin, {@link #getUploadAwaitingWindow()}) is a result-unknown send ({@code U}):
 	 * it counts as sent and locks the run, is not retried, and the dispatcher checks the state of the orders in Connect-Transport. A real answer that arrives later is still applied ({@link #markFileError}, {@link #markFileSuccess}).
+	 * <p>
+	 * The window counts from {@code CT_ExportedAt}, i.e. from when metasfresh hands the export over to the integration service, not from when the
+	 * file was sent. So a send whose upload never started (e.g. the integration service is down) also ends as result unknown, and the recovery is a
+	 * re-upload. Chosen on purpose: a result-unknown send is never retried, so a queued upload that starts late stays the only automatic upload of
+	 * its file and can never become a double upload (its answer, if any, is applied as a late answer); a re-upload is the dispatcher's decision.
+	 * <p>
 	 * Safe to call concurrently and repeatedly: only a pending send is marked.
 	 */
 	public void markExpiredUploadsResultUnknown()

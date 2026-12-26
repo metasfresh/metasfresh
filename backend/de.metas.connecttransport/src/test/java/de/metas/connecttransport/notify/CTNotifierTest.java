@@ -174,6 +174,9 @@ public class CTNotifierTest
 		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1001 failed: SFTP refused", CTNotifier.MSG_UploadFailed, "CT-1001", "SFTP refused");
 	}
 
+	/** The run of {@link #sendWithDocumentNo}, as every notice about the file of a send names it (run date and tour type) */
+	private static final String RUN = "2026-12-07 N";
+
 	private static I_CT_Send sendWithDocumentNo(final String documentNo)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
@@ -195,7 +198,7 @@ public class CTNotifierTest
 	{
 		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1002"), CTUploadOutcome.of(httpAnswer(400, "{\"reason\":\"Invalid token\"}")));
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1002", CTNotifier.MSG_UploadRejected, "CT-1002", "HTTP 400: Invalid token");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport rejected send CT-1002 of run " + RUN + ": HTTP 400: Invalid token", CTNotifier.MSG_UploadRejected, "CT-1002", "HTTP 400: Invalid token", RUN);
 	}
 
 	@Test
@@ -206,7 +209,7 @@ public class CTNotifierTest
 
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
 
-		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1003 was imported partly, failed orders: K1 (1302): Unknown; failed tours: -", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown", "-");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1003 of run " + RUN + " was imported partly, failed orders: K1 (1302): Unknown; failed tours: -", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown", "-", RUN);
 	}
 
 	/** The failed orders and the failed tours are parameters of their own, so the words around them stay in the translated text. */
@@ -217,7 +220,7 @@ public class CTNotifierTest
 
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1008"), CTUploadOutcome.of(httpAnswer(500, body)));
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1008", CTNotifier.MSG_UploadPartlyImported, "CT-1008", "K2 (1304): Bad stop", "7 (MAX_TOUR_STOPS_EXCEEDED): MAX_TOUR_STOPS_EXCEEDED");
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1008", CTNotifier.MSG_UploadPartlyImported, "CT-1008", "K2 (1304): Bad stop", "7 (MAX_TOUR_STOPS_EXCEEDED): MAX_TOUR_STOPS_EXCEEDED", RUN);
 	}
 
 	/** No failed step found in the answer: a message of its own names an excerpt of the answer, no untranslated words around it. */
@@ -226,7 +229,7 @@ public class CTNotifierTest
 	{
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1009"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}")));
 
-		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1009 was imported partly, no failed step found in the answer: \"unexpected shape\"", CTNotifier.MSG_UploadPartlyImportedWithoutSteps, "CT-1009", "\"unexpected shape\"");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1009 of run " + RUN + " was imported partly, no failed step found in the answer: \"unexpected shape\"", CTNotifier.MSG_UploadPartlyImportedWithoutSteps, "CT-1009", "\"unexpected shape\"", RUN);
 	}
 
 	/** No connection or the upload not completed: the readable reason is in the translated text, the technical cause is the parameter. */
@@ -235,8 +238,8 @@ public class CTNotifierTest
 	{
 		notifier.notifyUploadNoConnection(sendWithDocumentNo("CT-1010"), "Connection refused");
 
-		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1010 failed: no connection to Connect-Transport, or the upload was not completed (Connection refused)",
-				CTNotifier.MSG_UploadNoConnection, "CT-1010", "Connection refused");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1010 of run " + RUN + " failed: no connection to Connect-Transport, or the upload was not completed (Connection refused)",
+				CTNotifier.MSG_UploadNoConnection, "CT-1010", "Connection refused", RUN);
 	}
 
 	/** A late "partly imported" answer names the failed orders and tours as parameters of their own, like the regular notice. */
@@ -247,7 +250,7 @@ public class CTNotifierTest
 
 		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1011"), CTLateAnswer.PARTLY_IMPORTED, CTUploadOutcome.of(httpAnswer(500, body)));
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1011", CTLateAnswer.PARTLY_IMPORTED.getNoticeMessage(), "CT-1011", "K1 (1302): Unknown", "-");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1011 of run " + RUN + ": the answer came", CTLateAnswer.PARTLY_IMPORTED.getNoticeMessage(), "CT-1011", "K1 (1302): Unknown", "-", RUN);
 	}
 
 	@Test
@@ -256,7 +259,7 @@ public class CTNotifierTest
 		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1012"), CTLateAnswer.PARTLY_IMPORTED,
 				CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}")));
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1012", CTNotifier.MSG_UploadLatePartlyImportedWithoutSteps, "CT-1012", "\"unexpected shape\"");
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1012", CTNotifier.MSG_UploadLatePartlyImportedWithoutSteps, "CT-1012", "\"unexpected shape\"", RUN);
 	}
 
 	@Test
@@ -264,7 +267,15 @@ public class CTNotifierTest
 	{
 		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1013"), CTLateAnswer.REJECTED_RUN_LOCKED, CTUploadOutcome.of(httpAnswer(400, "{\"reason\":\"Invalid token\"}")));
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1013", CTLateAnswer.REJECTED_RUN_LOCKED.getNoticeMessage(), "CT-1013", "HTTP 400: Invalid token");
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1013", CTLateAnswer.REJECTED_RUN_LOCKED.getNoticeMessage(), "CT-1013", "HTTP 400: Invalid token", RUN);
+	}
+
+	@Test
+	public void notifyUploadLateAnswer_imported_namesTheSendAndItsRun()
+	{
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1014"), CTLateAnswer.IMPORTED, null);
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1014 of run " + RUN + ": the answer came", CTLateAnswer.IMPORTED.getNoticeMessage(), "CT-1014", RUN);
 	}
 
 	/**
@@ -368,7 +379,7 @@ public class CTNotifierTest
 		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1006"), outcome);
 
 		final String cutReason = "HTTP 502: " + body.substring(0, CTUploadOutcome.MAX_TEXT_LENGTH);
-		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport rejected send CT-1006: " + cutReason);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport rejected send CT-1006 of run " + RUN + ": " + cutReason);
 		assertThat(sentNotifications()).allSatisfy(r -> assertThat(r.getContentADMessageParams().get(1)).isEqualTo(cutReason));
 	}
 
@@ -394,7 +405,7 @@ public class CTNotifierTest
 	{
 		notifier.notifyUploadResultUnknown(sendWithDocumentNo("CT-1004"));
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1004", CTNotifier.MSG_UploadResultUnknown, "CT-1004");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1004 of run " + RUN + ": result unknown", CTNotifier.MSG_UploadResultUnknown, "CT-1004", RUN);
 	}
 
 	/** The positive notice: no AD_Issue (nothing is wrong), the severity is a plain notice. */

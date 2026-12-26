@@ -49,7 +49,7 @@ WHERE AD_Process_ID = 585711
 ;
 
 UPDATE AD_Process_Trl SET Description = 'Send the file to Connect-Transport again? All open orders of this run go along, also those entered after the cut-off. Connect-Transport accepts no file that touches a tour whose planning has begun: confirm only if planning has not started yet.', IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 10:00:07','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language NOT IN ('de_DE', 'de_CH') AND AD_Process_ID = 585711
+WHERE AD_Language = 'en_US' AND AD_Process_ID = 585711
 ;
 
 UPDATE AD_Process_Trl SET Description = 'Datei erneut an Connect-Transport senden? Alle offenen Aufträge dieses Laufs, auch nach dem Bestellschluss erfasste, gehen mit. Connect-Transport nimmt keine Datei mehr an, die eine Tour berührt, deren Planung begonnen hat: nur bestätigen, wenn die Planung noch nicht begonnen hat.', Updated = TO_TIMESTAMP('2026-12-22 10:00:08','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
