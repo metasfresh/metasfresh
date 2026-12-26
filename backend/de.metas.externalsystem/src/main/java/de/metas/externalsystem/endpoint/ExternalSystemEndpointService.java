@@ -257,8 +257,8 @@ public class ExternalSystemEndpointService
 	 * <ul>
 	 * <li>a switch to {@code FormToken}, or a new {@code FormToken} endpoint, empties a content type nobody chose for the file: the column
 	 * default, or a value the record had before this save -- the content type of a request body is no content type of the file. A content
-	 * type other than the default that is set in the same save (or on creation) is a choice for the file and stays, and so does one that
-	 * was set while the endpoint already was {@code FormToken} (a change of another governing column is no switch);</li>
+	 * type other than the default that is set in the same save (or on creation) is a choice for the file and stays, and so does one other
+	 * than the default that was set while the endpoint already was {@code FormToken} (a change of another governing column is no switch);</li>
 	 * <li>an HTTP endpoint of any other authentication type that has none (it left {@code FormToken} empty) gets the column default back.</li>
 	 * </ul>
 	 * Another transport hides the field, which {@link #hideableColumns} covers.
