@@ -203,6 +203,47 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		assertThat(bodyLatin1).containsPattern("name=\"token\"\r\n(Content-Type: text/plain[^\r]*\r\n)?\r\n" + TOKEN + "\r\n");
 	}
 
+	/** A file name with an umlaut (from the pattern or from a placeholder) is sent in ISO-8859-1, the charset of the part headers -- not as '?'. */
+	@Test
+	void umlautInTheFileName_isSentInIso88591() throws Exception
+	{
+		receiver.respond(200, "{\"result\":[]}");
+
+		sendWithUploadSettings("A;B", """
+				"httpFilenamePattern" : "Auftr\u00e4ge_{recordid}.csv",
+				""");
+
+		assertThat(errorItems).isEmpty();
+		assertThat(new String(receiver.requests().get(0).body, StandardCharsets.ISO_8859_1))
+				.contains("name=\"upload\"; filename=\"Auftr\u00e4ge_42.csv\"");
+	}
+
+	/** A file name with a character beyond ISO-8859-1 cannot be sent as it is: reported before anything is sent, not sent with a '?'. */
+	@Test
+	void fileNameBeyondIso88591_isRejectedWithAClearMessage() throws Exception
+	{
+		sendWithUploadSettings("A;B", """
+				"httpFilenamePattern" : "\u0141odz_{recordid}.csv",
+				""");
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("\u0141odz_42.csv");
+	}
+
+	/** A character the configured charset cannot write is a configuration error, reported before anything is sent -- not a silent '?'. */
+	@Test
+	void characterTheCharsetCannotWrite_isRejectedWithAClearMessage() throws Exception
+	{
+		sendWithUploadSettings("price;\u20ac", """
+				"httpCharset" : "ISO-8859-1",
+				""");
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("ISO-8859-1");
+	}
+
 	/** Blank settings are no settings: the upload keeps its defaults. */
 	@Test
 	void blankUploadSettings_giveTheDefaultFormat() throws Exception

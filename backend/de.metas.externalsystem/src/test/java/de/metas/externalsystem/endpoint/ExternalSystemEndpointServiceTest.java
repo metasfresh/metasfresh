@@ -608,6 +608,7 @@ public class ExternalSystemEndpointServiceTest
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
 			endpoint.setContentType("application/xml");
+			InterfaceWrapperHelper.saveRecord(endpoint);
 
 			endpoint.setAuthType("FormToken");
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
@@ -664,6 +665,46 @@ public class ExternalSystemEndpointServiceTest
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
 
 			assertThat(endpoint.getContentType()).isEqualTo("text/xml");
+		}
+
+		/** A content type chosen in the same save as the switch to FormToken is the content type of the file: it is kept. */
+		@Test
+		void basicToFormToken_keepsAContentTypeChosenInTheSameSave()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("text/csv");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/csv");
+		}
+
+		/** The request-body default chosen in the same save is no choice for the file: it is emptied all the same. */
+		@Test
+		void basicToFormToken_emptiesTheColumnDefaultEvenIfSetInTheSameSave()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("application/json");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isNull();
+		}
+
+		/** A new FormToken endpoint created with a content type of its own keeps it. */
+		@Test
+		void newFormTokenEndpoint_keepsAChosenContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("text/csv");
+
+			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/csv");
 		}
 
 		/** A new FormToken endpoint carries the column default application/json from its creation: it is emptied as on a switch to FormToken. */

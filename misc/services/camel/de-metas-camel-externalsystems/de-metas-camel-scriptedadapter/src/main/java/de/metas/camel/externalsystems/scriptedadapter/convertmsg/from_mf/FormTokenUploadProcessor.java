@@ -48,7 +48,11 @@ import org.springframework.stereotype.Component;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -79,6 +83,13 @@ public class FormTokenUploadProcessor
 	/** Holds an {@link AtomicBoolean} that the request entity sets once the whole request body was written to the connection. */
 	private static final String EXCHANGE_PROPERTY_UPLOAD_SENT = "formTokenUploadSent";
 
+	/**
+	 * The charset the HTTP client writes the part headers in (its default "strict" multipart mode), so the file name too: an umlaut goes out as one
+	 * ISO-8859-1 byte, a character beyond ISO-8859-1 cannot go out at all. The UTF-8 modes of the client either percent-encode the name or drop
+	 * the content type of the token part, which would change what every receiver gets.
+	 */
+	private static final Charset FILE_NAME_CHARSET = StandardCharsets.ISO_8859_1;
+
 	/** The response body handed to metasfresh is cut here, so one error stays a sane size. */
 	@VisibleForTesting static final int MAX_RESPONSE_BODY_LENGTH = 200_000;
 
@@ -103,10 +114,15 @@ public class FormTokenUploadProcessor
 
 		final UploadSettings settings = UploadSettings.of(endpoint);
 		final String fileName = FilenamePatternResolver.resolve(settings.getFilenamePattern(), OutboundFileHelper.buildFilenameVariables(msgFromMfContext, null));
+		if (!FILE_NAME_CHARSET.newEncoder().canEncode(fileName))
+		{
+			throw new RuntimeCamelException("The upload file name " + fileName + " has a character that cannot be sent: the part headers of the upload are written in "
+					+ FILE_NAME_CHARSET.name() + ". Change the upload file name pattern of the endpoint");
+		}
 		OutboundFileHelper.setMultipartBody(exchange, MultipartEntityBuilder.create()
 				.addTextBody("token", endpoint.getToken(), ContentType.TEXT_PLAIN)
 				.addBinaryBody("upload",
-						Objects.requireNonNull(msgFromMfContext.getScriptReturnValue(), "scriptReturnValue").getBytes(settings.getCharset()),
+						settings.encode(Objects.requireNonNull(msgFromMfContext.getScriptReturnValue(), "scriptReturnValue")),
 						settings.getContentType(),
 						fileName)
 				.build());
@@ -253,6 +269,26 @@ public class FormTokenUploadProcessor
 					filenamePattern != null ? filenamePattern : DEFAULT_FILENAME_PATTERN,
 					charsetName != null ? toCharset(charsetName) : DEFAULT_CHARSET,
 					contentType != null ? ContentType.parse(contentType) : DEFAULT_CONTENT_TYPE);
+		}
+
+		/** @throws RuntimeCamelException if the charset cannot write a character of the file -- it would be sent as '?' otherwise */
+		@NonNull
+		byte[] encode(@NonNull final String file)
+		{
+			try
+			{
+				final ByteBuffer bytes = charset.newEncoder()
+						.onMalformedInput(CodingErrorAction.REPORT)
+						.onUnmappableCharacter(CodingErrorAction.REPORT)
+						.encode(CharBuffer.wrap(file));
+				final byte[] result = new byte[bytes.remaining()];
+				bytes.get(result);
+				return result;
+			}
+			catch (final CharacterCodingException e)
+			{
+				throw new RuntimeCamelException("The file to upload has a character the upload charset " + charset.name() + " of the endpoint cannot write. Choose a charset that can (e.g. UTF-8)", e);
+			}
 		}
 
 		@NonNull

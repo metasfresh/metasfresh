@@ -38,6 +38,7 @@ import lombok.Value;
 import org.adempiere.ad.expression.api.IExpressionEvaluator.OnVariableNotFound;
 import org.adempiere.ad.expression.api.IExpressionFactory;
 import org.adempiere.ad.expression.api.ILogicExpression;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.Evaluatee;
 import org.compiere.util.Evaluatees;
 import org.springframework.stereotype.Service;
@@ -217,7 +218,8 @@ public class ExternalSystemEndpointService
 
 	/**
 	 * Like {@link #resetFieldsHiddenByTheNewConfiguration}, for an HTTP endpoint with authentication type {@code FormToken} only: such an
-	 * endpoint is refused for a ticked file upload or array fan-out, and its content type starts empty instead of at the column default.
+	 * endpoint is refused for a ticked file upload or array fan-out, and its content type starts empty instead of at the column default
+	 * (a content type of its own stays).
 	 * Any other endpoint is left as it is.
 	 */
 	public void resetFieldsHiddenForNewFormTokenEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
@@ -253,8 +255,9 @@ public class ExternalSystemEndpointService
 	 * {@value #CONTENT_TYPE_COLUMN_DEFAULT} and which every authentication type but {@code FormToken} requires; and, under {@code FormToken},
 	 * the content type of the uploaded file, which may be empty (the upload then sends its default). So:
 	 * <ul>
-	 * <li>a switch to {@code FormToken} empties it -- the value a request body had is no content type of the file, and the column default a
-	 * new record starts with even less so;</li>
+	 * <li>a switch to {@code FormToken}, or a new {@code FormToken} endpoint, empties a content type nobody chose for the file: the column
+	 * default, or a value the record had before this save -- the content type of a request body is no content type of the file. A content
+	 * type other than the default that is set in the same save (or on creation) is a choice for the file and stays;</li>
 	 * <li>an HTTP endpoint of any other authentication type that has none (it left {@code FormToken} empty) gets the column default back.</li>
 	 * </ul>
 	 * Another transport hides the field, which {@link #hideableColumns} covers.
@@ -266,11 +269,18 @@ public class ExternalSystemEndpointService
 		{
 			return Optional.empty();
 		}
+
+		final String contentType = endpoint.getContentType();
 		if (EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
 		{
-			return Optional.of(ColumnValue.of(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, null));
+			final boolean isChosenForTheFile = !Check.isBlank(contentType)
+					&& !CONTENT_TYPE_COLUMN_DEFAULT.equals(contentType)
+					&& (InterfaceWrapperHelper.isNew(endpoint) || InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_ContentType));
+			return isChosenForTheFile || Check.isBlank(contentType)
+					? Optional.empty()
+					: Optional.of(ColumnValue.of(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, null));
 		}
-		if (Check.isBlank(endpoint.getContentType()))
+		if (Check.isBlank(contentType))
 		{
 			return Optional.of(ColumnValue.of(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, CONTENT_TYPE_COLUMN_DEFAULT));
 		}
