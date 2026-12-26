@@ -2,6 +2,8 @@ package de.metas.connecttransport.send;
 
 import de.metas.externalsystem.ExternalSystemExportStatus;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointRepository;
 import de.metas.externalsystem.scriptedexportconversion.ExternalSystemExportStatusService;
 import de.metas.externalsystem.scriptedexportconversion.ExternalSystemInvocationResult;
 import de.metas.externalsystem.scriptedexportconversion.ExternalSystemScriptedExportConversionConfig;
@@ -18,6 +20,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
+import java.time.Duration;
 import java.util.Optional;
 
 /**
@@ -37,6 +40,21 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 	@NonNull private final ExternalSystemScriptedExportConversionService conversionService;
 	@NonNull private final ExternalSystemScriptedExportConversionRepository configRepository;
 	@NonNull private final ExternalSystemExportStatusService exportStatusService;
+	@NonNull private final ExternalSystemEndpointRepository endpointRepository;
+
+	@Override
+	@NonNull
+	public Optional<Duration> getUploadResponseTimeout()
+	{
+		return getUploadEndpointId().map(endpointId -> endpointRepository.getById(endpointId).getFormTokenReadTimeout());
+	}
+
+	@Override
+	@NonNull
+	public Optional<ExternalSystemEndpointId> getUploadEndpointId()
+	{
+		return getConfig().map(ExternalSystemScriptedExportConversionConfig::getExternalSystemEndpointId);
+	}
 
 	@Override
 	public void recordPending(@NonNull final CTSendId ctSendId)

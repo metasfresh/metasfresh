@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.JsonObjectMapperHolder;
+import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.util.time.SystemTime;
@@ -25,6 +26,7 @@ import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
@@ -45,7 +47,10 @@ import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.model.X_M_Picking_Job;
+import de.metas.i18n.AdMessageId;
 import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.IMsgBL;
+import de.metas.notification.impl.NotificationSeverity;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.process.M_ShipmentSchedule_ChangeDeliveryDate;
@@ -64,6 +69,7 @@ import de.metas.security.RoleId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.user.UserId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
@@ -82,6 +88,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_Issue;
+import org.compiere.model.I_AD_Note;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -92,6 +99,7 @@ import org.compiere.util.TimeUtil;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -99,7 +107,9 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -135,7 +145,7 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
-	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", I_C_Order.COLUMNNAME_C_Order_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID);
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -143,6 +153,7 @@ public class CT_Send_StepDef
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
+	@NonNull private final IMsgBL msgBL = Services.get(IMsgBL.class);
 	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
 	@NonNull private final CTSendScheduler sendScheduler = SpringContextHolder.instance.getBean(CTSendScheduler.class);
 	@NonNull private final CTDeliveryPlanningRepository deliveryPlanningRepository = SpringContextHolder.instance.getBean(CTDeliveryPlanningRepository.class);
@@ -164,6 +175,8 @@ public class CT_Send_StepDef
 	private int lastReportedSendId = 0;
 	/** The highest {@code AD_Issue_ID} that existed when the scenario started. */
 	private int issueIdBaseline = 0;
+	/** The highest {@code AD_Note_ID} that existed when the scenario started. */
+	private int noteIdBaseline = 0;
 	private Timestamp rememberedFinalSentAt;
 
 	// ------------------------------------------------------------------------------------------------------------
@@ -228,6 +241,7 @@ public class CT_Send_StepDef
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Night, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Day, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		issueIdBaseline = queryBL.createQueryBuilder(I_AD_Issue.class).create().maxInt(I_AD_Issue.COLUMNNAME_AD_Issue_ID);
+		noteIdBaseline = queryBL.createQueryBuilder(I_AD_Note.class).create().maxInt(I_AD_Note.COLUMNNAME_AD_Note_ID);
 		lastReportedSendId = 0;
 	}
 
@@ -530,12 +544,15 @@ public class CT_Send_StepDef
 	@When("^the CT upload of send \"([^\"]*)\" is reported failed with \"([^\"]*)\"$")
 	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message) throws IOException
 	{
-		final JsonError jsonError = JsonError.builder()
-				.error(JsonErrorItem.builder()
-						.message(message)
-						.errorContext(ExternalSystemInvocationContext.UNKNOWN.getCode())
-						.build())
-				.build();
+		postErrorCallback(sendIdentifier, JsonErrorItem.builder()
+				.message(message)
+				.errorContext(ExternalSystemInvocationContext.UNKNOWN.getCode())
+				.build());
+	}
+
+	private void postErrorCallback(@NonNull final String sendIdentifier, @NonNull final JsonErrorItem errorItem) throws IOException
+	{
+		final JsonError jsonError = JsonError.ofSingleItem(errorItem);
 		final String payload;
 		try
 		{
@@ -552,6 +569,29 @@ public class CT_Send_StepDef
 				.method("POST")
 				.payload(payload)
 				.expectedStatusCode(200)
+				.build());
+	}
+
+	/**
+	 * Reports the upload of a send as answered by Connect-Transport with an HTTP status >= 400: posts the real error callback with the error item
+	 * the HTTPS route builds (readable message plus the structured upload failure with status and body); the doc string is the response body.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When the CT upload of send "finalN" is answered with HTTP 500 and the body:
+	 *   """
+	 *   {"result":[{"order_key":"K1","returncode":1302,"error":"Unknown ORDER_KEY"}],"reason":"Import failed"}
+	 *   """
+	 * }</pre>
+	 */
+	@When("^the CT upload of send \"([^\"]*)\" is answered with HTTP (\\d+) and the body:$")
+	public void uploadAnsweredWithHttpError(@NonNull final String sendIdentifier, final int httpCode, @NonNull final String responseBody) throws IOException
+	{
+		postErrorCallback(sendIdentifier, JsonHttpUploadFailure.ofHttpStatus(httpCode, responseBody)
+				.toErrorItem()
+				.message("HTTP " + httpCode + ": " + responseBody)
+				.errorContext(ExternalSystemInvocationContext.UNKNOWN.getCode())
 				.build());
 	}
 
@@ -621,6 +661,7 @@ public class CT_Send_StepDef
 	 *   <b>tourType</b> — (optional) expected tour type of the stop ({@code N}, {@code T})<br>
 	 *   <b>itemCount</b> — (optional) expected number of items<br>
 	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order<br>
+	 *   <b>latitude</b>, <b>longitude</b> — (optional) expected coordinates of the delivery address; {@code null} = the stop carries none<br>
 	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
 	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
 	 * @cucumber.example
@@ -655,6 +696,8 @@ public class CT_Send_StepDef
 			row.getAsOptionalString("orderReferences")
 					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("items"), "orderReference")).as(what + "orderReference of the items")
 							.containsExactlyElementsOf(splitAndResolveOrderDocumentNos(expected)));
+			assertCoordinate(softly, what + "latitude", stop.path("latitude"), row.getAsOptionalString("latitude"));
+			assertCoordinate(softly, what + "longitude", stop.path("longitude"), row.getAsOptionalString("longitude"));
 			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
 			{
 				final List<String> expectedDocumentNos = row.getAsIdentifierList(I_C_Order.COLUMNNAME_C_Order_ID)
@@ -705,6 +748,29 @@ public class CT_Send_StepDef
 		final JsonNode stops = JsonObjectMapperHolder.sharedJsonObjectMapper().readTree(result.getSingleReportDataResource().getInputStream());
 		assertThat(stops.isArray()).as("outbound JSON of %s is an array of stops: %s", sendIdentifier, stops).isTrue();
 		return stops;
+	}
+
+	private static void assertCoordinate(final SoftAssertions softly, final String what, final JsonNode actual, final Optional<String> expected)
+	{
+		expected.ifPresent(expectedText -> {
+			if (DataTableUtil.isNullPlaceholder(expectedText))
+			{
+				softly.assertThat(actual.isMissingNode() || actual.isNull()).as(what + " is absent: " + actual).isTrue();
+				return;
+			}
+
+			final BigDecimal actualValue;
+			try
+			{
+				actualValue = new BigDecimal(actual.asText());
+			}
+			catch (final NumberFormatException e)
+			{
+				softly.fail(what + " is not a number: " + actual);
+				return;
+			}
+			softly.assertThat(actualValue).as(what).isEqualByComparingTo(new BigDecimal(expectedText));
+		});
 	}
 
 	/** @return the text of every element of the given array; of its field {@code fieldName} if given */
@@ -1148,6 +1214,37 @@ public class CT_Send_StepDef
 		assertThat(count).as("notifications containing '%s'", text).isEqualTo(expectedCount);
 	}
 
+	/**
+	 * Waits up to 30 s until the given number of user notices of the user {@code metasfresh} ({@code AD_Note} rows created during this scenario)
+	 * with the given message, severity and a parameter containing the given text exist, then asserts that exactly that many exist. Notices are
+	 * sent after commit, to every user of the role in sysconfig {@code de.metas.connecttransport.NotifyRoleId} (set it with
+	 * {@code temporarily set sys config int value ...} to a role of {@code metasfresh}). {@code {order:<identifier>}} in the text stands for the
+	 * document number of that order.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: 1 user notice de.metas.connecttransport.PostalMissing with severity Warning contains "Postfreie Strasse 7, Ortlos: {order:orderNoPc}"
+	 * }</pre>
+	 */
+	@Then("^CT: (\\d+) user notices? (\\S+) with severity (\\w+) contains? \"(.*)\"$")
+	public void assertUserNoticeCount(final int expectedCount, @NonNull final String messageValue, @NonNull final String severity, @NonNull final String text) throws InterruptedException
+	{
+		final AdMessageId messageId = msgBL.getIdByAdMessage(AdMessageKey.of(messageValue))
+				.orElseThrow(() -> new AdempiereException("No AD_Message " + messageValue));
+		final Supplier<Integer> count = () -> queryBL.createQueryBuilder(I_AD_Note.class)
+				.addCompareFilter(I_AD_Note.COLUMNNAME_AD_Note_ID, CompareQueryFilter.Operator.GREATER, noteIdBaseline)
+				.addEqualsFilter(I_AD_Note.COLUMNNAME_AD_Message_ID, messageId)
+				.addEqualsFilter(I_AD_Note.COLUMNNAME_AD_User_ID, UserId.METASFRESH)
+				.addEqualsFilter(I_AD_Note.COLUMNNAME_NotificationSeverity, NotificationSeverity.valueOf(severity))
+				.addStringLikeFilter(I_AD_Note.COLUMNNAME_AD_Message_ParamsJSON, resolveOrderDocumentNos(text), false)
+				.create()
+				.count();
+
+		StepDefUtil.tryAndWait(30, 500, () -> count.get() >= expectedCount);
+		assertThat(count.get()).as("user notices %s containing '%s'", messageValue, text).isEqualTo(expectedCount);
+	}
+
 	// ------------------------------------------------------------------------------------------------------------
 	// helpers
 	// ------------------------------------------------------------------------------------------------------------
@@ -1196,6 +1293,11 @@ public class CT_Send_StepDef
 		if (releaseReason != null)
 		{
 			processInfo.addParameter("CT_ReleaseReason", releaseReason);
+		}
+		if (PROCESS_ReUpload.equals(processValue))
+		{
+			// the dispatcher confirms that planning in Connect-Transport has not started
+			processInfo.addParameter("IsReUploadConfirmed", true);
 		}
 		processInfo.buildAndPrepareExecution().executeSync().getResult().propagateErrorIfAny();
 	}

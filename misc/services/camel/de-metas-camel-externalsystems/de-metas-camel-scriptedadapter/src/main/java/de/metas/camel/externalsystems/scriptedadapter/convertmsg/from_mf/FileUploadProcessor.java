@@ -34,7 +34,6 @@ import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpEntity;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Base64;
@@ -142,21 +141,7 @@ public class FileUploadProcessor
 				.addBinaryBody(PART_NAME_FILE, fileBytes, fileMimeType, fileName)
 				.build();
 
-		// Serialise entity to bytes so Camel's HTTP component can send it
-		final byte[] multipartBytes;
-		try (final ByteArrayOutputStream baos = new ByteArrayOutputStream())
-		{
-			multipartEntity.writeTo(baos);
-			multipartBytes = baos.toByteArray();
-		}
-		catch (final IOException e)
-		{
-			throw new RuntimeCamelException("Failed to serialise multipart entity", e);
-		}
-
-		// Override body + Content-Type header (includes boundary)
-		exchange.getIn().setBody(multipartBytes);
-		exchange.getIn().setHeader(Exchange.CONTENT_TYPE, multipartEntity.getContentType());
+		OutboundFileHelper.setMultipartBody(exchange, multipartEntity);
 
 		// Set the file-modified-date header (ISO-8601, current instant)
 		exchange.getIn().setHeader(HEADER_X_FILE_MODIFIED_DATE, Instant.now().toString());

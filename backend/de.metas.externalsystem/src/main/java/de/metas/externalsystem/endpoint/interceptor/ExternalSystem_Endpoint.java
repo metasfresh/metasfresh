@@ -31,7 +31,11 @@ import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.compiere.model.ModelValidator;
 import org.springframework.stereotype.Component;
 
-/** Fires {@link ExternalSystemEndpointService#resetFieldsHiddenByTheNewConfiguration(I_ExternalSystem_Endpoint)}, which is where the reset itself lives. */
+/**
+ * Fires {@link ExternalSystemEndpointService#resetFieldsHiddenByTheNewConfiguration(I_ExternalSystem_Endpoint)}, which is where the reset
+ * itself lives, {@link ExternalSystemEndpointService#resetFieldsOfNewEndpoint(I_ExternalSystem_Endpoint)} for a new endpoint, and
+ * {@link ExternalSystemEndpointService#assertHttpCharsetIsKnown(I_ExternalSystem_Endpoint)}.
+ */
 @Interceptor(I_ExternalSystem_Endpoint.class)
 @Component
 @RequiredArgsConstructor
@@ -51,5 +55,19 @@ public class ExternalSystem_Endpoint
 	public void resetFieldsHiddenByTheNewConfiguration(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{
 		externalSystemEndpointService.resetFieldsHiddenByTheNewConfiguration(endpoint);
+	}
+
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_NEW)
+	public void resetFieldsOfNewEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		externalSystemEndpointService.resetFieldsOfNewEndpoint(endpoint);
+	}
+
+	/** On creation, and on every save that changes the charset: a stored charset nobody changes was checked when it was set. */
+	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE },
+			ifColumnsChanged = I_ExternalSystem_Endpoint.COLUMNNAME_HttpCharset)
+	public void assertHttpCharsetIsKnown(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		externalSystemEndpointService.assertHttpCharsetIsKnown(endpoint);
 	}
 }

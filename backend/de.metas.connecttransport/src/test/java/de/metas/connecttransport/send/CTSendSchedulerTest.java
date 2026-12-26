@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.shipping.ShipperId;
 import de.metas.shipping.ShipperRepository;
 import org.adempiere.test.AdempiereTestHelper;
@@ -36,7 +37,7 @@ public class CTSendSchedulerTest
 		calendar = Mockito.mock(CTRunCalendar.class);
 		sendService = Mockito.mock(CTSendService.class);
 		deadlineMonitor = Mockito.mock(CTFinalSendDeadlineMonitor.class);
-		scheduler = new CTSendScheduler(new ShipperRepository(), calendar, sendService, deadlineMonitor, Mockito.mock(CTUnscheduledShipperMonitor.class), Mockito.mock(CTRunTourConfigMonitor.class));
+		scheduler = new CTSendScheduler(new ShipperRepository(), calendar, sendService, deadlineMonitor, Mockito.mock(CTUnscheduledShipperMonitor.class), Mockito.mock(CTRunTourConfigMonitor.class), Mockito.mock(CTUploadResultService.class));
 	}
 
 	@Test

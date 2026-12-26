@@ -22,10 +22,13 @@
 
 package de.metas.externalsystem.scriptedexportconversion;
 
+import com.google.common.base.Strings;
 import de.metas.error.AdIssueId;
 import de.metas.error.IErrorManager;
 import de.metas.error.IssueCreateRequest;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.externalsystem.ExternalSystemExportStatus;
 import de.metas.externalsystem.model.I_ExternalSystem_Config_ScriptedExportConversion;
 import de.metas.process.PInstanceId;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
+import org.springframework.http.HttpStatus;
 
 import java.util.Optional;
 
@@ -59,6 +63,7 @@ public class ScriptedExportStatusErrorListenerTest
 {
 	private static final AdIssueId STUB_AD_ISSUE_ID = AdIssueId.ofRepoId(8888);
 
+	private IErrorManager errorManager;
 	private ExternalSystemExportStatusRepository repo;
 	private ExternalSystemExportStatusService statusService;
 	private ScriptedExportStatusErrorListener listener;
@@ -68,7 +73,7 @@ public class ScriptedExportStatusErrorListenerTest
 	{
 		AdempiereTestHelper.get().init();
 
-		final IErrorManager errorManager = Mockito.mock(IErrorManager.class);
+		errorManager = Mockito.mock(IErrorManager.class);
 		Mockito.when(errorManager.createIssue(Mockito.any(IssueCreateRequest.class))).thenReturn(STUB_AD_ISSUE_ID);
 		SpringContextHolder.registerJUnitBean(IErrorManager.class, errorManager);
 
@@ -110,7 +115,7 @@ public class ScriptedExportStatusErrorListenerTest
 		assertThat(before).isPresent();
 		assertThat(before.get().getStatus()).isEqualTo(ExternalSystemExportStatus.Enqueued);
 
-		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, "Something went wrong");
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("Something went wrong"));
 
 		final Optional<ScriptedExportConversionStatus> after = repo.getLatestByPInstanceId(pInstanceId);
 		assertThat(after).isPresent();
@@ -119,6 +124,69 @@ public class ScriptedExportStatusErrorListenerTest
 		assertThat(after.get().getAdIssueId())
 				.as("Status row must be linked to the AD_Issue created via IErrorManager")
 				.isEqualTo(STUB_AD_ISSUE_ID);
+	}
+
+	/**
+	 * A failed upload answered with an HTTP status: the row stores the readable message and the status code, as the success path stores its
+	 * code.
+	 */
+	@Test
+	void failedUpload_storesTheHttpStatusCode()
+	{
+		final PInstanceId pInstanceId = enqueuedRow(1003);
+
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.builder()
+				.message("HTTP 400: Invalid token")
+				.httpUploadFailure(HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(400).responseBody("Invalid token").build())
+				.build());
+
+		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
+		assertThat(after.getStatus()).isEqualTo(ExternalSystemExportStatus.Error);
+		assertThat(after.getStatusMessage()).isEqualTo("HTTP 400: Invalid token");
+		assertThat(after.getHttpResponseCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+	}
+
+	/** An upload without a response (timeout, transport failure) has no HTTP status code. */
+	@Test
+	void failedUploadWithoutResponse_storesNoHttpStatusCode()
+	{
+		final PInstanceId pInstanceId = enqueuedRow(1004);
+
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.builder()
+				.message("The upload got no response within the read timeout")
+				.httpUploadFailure(HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.TIMEOUT).responseBody("").build())
+				.build());
+
+		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
+		assertThat(after.getStatusMessage()).isEqualTo("The upload got no response within the read timeout");
+		assertThat(after.getHttpResponseCode()).isNull();
+	}
+
+	/** A long message (e.g. with a response body excerpt) is stored as it is; the persistence layer cuts it to the column length of {@code StatusMessage}. */
+	@Test
+	void longMessage_isStoredAsItIs()
+	{
+		final PInstanceId pInstanceId = enqueuedRow(1002);
+
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("HTTP 500: " + Strings.repeat("0123456789", 100)));
+
+		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
+		assertThat(after.getStatus()).isEqualTo(ExternalSystemExportStatus.Error);
+		assertThat(after.getStatusMessage()).isEqualTo("HTTP 500: " + Strings.repeat("0123456789", 100));
+	}
+
+	private PInstanceId enqueuedRow(final int pInstanceRepoId)
+	{
+		final I_M_InOut inout = InterfaceWrapperHelper.newInstance(I_M_InOut.class);
+		InterfaceWrapperHelper.saveRecord(inout);
+		final TableRecordReference sourceRecord = TableRecordReference.of(I_M_InOut.Table_Name, inout.getM_InOut_ID());
+		final I_ExternalSystem_Config_ScriptedExportConversion cfg = createConfig(getM_InOutTableId());
+		final ExternalSystemScriptedExportConversionConfigId configId =
+				ExternalSystemScriptedExportConversionConfigId.ofRepoId(cfg.getExternalSystem_Config_ScriptedExportConversion_ID());
+		final PInstanceId pInstanceId = PInstanceId.ofRepoId(pInstanceRepoId);
+		statusService.recordPending(configId, sourceRecord);
+		statusService.markEnqueued(configId, sourceRecord, pInstanceId);
+		return pInstanceId;
 	}
 
 	// -----------------------------------------------------------------------
@@ -131,7 +199,7 @@ public class ScriptedExportStatusErrorListenerTest
 		assertThatCode(() -> listener.onInvocationError(
 				unknownPInstance,
 				ExternalSystemInvocationContext.UNKNOWN,
-				"Some error"))
+				ExternalSystemInvocationError.ofMessage("Some error")))
 				.doesNotThrowAnyException();
 	}
 

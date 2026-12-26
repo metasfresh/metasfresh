@@ -53,10 +53,10 @@ public interface IExternalSystemInvocationErrorListener
 	 *
 	 * @param pInstanceId the process instance ID of the external system invocation
 	 * @param context     the invocation context (EDI, Resend, etc.), never null (defaults to UNKNOWN)
-	 * @param errorMessage the aggregated error message from external system
+	 * @param error       the aggregated error message from the external system and, for a failed outbound HTTP upload, how it failed
 	 */
 	void onInvocationError(
 			@NonNull PInstanceId pInstanceId,
 			@NonNull ExternalSystemInvocationContext context,
-			@NonNull String errorMessage);
+			@NonNull ExternalSystemInvocationError error);
 }

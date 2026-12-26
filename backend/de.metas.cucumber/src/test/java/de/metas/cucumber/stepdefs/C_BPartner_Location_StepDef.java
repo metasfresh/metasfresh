@@ -86,6 +86,7 @@ public class C_BPartner_Location_StepDef
 	 *                   <b>C_BPartner_ID</b> — (required, identifier-ref) the partner<br>
 	 *                   <b>GLN</b> — (optional) the GLN; with the partner it identifies an existing location to reuse<br>
 	 *                   <b>C_Country_ID, City, Postal, Address1..Address4</b> — (optional) the address<br>
+	 *                   <b>Latitude, Longitude</b> — (optional) the geo coordinates of the address<br>
 	 *                   <b>VATaxID</b> — (optional) the VAT ID of the location itself, as opposed to the partner's<br>
 	 *                   <b>IsShipTo, IsShipToDefault, IsBillTo, IsBillToDefault, IsRemitTo, EMail, Name</b> — (optional)<br>
 	 * @cucumber.example
@@ -262,6 +263,8 @@ public class C_BPartner_Location_StepDef
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address2).ifPresent(locationRecord::setAddress2);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address3).ifPresent(locationRecord::setAddress3);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address4).ifPresent(locationRecord::setAddress4);
+			tableRow.getAsOptionalBigDecimal(I_C_Location.COLUMNNAME_Latitude).ifPresent(locationRecord::setLatitude);
+			tableRow.getAsOptionalBigDecimal(I_C_Location.COLUMNNAME_Longitude).ifPresent(locationRecord::setLongitude);
 
 			saveRecord(locationRecord);
 

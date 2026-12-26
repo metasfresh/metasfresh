@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.externalsystem.IExternalSystemInvocationSuccessListener;
 import de.metas.process.PInstanceId;
@@ -17,7 +18,7 @@ import java.util.Optional;
  * Applies to every context and dispatches by {@code PInstanceId}, like {@code ScriptedExportStatusSuccessListener}; an unrelated
  * invocation is a no-op.
  * <p>
- * The terminal-aware marking and the lock live in {@link CTSendService#markFileSuccess}.
+ * The terminal-aware marking and the lock live in {@link CTUploadResultService#markFileSuccess}.
  */
 @Component
 @Slf4j
@@ -25,7 +26,7 @@ import java.util.Optional;
 public class CTSendSuccessListener implements IExternalSystemInvocationSuccessListener
 {
 	@NonNull private final CTSendLookup sendLookup;
-	@NonNull private final CTSendService sendService;
+	@NonNull private final CTUploadResultService uploadResults;
 
 	@Override
 	public boolean applies(@NonNull final ExternalSystemInvocationContext context)
@@ -46,6 +47,6 @@ public class CTSendSuccessListener implements IExternalSystemInvocationSuccessLi
 			return;
 		}
 
-		sendService.markFileSuccess(sendOpt.get());
+		uploadResults.markFileSuccess(sendOpt.get());
 	}
 }

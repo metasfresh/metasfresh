@@ -28,6 +28,7 @@ import de.metas.audit.apirequest.HttpMethod;
 import de.metas.cache.CCache;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
 import de.metas.util.Check;
+import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
@@ -36,6 +37,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Repository;
 
 import javax.annotation.Nullable;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
@@ -91,6 +93,16 @@ public class ExternalSystemEndpointRepository
 		values.forEach(columnValue -> InterfaceWrapperHelper.setValue(endpoint, columnValue.getColumnName(), columnValue.getValue()));
 	}
 
+	/**
+	 * The stored content type of the endpoint, ignoring unsaved changes of any record instance; read out of transaction, not from
+	 * {@link #getById}'s cache.
+	 */
+	@Nullable
+	public String getStoredContentType(@NonNull final ExternalSystemEndpointId id)
+	{
+		return InterfaceWrapperHelper.loadOutOfTrx(id, I_ExternalSystem_Endpoint.class).getContentType();
+	}
+
 	@NonNull
 	private ExternalSystemEndpoint retrieveById(@NonNull final ExternalSystemEndpointId id)
 	{
@@ -105,6 +117,7 @@ public class ExternalSystemEndpointRepository
 	@NonNull
 	private static ExternalSystemEndpoint fromRecord(@NonNull final I_ExternalSystem_Endpoint endpointRecord)
 	{
+		final EndpointAuthType authType = EndpointAuthType.ofNullableCode(endpointRecord.getAuthType());
 		return ExternalSystemEndpoint.builder()
 				.id(ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()))
 				.value(endpointRecord.getValue())
@@ -114,7 +127,7 @@ public class ExternalSystemEndpointRepository
 				.method(parseHttpMethod(endpointRecord.getOutboundHttpMethod()))
 				.contentType(parseMediaType(endpointRecord.getContentType()))
 				// HTTP authentication fields
-				.authType(EndpointAuthType.ofNullableCode(endpointRecord.getAuthType()))
+				.authType(authType)
 				.clientId(endpointRecord.getClientId())
 				.clientSecret(endpointRecord.getClientSecret())
 				.token(endpointRecord.getAuthToken())
@@ -142,7 +155,21 @@ public class ExternalSystemEndpointRepository
 				.oauthTokenUrl(endpointRecord.getOAuthTokenUrl())
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
+				.formTokenReadTimeout(formTokenReadTimeoutOf(endpointRecord.getFormTokenReadTimeoutSec(), authType))
+				.httpFilenamePattern(StringUtils.trimBlankToNull(endpointRecord.getHttpFilenamePattern()))
+				.httpCharset(StringUtils.trimBlankToNull(endpointRecord.getHttpCharset()))
 				.build();
+	}
+
+	/** Not set (0) and a non-positive value both mean: no timeout of its own; a {@code FormToken} endpoint then waits the default */
+	@Nullable
+	private static Duration formTokenReadTimeoutOf(final int formTokenReadTimeoutSec, @Nullable final EndpointAuthType authType)
+	{
+		if (formTokenReadTimeoutSec > 0)
+		{
+			return Duration.ofSeconds(formTokenReadTimeoutSec);
+		}
+		return authType == EndpointAuthType.FormToken ? ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT : null;
 	}
 
 	@Nullable

@@ -96,4 +96,51 @@ class JsonExternalSystemEndpointTest
 		final JsonExternalSystemEndpoint deserialized = objectMapper.readValue(json, JsonExternalSystemEndpoint.class);
 		assertThat(deserialized).isEqualTo(endpoint);
 	}
+
+	@Test
+	void formTokenAndReadTimeout_serializeDeserialize() throws Exception
+	{
+		final JsonExternalSystemEndpoint endpoint = JsonExternalSystemEndpoint.builder()
+				.value("form-token-test")
+				.authType(JsonEndpointAuthType.FormToken)
+				.token("token")
+				.endpointUrl("https://example.com/import?output=json")
+				.method("POST")
+				.formTokenReadTimeoutSec(900)
+				.build();
+
+		final String json = objectMapper.writeValueAsString(endpoint);
+		assertThat(json).contains("\"formTokenReadTimeoutSec\":900");
+		assertThat(objectMapper.readValue(json, JsonExternalSystemEndpoint.class)).isEqualTo(endpoint);
+	}
+
+	@Test
+	void readTimeoutNotSet_isOmitted() throws Exception
+	{
+		final JsonExternalSystemEndpoint endpoint = JsonExternalSystemEndpoint.builder().value("x").build();
+		assertThat(objectMapper.writeValueAsString(endpoint)).doesNotContain("formTokenReadTimeoutSec");
+	}
+
+	@Test
+	void httpUploadSettings_serializeDeserialize() throws Exception
+	{
+		final JsonExternalSystemEndpoint endpoint = JsonExternalSystemEndpoint.builder()
+				.value("form-token-upload-settings")
+				.authType(JsonEndpointAuthType.FormToken)
+				.httpFilenamePattern("orders_{recordid}.txt")
+				.httpCharset("windows-1252")
+				.contentType("text/csv")
+				.build();
+
+		final String json = objectMapper.writeValueAsString(endpoint);
+		assertThat(json).contains("\"httpFilenamePattern\":\"orders_{recordid}.txt\"", "\"httpCharset\":\"windows-1252\"");
+		assertThat(objectMapper.readValue(json, JsonExternalSystemEndpoint.class)).isEqualTo(endpoint);
+	}
+
+	@Test
+	void httpUploadSettingsNotSet_areOmitted() throws Exception
+	{
+		final JsonExternalSystemEndpoint endpoint = JsonExternalSystemEndpoint.builder().value("x").httpFilenamePattern("").build();
+		assertThat(objectMapper.writeValueAsString(endpoint)).doesNotContain("httpFilenamePattern", "httpCharset");
+	}
 }

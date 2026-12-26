@@ -23,11 +23,13 @@
 package de.metas.rest_api.v2.externlasystem;
 
 import com.google.common.annotations.VisibleForTesting;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.RestUtils;
 import de.metas.common.externalsystem.JsonESRuntimeParameterUpsertRequest;
 import de.metas.common.externalsystem.JsonExternalSystemInfo;
 import de.metas.common.externalsystem.JsonInvokeExternalSystemParams;
 import de.metas.common.externalsystem.JsonRuntimeParameterUpsertItem;
+import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.externalsystem.status.JsonExternalStatusResponse;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
 import de.metas.common.rest_api.v2.CreatePInstanceLogRequest;
@@ -42,11 +44,13 @@ import de.metas.error.InsertRemoteIssueRequest;
 import de.metas.externalsystem.ExternalSystem;
 import de.metas.externalsystem.ExternalSystemConfigRepository;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.ExternalSystemParentConfig;
 import de.metas.externalsystem.ExternalSystemParentConfigId;
 import de.metas.externalsystem.ExternalSystemProcesses;
 import de.metas.externalsystem.ExternalSystemRepository;
 import de.metas.externalsystem.ExternalSystemType;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.externalsystem.IExternalSystemInvocationSuccessListener;
 import de.metas.externalsystem.audit.CreateExportAuditRequest;
@@ -83,6 +87,7 @@ import org.springframework.util.StringUtils;
 import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -184,9 +189,8 @@ public class ExternalSystemService
 				.filter(error -> error.getErrorContext() != null)
 				.findFirst()
 				.ifPresent(error -> {
-					final String errorMessage = buildAggregatedErrorMessage(jsonError);
 					final ExternalSystemInvocationContext errorContext = ExternalSystemInvocationContext.ofCodeOrUnknown(error.getErrorContext());
-					notifyExternalSystemErrorListeners(pInstanceId, errorContext, errorMessage);
+					notifyExternalSystemErrorListeners(pInstanceId, errorContext, buildInvocationError(jsonError));
 				});
 
 		return JsonCreateIssueResponse.builder()
@@ -194,12 +198,72 @@ public class ExternalSystemService
 				.build();
 	}
 
-	private String buildAggregatedErrorMessage(@NonNull final JsonError jsonError)
+	/** @return the messages of all items, and the failure of an outbound HTTP upload that the first such item carries */
+	@NonNull
+	private static ExternalSystemInvocationError buildInvocationError(@NonNull final JsonError jsonError)
 	{
-		return jsonError.getErrors()
-				.stream()
-				.map(JsonErrorItem::getMessage)
-				.collect(Collectors.joining("; "));
+		return ExternalSystemInvocationError.builder()
+				.message(jsonError.getErrors()
+						.stream()
+						.map(JsonErrorItem::getMessage)
+						.collect(Collectors.joining("; ")))
+				.httpUploadFailure(jsonError.getErrors()
+						.stream()
+						.map(ExternalSystemService::readUploadFailureOrNull)
+						.filter(Objects::nonNull)
+						.findFirst()
+						.map(ExternalSystemService::toHttpUploadFailure)
+						.orElse(null))
+				.build();
+	}
+
+	/** @return {@code null} if the item carries no failure, or one this side cannot read, e.g. of an unknown kind */
+	@Nullable
+	private static JsonHttpUploadFailure readUploadFailureOrNull(@NonNull final JsonErrorItem item)
+	{
+		try
+		{
+			return JsonHttpUploadFailure.ofErrorItemOrNull(item, JsonObjectMapperHolder.sharedJsonObjectMapper());
+		}
+		catch (final IllegalArgumentException e)
+		{
+			logger.warn("Unreadable HTTP upload failure: the error listeners get the message only", e);
+			return null;
+		}
+	}
+
+	/** @return {@code null} for a kind this side does not know: the listeners then get the message only, and the issue is stored all the same */
+	@Nullable
+	private static HttpUploadFailure toHttpUploadFailure(@NonNull final JsonHttpUploadFailure json)
+	{
+		final HttpUploadFailure.Kind kind = toHttpUploadFailureKindOrNull(json.getKind());
+		if (kind == null)
+		{
+			logger.warn("Unknown kind of HTTP upload failure {}: the error listeners get the message only", json.getKind());
+			return null;
+		}
+		return HttpUploadFailure.builder()
+				.kind(kind)
+				.httpStatus(json.getHttpStatus())
+				.responseBody(json.getResponseBody())
+				.build();
+	}
+
+	@VisibleForTesting
+	@Nullable
+	static HttpUploadFailure.Kind toHttpUploadFailureKindOrNull(@NonNull final JsonHttpUploadFailure.Kind kind)
+	{
+		switch (kind)
+		{
+			case HTTP_STATUS:
+				return HttpUploadFailure.Kind.HTTP_STATUS;
+			case TIMEOUT:
+				return HttpUploadFailure.Kind.TIMEOUT;
+			case TRANSPORT:
+				return HttpUploadFailure.Kind.TRANSPORT;
+			default:
+				return null;
+		}
 	}
 
 	public void storeExternalPinstanceLog(@NonNull final CreatePInstanceLogRequest request, @NonNull final PInstanceId pInstanceId)
@@ -225,7 +289,7 @@ public class ExternalSystemService
 	private void notifyExternalSystemErrorListeners(
 			@NonNull final PInstanceId pInstanceId,
 			@NonNull final ExternalSystemInvocationContext errorContext,
-			@NonNull final String errorMessage)
+			@NonNull final ExternalSystemInvocationError error)
 	{
 		try
 		{
@@ -238,7 +302,7 @@ public class ExternalSystemService
 
 				try
 				{
-					listener.onInvocationError(pInstanceId, errorContext, errorMessage);
+					listener.onInvocationError(pInstanceId, errorContext, error);
 				}
 				catch (final Exception e)
 				{

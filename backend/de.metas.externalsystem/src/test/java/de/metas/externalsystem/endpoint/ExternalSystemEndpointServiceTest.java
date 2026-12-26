@@ -30,9 +30,11 @@ import de.metas.util.Services;
 import org.adempiere.ad.expression.api.IExpressionFactory;
 import org.adempiere.ad.expression.api.ILogicExpression;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.compiere.model.ModelValidator;
 import org.compiere.util.CtxName;
 import org.compiere.util.Evaluatee;
 import org.compiere.util.Evaluatees;
@@ -45,6 +47,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -52,8 +55,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * after a save, every field the window hides stands at its {@code AD_Column.DefaultValue} -- no value at
  * all for the columns that have none -- and no field the window shows has lost one.
  * <p>
- * The five hideable columns that carry a default are {@code ContentType}, {@code IsFileUpload},
- * {@code SftpPort}, {@code SftpPollingIntervalMs} and {@code Frequency}; that those copies match the
+ * The six hideable columns that carry a default are {@code ContentType}, {@code IsFileUpload},
+ * {@code IsArrayFanOut}, {@code SftpPort}, {@code SftpPollingIntervalMs} and {@code Frequency}; that those copies match the
  * live dictionary is {@code externalSystemEndpointDisplayLogic.feature}'s job, not this suite's.
  */
 public class ExternalSystemEndpointServiceTest
@@ -90,13 +93,16 @@ public class ExternalSystemEndpointServiceTest
 		endpoint.setOAuthScope("docuware.platform");
 		endpoint.setIsFileUpload(true);
 		endpoint.setIsArrayFanOut(true);
+		// FormToken's upload settings, which Basic does not show
+		endpoint.setHttpFilenamePattern("orders_{recordid}.txt");
+		endpoint.setHttpCharset("windows-1252");
 	}
 
 	/**
 	 * The HTTP-only columns, i.e. the ones no other transport shows, each back at its
 	 * {@code AD_Column.DefaultValue} -- which for a column that has none is no value at all.
 	 * {@code Password} is NOT among them -- SFTP password authentication shows it too, so each test states
-	 * its fate itself -- and neither is {@code IsArrayFanOut}, which has no display logic at all (see
+	 * its fate itself -- and neither is {@code IsArrayFanOut}, which only HTTP + FormToken hides (see
 	 * {@link #assertArrayFanOutPreserved}).
 	 */
 	private static void assertHttpOnlyFieldsResetToTheirColumnDefaults(final I_ExternalSystem_Endpoint endpoint)
@@ -114,12 +120,13 @@ public class ExternalSystemEndpointServiceTest
 		assertThat(endpoint.getOAuthTokenUrl()).isNull();
 		assertThat(endpoint.getOAuthScope()).isNull();
 		assertThat(endpoint.isFileUpload()).isFalse();
+		assertThat(endpoint.getHttpFilenamePattern()).isNull();
+		assertThat(endpoint.getHttpCharset()).isNull();
 	}
 
 	/**
-	 * {@code IsArrayFanOut} carries no display logic: the window shows it under every transport and every
-	 * authentication type, and the outbound dispatch fans out on it under both HTTP and SFTP. Nothing may
-	 * ever clear it.
+	 * The window hides {@code IsArrayFanOut} for HTTP + FormToken only: the outbound dispatch fans out on it
+	 * under both HTTP and SFTP, so no other transport or authentication type may clear it.
 	 */
 	private static void assertArrayFanOutPreserved(final I_ExternalSystem_Endpoint endpoint)
 	{
@@ -141,9 +148,11 @@ public class ExternalSystemEndpointServiceTest
 		assertThat(endpoint.isFileUpload()).isTrue();
 	}
 
-	/** The HTTP columns {@code AuthType='Basic'} does NOT show -- a token, OAuth and SAS credentials. */
+	/** The HTTP columns {@code AuthType='Basic'} does NOT show -- a token, OAuth and SAS credentials, FormToken's upload settings. */
 	private static void assertBasicAuthHiddenFieldsCleared(final I_ExternalSystem_Endpoint endpoint)
 	{
+		assertThat(endpoint.getHttpFilenamePattern()).isNull();
+		assertThat(endpoint.getHttpCharset()).isNull();
 		assertThat(endpoint.getAuthToken()).isNull();
 		assertThat(endpoint.getClientId()).isNull();
 		assertThat(endpoint.getClientSecret()).isNull();
@@ -478,6 +487,85 @@ public class ExternalSystemEndpointServiceTest
 	}
 
 	/**
+	 * {@code HttpCharset} is the name of the charset the FormToken upload writes its file in. A name this system knows no charset for
+	 * would fail every send; it is refused when it is saved instead, with a message that names it.
+	 */
+	@Nested
+	class HttpCharsetCheck
+	{
+		private I_ExternalSystem_Endpoint formTokenEndpointWithCharset(@Nullable final String httpCharset)
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType(EndpointAuthType.FormToken.getCode());
+			endpoint.setHttpCharset(httpCharset);
+			return endpoint;
+		}
+
+		@Test
+		void aNameNoCharsetIsKnownBy_isRefusedWithTheTranslatedMessage()
+		{
+			final I_ExternalSystem_Endpoint endpoint = formTokenEndpointWithCharset("no-such-charset");
+
+			assertThatThrownBy(() -> service.assertHttpCharsetIsKnown(endpoint))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(e -> assertThat(((AdempiereException)e).getParameter("AD_Message"))
+							.isEqualTo(ExternalSystemEndpointService.MSG_UNKNOWN_HTTP_CHARSET));
+		}
+
+		@Test
+		void aNameThatIsNoLegalCharsetName_isRefusedToo()
+		{
+			final I_ExternalSystem_Endpoint endpoint = formTokenEndpointWithCharset("UTF 8");
+
+			assertThatThrownBy(() -> service.assertHttpCharsetIsKnown(endpoint))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(e -> assertThat(((AdempiereException)e).getParameter("AD_Message"))
+							.isEqualTo(ExternalSystemEndpointService.MSG_UNKNOWN_HTTP_CHARSET));
+		}
+
+		/** a charset that can only read (here the JDK's Japanese auto-detection) cannot write the file either */
+		@Test
+		void aCharsetThatCannotEncode_isRefusedToo()
+		{
+			final I_ExternalSystem_Endpoint endpoint = formTokenEndpointWithCharset("x-JISAutoDetect");
+
+			assertThatThrownBy(() -> service.assertHttpCharsetIsKnown(endpoint))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(e -> assertThat(((AdempiereException)e).getParameter("AD_Message"))
+							.isEqualTo(ExternalSystemEndpointService.MSG_UNKNOWN_HTTP_CHARSET));
+		}
+
+		/** the upload trims the name as well, so surrounding blanks are no reason to refuse it */
+		@Test
+		void aKnownCharset_passes()
+		{
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset("windows-1252")));
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset(" UTF-8 ")));
+		}
+
+		/** empty means UTF-8 */
+		@Test
+		void noCharset_passes()
+		{
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset(null)));
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset("  ")));
+		}
+
+		/** checked on every save that sets it: a new endpoint, and a change of the charset */
+		@Test
+		void theInterceptorChecksTheCharsetOnCreationAndOnEveryChangeOfIt() throws NoSuchMethodException
+		{
+			final ModelChange modelChange = ExternalSystem_Endpoint.class
+					.getMethod("assertHttpCharsetIsKnown", I_ExternalSystem_Endpoint.class)
+					.getAnnotation(ModelChange.class);
+
+			assertThat(modelChange.timings()).containsExactlyInAnyOrder(ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE);
+			assertThat(modelChange.ifColumnsChanged()).containsExactly(I_ExternalSystem_Endpoint.COLUMNNAME_HttpCharset);
+		}
+	}
+
+	/**
 	 * One save that changes MORE THAN ONE of the columns the reset logic keys on. The point is that each
 	 * field's fate is decided from the state the record ends up in, not from whichever single column
 	 * happened to fire a handler.
@@ -550,6 +638,296 @@ public class ExternalSystemEndpointServiceTest
 			assertThat(endpoint.getLoginUsername()).isNull();
 			assertThat(endpoint.getPassword()).isNull();
 			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+		}
+
+		@Test
+		void basicToFormToken_clearsTheUsernameAndPassword_keepsTheTokenAndTheReadTimeout()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setFormTokenReadTimeoutSec(900);
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getLoginUsername()).isNull();
+			assertThat(endpoint.getPassword()).isNull();
+			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isEqualTo(900);
+		}
+
+		/** The window does not offer the file-upload flag for FormToken (that upload builds its own multipart body): switching to it resets the flag. */
+		@Test
+		void basicToFormToken_resetsTheFileUploadFlag()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsFileUpload(true);
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isFalse();
+		}
+
+		/** The window does not offer array fan-out for FormToken: one upload is one file. */
+		@Test
+		void basicToFormToken_resetsTheArrayFanOutFlag()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsArrayFanOut(true);
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isArrayFanOut()).isFalse();
+		}
+
+		/**
+		 * Under FormToken the content type is the one of the uploaded file, under the other authentication types the one of the request body:
+		 * switching to FormToken empties it, so that the upload's default applies until a content type is chosen for the file.
+		 */
+		@Test
+		void basicToFormToken_emptiesTheContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setContentType("application/xml");
+			InterfaceWrapperHelper.saveRecord(endpoint);
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isNull();
+		}
+
+		/** The upload settings are shown for FormToken: switching to it keeps them. */
+		@Test
+		void basicToFormToken_keepsTheUploadSettings()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setHttpFilenamePattern("orders_{recordid}.txt");
+			endpoint.setHttpCharset("windows-1252");
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getHttpFilenamePattern()).isEqualTo("orders_{recordid}.txt");
+			assertThat(endpoint.getHttpCharset()).isEqualTo("windows-1252");
+		}
+
+		/** The upload settings are not shown for any other authentication type: leaving FormToken clears them. */
+		@Test
+		void formTokenToToken_clearsTheUploadSettings_andPutsTheContentTypeDefaultBackForTheRequestBody()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+			endpoint.setHttpFilenamePattern("orders_{recordid}.txt");
+			endpoint.setHttpCharset("windows-1252");
+			InterfaceWrapperHelper.saveRecord(endpoint);
+
+			endpoint.setAuthType("Token");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getHttpFilenamePattern()).isNull();
+			assertThat(endpoint.getHttpCharset()).isNull();
+			// ContentType is mandatory for every HTTP authentication type but FormToken
+			assertThat(endpoint.getContentType()).isEqualTo("application/json");
+		}
+
+		/** A content type chosen for the file is a content type all the same: leaving FormToken keeps it. */
+		@Test
+		void formTokenToToken_keepsAChosenContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+			endpoint.setContentType("text/xml");
+			InterfaceWrapperHelper.saveRecord(endpoint);
+
+			endpoint.setAuthType("Token");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/xml");
+		}
+
+		/** A content type chosen in the same save as the switch to FormToken is the content type of the file: it is kept. */
+		@Test
+		void basicToFormToken_keepsAContentTypeChosenInTheSameSave()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("text/csv");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/csv");
+		}
+
+		/** The request-body default chosen in the same save is no choice for the file: it is emptied all the same. */
+		@Test
+		void basicToFormToken_emptiesTheColumnDefaultEvenIfSetInTheSameSave()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("application/json");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isNull();
+		}
+
+		/** Only a change of the authentication type or transport is a switch to FormToken: any other change keeps the file's content type. */
+		@Test
+		void formTokenEndpoint_sftpAuthTypeOnlyChange_keepsTheContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+			endpoint.setContentType("text/csv");
+			InterfaceWrapperHelper.saveRecord(endpoint);
+
+			endpoint.setSftpAuthType("PASSWORD");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/csv");
+		}
+
+		/** A new FormToken endpoint created with a content type of its own keeps it. */
+		@Test
+		void newFormTokenEndpoint_keepsAChosenContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("text/csv");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/csv");
+		}
+
+		/** A new FormToken endpoint carries the column default application/json from its creation: it is emptied as on a switch to FormToken. */
+		@Test
+		void newFormTokenEndpoint_emptiesTheContentTypeDefault()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("FormToken");
+			endpoint.setContentType("application/json");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isNull();
+		}
+
+		@Test
+		void newFormTokenEndpoint_resetsWhatWasEnteredBeforeFormTokenWasChosen()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("FormToken");
+			endpoint.setAuthToken("token");
+			endpoint.setIsFileUpload(true);
+			endpoint.setIsArrayFanOut(true);
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isFalse();
+			assertThat(endpoint.isArrayFanOut()).isFalse();
+			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+		}
+
+		/**
+		 * The column has no database default: a new HTTP endpoint of another authentication type that comes without a content type (a writer
+		 * outside the window) gets the column default, which every authentication type but FormToken requires.
+		 */
+		@Test
+		void newTokenEndpointWithoutContentType_getsTheContentTypeDefault()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("Token");
+			endpoint.setAuthToken("token");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("application/json");
+			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+		}
+
+		/** Without a transport type the database stores its default HTTP, so the endpoint is treated as an HTTP endpoint (e.g. the scripted export setup) */
+		@Test
+		void newTokenEndpointWithoutTransportTypeAndContentType_getsTheContentTypeDefault()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setAuthType("Token");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getTransportType()).isEqualTo("HTTP");
+			assertThat(endpoint.getContentType()).isEqualTo("application/json");
+		}
+
+		@Test
+		void newTokenEndpoint_keepsItsContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("Token");
+			endpoint.setContentType("application/xml");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("application/xml");
+		}
+
+		@Test
+		void newSftpEndpoint_isLeftAsItIs()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.SFTP.getCode());
+			endpoint.setPassword("secret");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getPassword()).isEqualTo("secret");
+			assertThat(endpoint.getContentType()).as("no content type for another transport").isNull();
+		}
+
+		@Test
+		void basicToToken_keepsTheFileUploadFlag()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsFileUpload(true);
+
+			endpoint.setAuthType("Token");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isTrue();
+		}
+
+		@Test
+		void formTokenToBasic_clearsTheFormTokenReadTimeout()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			endpoint.setFormTokenReadTimeoutSec(900);
+
+			endpoint.setAuthType("Basic");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isZero();
+		}
+
+		@Test
+		void switchingToSftp_clearsTheFormTokenReadTimeout()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setFormTokenReadTimeoutSec(900);
+
+			endpoint.setTransportType(TransportType.SFTP.getCode());
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isZero();
 		}
 
 		@Test

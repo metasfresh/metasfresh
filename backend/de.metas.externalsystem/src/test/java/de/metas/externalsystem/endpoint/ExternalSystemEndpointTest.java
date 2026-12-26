@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
+import java.time.Duration;
+
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
@@ -203,5 +205,99 @@ class ExternalSystemEndpointTest
 
 		final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 		assertThat(objectMapper.writeValueAsString(json)).doesNotContain("sftpPort");
+	}
+
+	@Test
+	void getById_formTokenReadTimeout_roundTripsToJson()
+	{
+		// given
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpoint");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		endpointRecord.setFormTokenReadTimeoutSec(900);
+		saveRecord(endpointRecord);
+
+		// when
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		// then
+		assertThat(endpoint.getAuthType()).isEqualTo(EndpointAuthType.FormToken);
+		assertThat(endpoint.getFormTokenReadTimeout()).isEqualTo(Duration.ofSeconds(900));
+		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).isEqualTo(900);
+	}
+
+	/** Client timeout 900 s: a FormToken endpoint without a read timeout of its own waits 900 s, not the HTTP client's default */
+	@Test
+	void getById_formTokenEndpointWithoutReadTimeout_waits900Seconds()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpointWithoutTimeout");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		saveRecord(endpointRecord);
+
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		assertThat(endpoint.getFormTokenReadTimeout()).isEqualTo(Duration.ofSeconds(900));
+		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).as("sent to the integration explicitly").isEqualTo(900);
+	}
+
+	@Test
+	void getById_formTokenReadTimeoutNotSet_isNull()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("NoTimeoutEndpoint");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		saveRecord(endpointRecord);
+
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		assertThat(endpoint.getFormTokenReadTimeout()).isNull();
+		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).isNull();
+	}
+
+	/** The upload settings of an HTTP endpoint reach the integration as they are stored, the content type among them. */
+	@Test
+	void getById_formTokenUploadSettings_reachTheIntegration()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpointWithUploadSettings");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		endpointRecord.setHttpFilenamePattern("orders_{recordid}.txt");
+		endpointRecord.setHttpCharset("windows-1252");
+		endpointRecord.setContentType("text/csv");
+		saveRecord(endpointRecord);
+
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		final JsonExternalSystemEndpoint json = endpoint.toJson();
+		assertThat(json.getHttpFilenamePattern()).isEqualTo("orders_{recordid}.txt");
+		assertThat(json.getHttpCharset()).isEqualTo("windows-1252");
+		assertThat(json.getContentType()).isEqualTo("text/csv");
+	}
+
+	/** Empty upload settings stay empty on the way out: the integration applies its own defaults. */
+	@Test
+	void getById_formTokenUploadSettingsNotSet_areNotSent()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpointWithoutUploadSettings");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		endpointRecord.setContentType(null);
+		saveRecord(endpointRecord);
+
+		final JsonExternalSystemEndpoint json = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID())).toJson();
+
+		assertThat(json.getHttpFilenamePattern()).isNull();
+		assertThat(json.getHttpCharset()).isNull();
+		assertThat(json.getContentType()).isNull();
 	}
 }

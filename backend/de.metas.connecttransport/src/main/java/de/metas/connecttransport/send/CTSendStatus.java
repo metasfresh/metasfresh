@@ -17,7 +17,11 @@ public enum CTSendStatus implements ReferenceListAwareEnum
 {
 	PENDING(X_CT_Send.CT_SENDSTATUS_P),
 	SENT(X_CT_Send.CT_SENDSTATUS_S),
-	ERROR(X_CT_Send.CT_SENDSTATUS_E);
+	ERROR(X_CT_Send.CT_SENDSTATUS_E),
+	/** the file was sent but no answer came in time */
+	RESULT_UNKNOWN(X_CT_Send.CT_SENDSTATUS_U),
+	/** rejected for good, not retried */
+	REJECTED(X_CT_Send.CT_SENDSTATUS_R);
 
 	private static final ReferenceListAwareEnums.ValuesIndex<CTSendStatus> index = ReferenceListAwareEnums.index(values());
 
@@ -34,4 +38,9 @@ public enum CTSendStatus implements ReferenceListAwareEnum
 	public String toJson() {return code;}
 
 	public boolean isPending() {return this == PENDING;}
+
+	public boolean isResultUnknown() {return this == RESULT_UNKNOWN;}
+
+	/** errored (retried) or rejected for good */
+	public boolean isFailed() {return this == ERROR || this == REJECTED;}
 }

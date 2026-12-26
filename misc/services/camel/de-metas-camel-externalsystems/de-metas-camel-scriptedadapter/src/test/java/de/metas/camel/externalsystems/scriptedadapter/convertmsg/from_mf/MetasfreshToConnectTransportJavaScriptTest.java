@@ -133,6 +133,42 @@ class MetasfreshToConnectTransportJavaScriptTest
 	}
 
 	@Test
+	void placeIdWithoutPostal_isCustomerNoOnly() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_no_postal.json")).split("\n");
+		assertThat(lines).hasSize(2); // header + 1 row: a stop without postcode is sent
+		final List<String> header = splitFields(lines[0]);
+
+		final String zPlaceId = splitFields(lines[1]).get(header.indexOf("Z_PLACE_ID"));
+		assertThat(zPlaceId).isEqualTo("10009");
+		assertThat(zPlaceId).doesNotContain("undefined").doesNotContain("null");
+	}
+
+	@Test
+	void placeIdWithoutPostal_pickup_isCustomerNoOnly() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_no_postal_pickup.json")).split("\n");
+		assertThat(lines).hasSize(2); // header + 1 row
+		final List<String> header = splitFields(lines[0]);
+
+		final String aPlaceId = splitFields(lines[1]).get(header.indexOf("A_PLACE_ID"));
+		assertThat(aPlaceId).isEqualTo("10009");
+		assertThat(aPlaceId).doesNotContain("undefined").doesNotContain("null");
+	}
+
+	/** The depot side of a pickup is keyed by the customer number and the depot's postcode: a depot without postcode gives the customer number alone */
+	@Test
+	void placeIdOfTheDepotWithoutPostal_pickup_isCustomerNoOnly() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_no_depot_postal_pickup.json")).split("\n");
+		assertThat(lines).hasSize(2); // header + 1 row
+		final List<String> header = splitFields(lines[0]);
+
+		assertThat(splitFields(lines[1]).get(header.indexOf("A_PLACE_ID"))).isEqualTo("10009-54321");
+		assertThat(splitFields(lines[1]).get(header.indexOf("Z_PLACE_ID"))).isEqualTo("10009");
+	}
+
+	@Test
 	void givenOrderReference_whenExecuteScript_thenItemDescriptionStartsWithIt_andOrderErpRefKeepsTheOrderNos() throws IOException
 	{
 		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_order_reference.json")).split("\n");

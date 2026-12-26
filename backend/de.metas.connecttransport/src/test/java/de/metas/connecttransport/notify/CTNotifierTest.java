@@ -3,13 +3,18 @@ package de.metas.connecttransport.notify;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.connecttransport.send.upload.CTLateAnswer;
+import de.metas.connecttransport.send.upload.CTUploadOutcome;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
+import de.metas.notification.impl.NotificationSeverity;
 import de.metas.organization.OrgId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -27,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -158,14 +164,279 @@ public class CTNotifierTest
 	@Test
 	public void notifyUploadFailed()
 	{
-		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
-		send.setDocumentNo("CT-1001");
+		final I_CT_Send send = sendWithDocumentNo("CT-1001");
 		send.setErrorMsg("SFTP refused");
 		InterfaceWrapperHelper.saveRecord(send);
 
 		notifier.notifyUploadFailed(send);
 
-		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1001 failed: SFTP refused", CTNotifier.MSG_UploadFailed, "CT-1001", "SFTP refused");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1001 of run " + RUN + " failed: SFTP refused", CTNotifier.MSG_UploadFailed, "CT-1001", "SFTP refused", RUN);
+	}
+
+	/** The run of {@link #sendWithDocumentNo}, as every notice about the file of a send names it (run date and tour type) */
+	private static final String RUN = "2026-12-07 N";
+
+	private static I_CT_Send sendWithDocumentNo(final String documentNo)
+	{
+		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
+		send.setDocumentNo(documentNo);
+		send.setCT_RunDate(Timestamp.valueOf("2026-12-07 00:00:00"));
+		send.setDeliveryDate(Timestamp.valueOf("2026-12-08 00:00:00"));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
+		InterfaceWrapperHelper.saveRecord(send);
+		return send;
+	}
+
+	private static HttpUploadFailure httpAnswer(final int httpCode, final String body)
+	{
+		return HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(httpCode).responseBody(body).build();
+	}
+
+	@Test
+	public void notifyUploadRejected()
+	{
+		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1002"), CTUploadOutcome.of(httpAnswer(400, "{\"reason\":\"Invalid token\"}")));
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport rejected send CT-1002 of run " + RUN + ": HTTP 400: Invalid token", CTNotifier.MSG_UploadRejected, "CT-1002", "HTTP 400: Invalid token", RUN);
+	}
+
+	@Test
+	public void notifyUploadPartlyImported_namesTheFailingStops()
+	{
+		final String body = "{\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown\"}],\"reason\":\"Import failed\"}";
+		final CTUploadOutcome outcome = CTUploadOutcome.of(httpAnswer(500, body));
+
+		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1003 of run " + RUN + " was imported partly, failed orders: K1 (1302): Unknown; failed tours: -", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown", "-", RUN);
+	}
+
+	/** The failed orders and the failed tours are parameters of their own, so the words around them stay in the translated text. */
+	@Test
+	public void notifyUploadPartlyImported_failedOrdersAndToursAreParametersOfTheirOwn()
+	{
+		final String body = "{\"result\":[{\"order_key\":\"Z_K2\",\"returncode\":1304,\"error\":\"Bad stop\"},{\"tour_ref\":\"7\",\"code\":\"MAX_TOUR_STOPS_EXCEEDED\"}],\"reason\":\"Import failed\"}";
+
+		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1008"), CTUploadOutcome.of(httpAnswer(500, body)));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1008", CTNotifier.MSG_UploadPartlyImported, "CT-1008", "K2 (1304): Bad stop", "7 (MAX_TOUR_STOPS_EXCEEDED): MAX_TOUR_STOPS_EXCEEDED", RUN);
+	}
+
+	/** No failed step found in the answer: a message of its own names an excerpt of the answer, no untranslated words around it. */
+	@Test
+	public void notifyUploadPartlyImported_withoutAFailedStepFound_namesAnExcerptOfTheAnswer()
+	{
+		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1009"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}")));
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1009 of run " + RUN + " was imported partly, no failed step found in the answer: \"unexpected shape\"", CTNotifier.MSG_UploadPartlyImportedWithoutSteps, "CT-1009", "\"unexpected shape\"", RUN);
+	}
+
+	/** No connection or the upload not completed: the readable reason is in the translated text, the technical cause is the parameter. */
+	@Test
+	public void notifyUploadNoConnection()
+	{
+		notifier.notifyUploadNoConnection(sendWithDocumentNo("CT-1010"), "Connection refused");
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1010 of run " + RUN + " failed: no connection to Connect-Transport, or the upload was not completed (Connection refused)",
+				CTNotifier.MSG_UploadNoConnection, "CT-1010", "Connection refused", RUN);
+	}
+
+	/** A late "partly imported" answer names the failed orders and tours as parameters of their own, like the regular notice. */
+	@Test
+	public void notifyUploadLateAnswer_partlyImported_failedOrdersAndToursAreParametersOfTheirOwn()
+	{
+		final String body = "{\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown\"}],\"reason\":\"Import failed\"}";
+
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1011"), CTLateAnswer.PARTLY_IMPORTED, CTUploadOutcome.of(httpAnswer(500, body)));
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1011 of run " + RUN + ": the answer came", CTLateAnswer.PARTLY_IMPORTED.getNoticeMessage(), "CT-1011", "K1 (1302): Unknown", "-", RUN);
+	}
+
+	@Test
+	public void notifyUploadLateAnswer_partlyImported_withoutAFailedStepFound_namesAnExcerptOfTheAnswer()
+	{
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1012"), CTLateAnswer.PARTLY_IMPORTED,
+				CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}")));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1012", CTNotifier.MSG_UploadLatePartlyImportedWithoutSteps, "CT-1012", "\"unexpected shape\"", RUN);
+	}
+
+	@Test
+	public void notifyUploadLateAnswer_rejected_namesTheRejection()
+	{
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1013"), CTLateAnswer.REJECTED_RUN_LOCKED, CTUploadOutcome.of(httpAnswer(400, "{\"reason\":\"Invalid token\"}")));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1013", CTLateAnswer.REJECTED_RUN_LOCKED.getNoticeMessage(), "CT-1013", "HTTP 400: Invalid token", RUN);
+	}
+
+	@Test
+	public void notifyUploadLateAnswer_imported_namesTheSendAndItsRun()
+	{
+		notifier.notifyUploadLateAnswer(sendWithDocumentNo("CT-1014"), CTLateAnswer.IMPORTED, null);
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1014 of run " + RUN + ": the answer came", CTLateAnswer.IMPORTED.getNoticeMessage(), "CT-1014", RUN);
+	}
+
+	/**
+	 * A rejection that is retried (5xx, 408, 429) is noticed once per send. A final send is retried in each retry slot until the deadline,
+	 * each time with a new {@code CT_Send}: those retries are one send, so the dispatcher hears of it once per HTTP status, however long it
+	 * persists (the answer body, e.g. an error page with a request id, does not matter); an AD_Issue every time.
+	 */
+	@Test
+	public void notifyUploadRejectedRetried_retriesOfTheFinalSend_onceForEachHttpStatus()
+	{
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2001"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 1\"}")));
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:05:00+01:00"));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2002"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 2\"}")));
+
+		assertThat(issueCount()).isEqualTo(2);
+		assertThat(sentNotifications()).as("one notice, to both role users").hasSize(2);
+
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).as("another HTTP status is another failure").hasSize(4);
+
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T13:00:00+01:00"));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2004"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 3\"}")));
+		assertThat(issueCount()).isEqualTo(4);
+		assertThat(sentNotifications()).as("the same failure of the same final send hours later: no new notice").hasSize(4);
+
+		final I_CT_Send finalSendOfAnotherRun = finalSend("CT-2005");
+		finalSendOfAnotherRun.setCT_RunDate(Timestamp.valueOf("2026-12-08 00:00:00"));
+		InterfaceWrapperHelper.saveRecord(finalSendOfAnotherRun);
+		notifier.notifyUploadRejectedRetried(finalSendOfAnotherRun, CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 4\"}")));
+		assertThat(sentNotifications()).as("the final send of another run is another send").hasSize(6);
+		assertThat(sentNotifications().get(0).getContentADMessage()).isEqualTo(CTNotifier.MSG_UploadRejected);
+	}
+
+	/**
+	 * Once per send: an hourly send rejected in the morning does not silence the final send of the same run rejected with the same status
+	 * in the afternoon (the dispatcher needs a clear signal for the final transmission); each hourly send is a send of its own.
+	 */
+	@Test
+	public void notifyUploadRejectedRetried_hourlySendsAndTheFinalSendOfARun_areNoticedEach()
+	{
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-3001"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T11:30:00+01:00"));
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-3002"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).as("two hourly sends: two notices").hasSize(4);
+
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T15:40:00+01:00"));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-3003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).as("the final send is noticed after the hourly ones").hasSize(6);
+		assertThat(issueCount()).isEqualTo(3);
+	}
+
+	/** A re-upload after the final send went through is a send of its own: its rejection is noticed again */
+	@Test
+	public void notifyUploadRejectedRetried_afterTheFinalSendWentThrough_theReUploadIsNoticed()
+	{
+		notifier.notifyUploadRejectedRetried(finalSend("CT-4001"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		final I_CT_Send finalSendThatWentThrough = finalSend("CT-4002");
+		notifier.forgetRetriedRejectionsOfFinalSend(finalSendThatWentThrough);
+
+		notifier.notifyUploadRejectedRetried(finalSend("CT-4003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+
+		assertThat(sentNotifications()).as("the rejected re-upload is noticed").hasSize(4);
+	}
+
+	/**
+	 * What was noticed is remembered only as long as a send can be retried (a final send until its deadline on the same day): after
+	 * {@link CTNotifier#NOTICE_MEMORY} it is forgotten, so the memory does not grow for the life of the server.
+	 */
+	@Test
+	public void notifyUploadRejectedRetried_isForgottenAfterTheMemoryTime()
+	{
+		final I_CT_Send hourlySend = sendWithDocumentNo("CT-5001");
+		notifier.notifyUploadRejectedRetried(hourlySend, CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).hasSize(2);
+
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:00:00+01:00").plus(CTNotifier.NOTICE_MEMORY).plusMinutes(1));
+		notifier.notifyUploadRejectedRetried(hourlySend, CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+
+		assertThat(sentNotifications()).as("forgotten after the memory time").hasSize(4);
+	}
+
+	private static I_CT_Send finalSend(final String documentNo)
+	{
+		final I_CT_Send send = sendWithDocumentNo(documentNo);
+		send.setIsCT_Final(true);
+		InterfaceWrapperHelper.saveRecord(send);
+		return send;
+	}
+
+	/** A response body can be a whole page: the notice and the AD_Issue carry the reason cut to {@link CTUploadOutcome#MAX_TEXT_LENGTH}. */
+	@Test
+	public void notifyUploadRejected_withAHugeReason_carriesTheCutReason()
+	{
+		final StringBuilder body = new StringBuilder();
+		for (int i = 0; i < 20_000; i++)
+		{
+			body.append("0123456789");
+		}
+		final CTUploadOutcome outcome = CTUploadOutcome.of(httpAnswer(502, body.toString()));
+
+		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1006"), outcome);
+
+		final String cutReason = "HTTP 502: " + body.substring(0, CTUploadOutcome.MAX_TEXT_LENGTH);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport rejected send CT-1006 of run " + RUN + ": " + cutReason);
+		assertThat(sentNotifications()).allSatisfy(r -> assertThat(r.getContentADMessageParams().get(1)).isEqualTo(cutReason));
+	}
+
+	/** The stored error message of the send goes into the AD_Issue as it is; the AD_Issue cuts its summary to the column itself. */
+	@Test
+	public void notifyUploadFailed_withAHugeMessage_issueCarriesTheMessage()
+	{
+		final I_CT_Send send = sendWithDocumentNo("CT-1007");
+		final StringBuilder message = new StringBuilder();
+		for (int i = 0; i < 2_000; i++)
+		{
+			message.append("x");
+		}
+		send.setErrorMsg(message.toString());
+
+		notifier.notifyUploadFailed(send);
+
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport send CT-1007 of run " + RUN + " failed: " + message);
+	}
+
+	@Test
+	public void notifyUploadResultUnknown()
+	{
+		notifier.notifyUploadResultUnknown(sendWithDocumentNo("CT-1004"));
+
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1004 of run " + RUN + ": result unknown", CTNotifier.MSG_UploadResultUnknown, "CT-1004", RUN);
+	}
+
+	/** The positive notice: no AD_Issue (nothing is wrong), the severity is a plain notice. */
+	@Test
+	public void notifyFinalImported_isAPlainNotice_noIssue()
+	{
+		notifier.notifyFinalImported(sendWithDocumentNo("CT-1005"));
+
+		assertThat(issueCount()).isZero();
+		final List<UserNotificationRequest> sent = sentNotifications();
+		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
+		assertThat(sent).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_FinalImported);
+			assertThat(r.getContentADMessageParams()).containsExactly("2026-12-07 N");
+			assertThat(r.getSeverity()).isEqualTo(NotificationSeverity.Notice);
+		});
+	}
+
+	/** The stops are sent all the same: an informational warning to the dispatcher, no AD_Issue (nothing failed). */
+	@Test
+	public void notifyPostalMissing_isAWarning_noIssue()
+	{
+		notifier.notifyPostalMissing(run(), ImmutableList.of("Muster (K1), Hauptstrasse 1, Ulm: SO-1"));
+
+		assertThat(issueCount()).isZero();
+		final List<UserNotificationRequest> sent = sentNotifications();
+		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
+		assertThat(sent).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_PostalMissing);
+			assertThat(r.getContentADMessageParams()).containsExactly("2026-12-07 N", "Muster (K1), Hauptstrasse 1, Ulm: SO-1");
+			assertThat(r.getSeverity()).isEqualTo(NotificationSeverity.Warning);
+		});
 	}
 
 	@Test
