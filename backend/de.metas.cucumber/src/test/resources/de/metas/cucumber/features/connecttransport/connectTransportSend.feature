@@ -1153,7 +1153,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalN     | E             | SFTP connection refused |
       | finalT     | E             | SFTP connection refused |
     # one notice per run of the file: the final send of each run failed and is retried
-    And CT: 2 notifications contain "failed: SFTP connection refused"
+    And CT: 1 notification contains "of run 2026-11-23 N failed: SFTP connection refused"
+    And CT: 1 notification contains "of run 2026-11-23 T failed: SFTP connection refused"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | N                    |

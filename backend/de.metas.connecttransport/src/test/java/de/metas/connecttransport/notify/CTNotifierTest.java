@@ -164,14 +164,13 @@ public class CTNotifierTest
 	@Test
 	public void notifyUploadFailed()
 	{
-		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
-		send.setDocumentNo("CT-1001");
+		final I_CT_Send send = sendWithDocumentNo("CT-1001");
 		send.setErrorMsg("SFTP refused");
 		InterfaceWrapperHelper.saveRecord(send);
 
 		notifier.notifyUploadFailed(send);
 
-		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1001 failed: SFTP refused", CTNotifier.MSG_UploadFailed, "CT-1001", "SFTP refused");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1001 of run " + RUN + " failed: SFTP refused", CTNotifier.MSG_UploadFailed, "CT-1001", "SFTP refused", RUN);
 	}
 
 	/** The run of {@link #sendWithDocumentNo}, as every notice about the file of a send names it (run date and tour type) */
@@ -397,7 +396,7 @@ public class CTNotifierTest
 
 		notifier.notifyUploadFailed(send);
 
-		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport send CT-1007 failed: " + message);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).isEqualTo("Connect-Transport send CT-1007 of run " + RUN + " failed: " + message);
 	}
 
 	@Test

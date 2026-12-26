@@ -112,11 +112,11 @@ public class CTNotifier
 	/** The refused runs already reported, per slot */
 	private final Map<RefusedRunSlotKey, Boolean> reportedRefusedRunSlots = newMemory(NOTICE_MEMORY);
 
-	/** A failure that is no upload failure (SFTP delivery, building the file): {0} = send, {1} = its stored error message */
+	/** A failure that is no upload failure (SFTP delivery, building the file): {0} = send, {1} = its stored error message, {2} = the run of the file */
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
 	{
-		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
-		report(text, userNotice(MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg())
+		final String text = "Connect-Transport send " + describeSendAndRun(send) + " failed: " + send.getErrorMsg();
+		report(text, userNotice(MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg(), describeRun(send))
 				.withTarget(targetOf(send)));
 	}
 
