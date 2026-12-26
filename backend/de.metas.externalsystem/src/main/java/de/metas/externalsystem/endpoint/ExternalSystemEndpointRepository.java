@@ -93,6 +93,16 @@ public class ExternalSystemEndpointRepository
 		values.forEach(columnValue -> InterfaceWrapperHelper.setValue(endpoint, columnValue.getColumnName(), columnValue.getValue()));
 	}
 
+	/**
+	 * The content type the endpoint is stored with, read from the database and not from the cache: for the window, whose record holds unsaved
+	 * values.
+	 */
+	@Nullable
+	public String getStoredContentType(@NonNull final ExternalSystemEndpointId id)
+	{
+		return InterfaceWrapperHelper.loadOutOfTrx(id, I_ExternalSystem_Endpoint.class).getContentType();
+	}
+
 	@NonNull
 	private ExternalSystemEndpoint retrieveById(@NonNull final ExternalSystemEndpointId id)
 	{

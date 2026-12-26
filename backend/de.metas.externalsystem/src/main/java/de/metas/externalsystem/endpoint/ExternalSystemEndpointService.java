@@ -276,8 +276,10 @@ public class ExternalSystemEndpointService
 	 * {@value #CONTENT_TYPE_COLUMN_DEFAULT} that this window filled in meanwhile (it differs from the stored value) is emptied: the save
 	 * would not, as none of the governing columns changed. A content type other than the default picked meanwhile is a choice for the file
 	 * and stays;</li>
-	 * <li>HTTP with another authentication type and no content type: gets the column default {@value #CONTENT_TYPE_COLUMN_DEFAULT}, which it
-	 * requires;</li>
+	 * <li>HTTP with another authentication type and no content type (it left {@code FormToken}): gets the content type the endpoint is stored
+	 * with back, which it requires -- or, for a new endpoint or one stored without, the column default {@value #CONTENT_TYPE_COLUMN_DEFAULT}.
+	 * The column default would replace a stored content type unasked: once the authentication type is the stored one again, the save does
+	 * not correct it, as none of the governing columns changed;</li>
 	 * <li>any other transport hides the field and is left to the save.</li>
 	 * </ul>
 	 */
@@ -300,7 +302,10 @@ public class ExternalSystemEndpointService
 		}
 		else if (Check.isBlank(endpoint.getContentType()))
 		{
-			endpoint.setContentType(CONTENT_TYPE_COLUMN_DEFAULT);
+			final String storedContentType = InterfaceWrapperHelper.isNew(endpoint)
+					? null
+					: endpointRepository.getStoredContentType(ExternalSystemEndpointId.ofRepoId(endpoint.getExternalSystem_Endpoint_ID()));
+			endpoint.setContentType(Check.isBlank(storedContentType) ? CONTENT_TYPE_COLUMN_DEFAULT : storedContentType);
 		}
 	}
 

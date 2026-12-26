@@ -168,6 +168,38 @@ public class ExternalSystem_EndpointTest
 		assertThat(endpoint.getContentType()).isEqualTo("application/json");
 	}
 
+	/**
+	 * Leaving FormToken again before saving gives the endpoint back the content type it is stored with, not the column default: the save
+	 * would not correct it, as none of the governing columns differs from the stored record.
+	 */
+	@Test
+	void savedBasicEndpoint_choosingFormTokenAndBasicAgain_getsItsStoredContentTypeBack()
+	{
+		final I_ExternalSystem_Endpoint endpoint = savedHttpEndpoint("Basic", "application/xml");
+
+		endpoint.setAuthType("FormToken");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+		assertThat(endpoint.getContentType()).isNull();
+		endpoint.setAuthType("Basic");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+
+		assertThat(endpoint.getContentType()).isEqualTo("application/xml");
+	}
+
+	/** The same for any other authentication type the endpoint is left with, e.g. SAS stored, Token chosen at the end. */
+	@Test
+	void savedSasEndpoint_choosingFormTokenAndThenToken_getsItsStoredContentTypeBack()
+	{
+		final I_ExternalSystem_Endpoint endpoint = savedHttpEndpoint("SAS", "text/xml");
+
+		endpoint.setAuthType("FormToken");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+		endpoint.setAuthType("Token");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+
+		assertThat(endpoint.getContentType()).isEqualTo("text/xml");
+	}
+
 	@Test
 	void formTokenEndpoint_choosingToken_keepsAChosenContentType()
 	{

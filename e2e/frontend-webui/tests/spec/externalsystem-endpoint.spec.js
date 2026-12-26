@@ -940,7 +940,9 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
 0. On a new endpoint (content type application/json) tick array fan-out and file upload, then choose FormToken -> the content
    type is empty at once, before the first save; saved with both flags unticked and no content type; choosing Basic fills in
    application/json, choosing FormToken again empties it and it is not saved
-1. Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout or upload settings
+1. Save an HTTP + Basic endpoint with content type application/xml, choose FormToken (content type empty, not saved) and Basic
+   again -> application/xml is shown and stays stored
+   Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout or upload settings
 2. Switch to FormToken -> response timeout and upload settings shown; file upload and array fan-out hidden and reset; the content
    type emptied (empty = text/plain)
 3. Remove the token -> the endpoint is invalid; type it again, a timeout and the upload settings (file name pattern, charset,
@@ -990,6 +992,32 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         const fieldsAfterBasic = (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), newRecordId)).fieldsByName;
         expect(fieldsAfterBasic.AuthType.value.key).toBe('FormToken');
         expect(emptyish(fieldsAfterBasic.ContentType.value), 'the FormToken endpoint is saved without the default filled in meanwhile').toBe(true);
+      });
+
+      await test.step('A Basic endpoint taken to FormToken and back before saving keeps its content type', async () => {
+        await openNewEndpoint(page);
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await selectListValue(page, 'AuthType', 'Basic');
+        await selectListValue(page, 'OutboundHttpMethod', 'POST');
+        await fillTextField(page, 'HttpEndPoint', 'https://example.com/api/xml');
+        await fillTextField(page, 'LoginUsername', 'basic-user');
+        await fillPasswordField(page, 'basic-secret');
+        await selectListValue(page, 'ContentType', 'application/xml');
+        const basicRecordId = await savedRecordId(page);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, basicRecordId, 'after saving the Basic endpoint');
+        await expectStoredColumnValue('the Basic endpoint stores its content type', {
+          tableName: 'ExternalSystem_Endpoint', recordId: basicRecordId, columnName: 'ContentType', expectedValue: 'application/xml',
+        });
+
+        // FormToken is not saved (the token is missing); going back to Basic gives the stored content type back, not the default
+        await selectListValue(page, 'AuthType', 'FormToken');
+        await expect(contentTypeInput(page), 'choosing FormToken empties the content type').toHaveValue('');
+        await selectListValue(page, 'AuthType', 'Basic');
+        await expect(contentTypeInput(page), 'back on Basic, the stored content type is shown again').toHaveValue(/application\/xml/);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, basicRecordId, 'after choosing FormToken and Basic again');
+        await expectStoredColumnValue('the Basic endpoint still stores its content type', {
+          tableName: 'ExternalSystem_Endpoint', recordId: basicRecordId, columnName: 'ContentType', expectedValue: 'application/xml',
+        });
       });
 
       let recordId;
