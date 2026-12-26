@@ -26,9 +26,14 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import de.metas.audit.apirequest.HttpMethod;
+import de.metas.externalsystem.endpoint.EndpointAuthType;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointRepository;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointService;
+import de.metas.externalsystem.endpoint.TransportType;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
+import de.metas.externalsystem.model.X_ExternalSystem_Endpoint;
+import de.metas.i18n.ITranslatableString;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import io.cucumber.datatable.DataTable;
@@ -38,6 +43,9 @@ import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.assertj.core.api.SoftAssertions;
 import org.compiere.model.I_AD_Column;
 import org.compiere.model.I_AD_Field;
 import org.compiere.model.I_AD_UI_Element;
@@ -48,7 +56,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
+import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.fail;
 
 /**
@@ -72,7 +83,9 @@ import static org.assertj.core.api.Assertions.fail;
  *   Then the ExternalSystem_Endpoint interceptor's display logic is exactly the window's
  *   Then the ExternalSystem_Endpoint interceptor's column defaults are exactly the dictionary's
  * </pre>
- * Plus {@link #windowShowsTheseColumns(DataTable)}, which states the dictionary of named columns itself.
+ * Plus {@link #windowShowsTheseColumns(DataTable)}, which states the dictionary of named columns itself, and the save of a FormToken
+ * endpoint's {@code HttpCharset}, whose refusal message comes from the dictionary
+ * ({@link #formTokenEndpointWithHttpCharsetIsRefused(String, DataTable)}).
  */
 public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 {
@@ -212,6 +225,66 @@ public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 		{
 			fail("The " + I_ExternalSystem_Endpoint.Table_Name + " window does not show the columns as stated:\n  " + String.join("\n  ", problems));
 		}
+	}
+
+	/**
+	 * Saves a new HTTP endpoint with authentication type {@code FormToken} and the given {@code HttpCharset}, as the window would, and
+	 * expects the save to be refused with the message the table gives per language ({@code AD_Language}, {@code Message}).
+	 */
+	@Then("a FormToken ExternalSystem_Endpoint with HttpCharset {string} is refused on save with")
+	public void formTokenEndpointWithHttpCharsetIsRefused(@NonNull final String httpCharset, @NonNull final DataTable dataTable)
+	{
+		final I_ExternalSystem_Endpoint endpoint = newFormTokenEndpoint(httpCharset);
+
+		final Throwable thrown = catchThrowable(() -> InterfaceWrapperHelper.save(endpoint));
+		assertThat(thrown).as("saving an endpoint with HttpCharset '%s'", httpCharset).isNotNull();
+
+		final ITranslatableString message = extractRefusalMessage(thrown);
+		final SoftAssertions softly = new SoftAssertions();
+		for (final Map<String, String> row : dataTable.asMaps())
+		{
+			final String adLanguage = row.get("AD_Language");
+			softly.assertThat(message.translate(adLanguage)).as("message in %s", adLanguage).isEqualTo(row.get("Message"));
+		}
+		softly.assertAll();
+	}
+
+	@Then("a FormToken ExternalSystem_Endpoint with HttpCharset {string} is saved")
+	public void formTokenEndpointWithHttpCharsetIsSaved(@NonNull final String httpCharset)
+	{
+		final I_ExternalSystem_Endpoint endpoint = newFormTokenEndpoint(httpCharset);
+		InterfaceWrapperHelper.save(endpoint);
+		InterfaceWrapperHelper.refresh(endpoint);
+		assertThat(endpoint.getHttpCharset()).isEqualTo(httpCharset);
+	}
+
+	@NonNull
+	private static I_ExternalSystem_Endpoint newFormTokenEndpoint(@NonNull final String httpCharset)
+	{
+		final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+		endpoint.setValue("FormTokenCharset_" + UUID.randomUUID());
+		endpoint.setTransportType(TransportType.HTTP.getCode());
+		endpoint.setType(X_ExternalSystem_Endpoint.TYPE_HTTP);
+		endpoint.setHttpEndPoint("http://localhost:9999/upload");
+		endpoint.setOutboundHttpMethod(HttpMethod.POST.getCode());
+		endpoint.setAuthType(EndpointAuthType.FormToken.getCode());
+		endpoint.setAuthToken("form-token");
+		endpoint.setHttpCharset(httpCharset);
+		return endpoint;
+	}
+
+	/** the message of the refusal itself, wherever the save wrapped it */
+	@NonNull
+	private static ITranslatableString extractRefusalMessage(@NonNull final Throwable thrown)
+	{
+		for (Throwable t = thrown; t != null; t = t.getCause())
+		{
+			if (t instanceof AdempiereException && AdempiereException.extractParameters(t).containsKey("AD_Message"))
+			{
+				return AdempiereException.extractMessageTrl(t);
+			}
+		}
+		return AdempiereException.extractMessageTrl(thrown);
 	}
 
 	private static List<String> describeDefaultThatDiffers(

@@ -7,7 +7,8 @@
 --    file (the interceptor resets the hidden fields to their column defaults).
 --  * the settings of the uploaded file: optional columns HttpFilenamePattern and HttpCharset (shown for FormToken only), and the content
 --    type, shown for FormToken as for every HTTP endpoint but not mandatory for it. Empty = {table}_{recordid}_{timestamp}.csv, UTF-8,
---    text/plain. The content type list gets text/plain and text/csv.
+--    text/plain. The content type list gets text/plain and text/csv. A charset this system does not know is refused when it is saved
+--    (AD_Message de.metas.externalsystem.endpoint.ExternalSystemEndpointService.UnknownHttpCharset).
 
 -- 1. AD_Ref_List FormToken (AuthType column is VARCHAR(10), the value has 9 characters)
 INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive,
@@ -226,15 +227,18 @@ WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Ref_List_ID IN (544430,
                   WHERE tt.AD_Language=l.AD_Language AND tt.AD_Ref_List_ID=t.AD_Ref_List_ID);
 
 -- 12. Content type field (its own element 585112): what it means for FormToken
-UPDATE AD_Element_Trl SET Help='Beim Authentifizierungstyp Formular-Token: Content-Type der hochgeladenen Datei; leer: text/plain.', IsTranslated='Y',
+UPDATE AD_Element_Trl SET Description='Content-Type der ausgehenden HTTP-Anfrage, beim Authentifizierungstyp Formular-Token der hochgeladenen Datei (nur Export).',
+    Help='Beim Authentifizierungstyp Formular-Token: Content-Type der hochgeladenen Datei; leer: text/plain.', IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:17:10', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Element_ID=585112 AND AD_Language IN ('de_DE', 'de_CH');
 
-UPDATE AD_Element_Trl SET Help='With authentication type Form token: the content type of the uploaded file; empty: text/plain.', IsTranslated='Y',
+UPDATE AD_Element_Trl SET Description='Content type of the outbound HTTP request, with authentication type Form token of the uploaded file (export only).',
+    Help='With authentication type Form token: the content type of the uploaded file; empty: text/plain.', IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:17:11', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Element_ID=585112 AND AD_Language='en_US';
 
-UPDATE AD_Element_Trl SET Help='Avec le type d''authentification Jeton de formulaire : type de contenu du fichier envoyé ; vide : text/plain.', IsTranslated='Y',
+UPDATE AD_Element_Trl SET Description='Type de contenu de la requête HTTP sortante, avec le type d''authentification Jeton de formulaire du fichier envoyé (export uniquement).',
+    Help='Avec le type d''authentification Jeton de formulaire : type de contenu du fichier envoyé ; vide : text/plain.', IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:17:12', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Element_ID=585112 AND AD_Language='fr_CH';
 
@@ -249,7 +253,7 @@ VALUES (585768 /*From ID Server*/, 0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:18:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     'HttpFilenamePattern', 'Upload-Dateinamensmuster', 'Upload-Dateinamensmuster',
     'Muster für den Namen der hochgeladenen Datei beim Authentifizierungstyp Formular-Token. Platzhalter: {timestamp} = Sendezeitpunkt (yyyyMMdd_HHmmss), {documentno} = Belegnummer, {table} = Tabellenname, {recordid} = Datensatz-ID.',
-    'Leer: {table}_{recordid}_{timestamp}.csv. Platzhalter in geschweiften Klammern werden beim Senden ersetzt, unbekannte bleiben unverändert. Beispiel: Export_{recordid}_{timestamp}.csv',
+    'Leer: {table}_{recordid}_{timestamp}.csv. Platzhalter in geschweiften Klammern werden beim Senden ersetzt, unbekannte bleiben unverändert. Beispiel: Export_{recordid}_{timestamp}.csv. Der Dateiname darf nur Zeichen aus ISO-8859-1 enthalten (Umlaute ja, z.B. kein €); sonst schlägt das Senden fehl.',
     'de.metas.externalsystem');
 
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive,
@@ -278,7 +282,7 @@ WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID IN (585768, 585769);
 
 UPDATE AD_Element_Trl SET Name='Upload file name pattern', PrintName='Upload file name pattern',
     Description='Pattern for the name of the uploaded file with authentication type Form token. Placeholders: {timestamp} = send time (yyyyMMdd_HHmmss), {documentno} = document number, {table} = table name, {recordid} = record ID.',
-    Help='Empty: {table}_{recordid}_{timestamp}.csv. Placeholders in curly braces are replaced when the file is sent, unknown ones are left unchanged. Example: Export_{recordid}_{timestamp}.csv',
+    Help='Empty: {table}_{recordid}_{timestamp}.csv. Placeholders in curly braces are replaced when the file is sent, unknown ones are left unchanged. Example: Export_{recordid}_{timestamp}.csv. The file name may only contain ISO-8859-1 characters (umlauts yes, € e.g. no); otherwise the send fails.',
     IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:18:11', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Language='en_US' AND AD_Element_ID=585768;
@@ -292,7 +296,7 @@ WHERE AD_Language='en_US' AND AD_Element_ID=585769;
 
 UPDATE AD_Element_Trl SET Name='Modèle de nom du fichier envoyé', PrintName='Modèle de nom du fichier envoyé',
     Description='Modèle pour le nom du fichier envoyé avec le type d''authentification Jeton de formulaire. Espaces réservés : {timestamp} = heure d''envoi (yyyyMMdd_HHmmss), {documentno} = numéro de document, {table} = nom de table, {recordid} = ID d''enregistrement.',
-    Help='Vide : {table}_{recordid}_{timestamp}.csv. Les espaces réservés entre accolades sont remplacés à l''envoi, les inconnus restent inchangés. Exemple : Export_{recordid}_{timestamp}.csv',
+    Help='Vide : {table}_{recordid}_{timestamp}.csv. Les espaces réservés entre accolades sont remplacés à l''envoi, les inconnus restent inchangés. Exemple : Export_{recordid}_{timestamp}.csv. Le nom de fichier ne peut contenir que des caractères ISO-8859-1 (accents oui, € p. ex. non) ; sinon l''envoi échoue.',
     IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:18:13', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Language='fr_CH' AND AD_Element_ID=585768;
@@ -450,3 +454,32 @@ VALUES (0, 789589, 0, 548506, 554995,
     'N', 'N', 0,
     'Upload-Zeichensatz', 135, 0, 0,
     TO_TIMESTAMP('2026-12-21 10:21:01', 'YYYY-MM-DD HH24:MI:SS'), 100);
+
+-- 17. AD_Message: a charset this system does not know is refused when the endpoint is saved ({0} = the charset name as saved)
+INSERT INTO AD_Message (AD_Client_ID, AD_Message_ID, AD_Org_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType,
+    Updated, UpdatedBy, Value)
+VALUES (0, 546129 /*From ID Server*/, 0, TO_TIMESTAMP('2026-12-26 12:00:00', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.externalsystem', 'Y',
+    'Upload-Zeichensatz "{0}" ist kein Zeichensatz, den dieses System kennt. Bitte einen gültigen angeben, z.B. UTF-8 oder windows-1252.', 'E',
+    TO_TIMESTAMP('2026-12-26 12:00:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
+    'de.metas.externalsystem.endpoint.ExternalSystemEndpointService.UnknownHttpCharset');
+
+INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated,
+    AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N',
+    t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Message t
+WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Message_ID=546129
+  AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt
+                  WHERE tt.AD_Language=l.AD_Language AND tt.AD_Message_ID=t.AD_Message_ID);
+
+UPDATE AD_Message_Trl SET IsTranslated='Y',
+    Updated=TO_TIMESTAMP('2026-12-26 12:00:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Message_ID=546129 AND AD_Language IN ('de_DE', 'de_CH');
+
+UPDATE AD_Message_Trl SET MsgText='Upload charset "{0}" is no charset this system knows. Please enter a valid one, e.g. UTF-8 or windows-1252.',
+    IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-26 12:00:02', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Message_ID=546129 AND AD_Language='en_US';
+
+UPDATE AD_Message_Trl SET MsgText='Le jeu de caractères de l''envoi « {0} » n''est pas connu de ce système. Veuillez en indiquer un valide, p. ex. UTF-8 ou windows-1252.',
+    IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-26 12:00:03', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
+WHERE AD_Message_ID=546129 AND AD_Language='fr_CH';

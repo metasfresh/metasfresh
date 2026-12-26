@@ -30,6 +30,8 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointRepository.ColumnValue;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
+import de.metas.common.util.StringUtils;
+import de.metas.i18n.AdMessageKey;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -38,12 +40,14 @@ import lombok.Value;
 import org.adempiere.ad.expression.api.IExpressionEvaluator.OnVariableNotFound;
 import org.adempiere.ad.expression.api.IExpressionFactory;
 import org.adempiere.ad.expression.api.ILogicExpression;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.Evaluatee;
 import org.compiere.util.Evaluatees;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
+import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -110,6 +114,10 @@ public class ExternalSystemEndpointService
 	/** One FormToken upload is one file, so array fan-out is not offered for it; every other configuration keeps it. */
 	private static final String VISIBLE_EXCEPT_FOR_HTTP_FORM_TOKEN = "@TransportType/X@!'HTTP' | @AuthType/X@!'FormToken'";
 	private static final String VISIBLE_FOR_HTTP_OAUTH2 = "@TransportType/X@='HTTP' & @AuthType/X@='OAuth2'";
+
+	/** parameter {0}: the charset name as saved */
+	@VisibleForTesting
+	static final AdMessageKey MSG_UNKNOWN_HTTP_CHARSET = AdMessageKey.of("de.metas.externalsystem.endpoint.ExternalSystemEndpointService.UnknownHttpCharset");
 
 	/** verbatim copy of {@code ExternalSystem_Endpoint.ContentType}'s {@code AD_Column.DefaultValue}: the content type of a JSON request body */
 	private static final String CONTENT_TYPE_COLUMN_DEFAULT = "application/json";
@@ -289,6 +297,28 @@ public class ExternalSystemEndpointService
 			return Optional.of(ColumnValue.of(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, CONTENT_TYPE_COLUMN_DEFAULT));
 		}
 		return Optional.empty();
+	}
+
+	/**
+	 * Refuses an {@code HttpCharset} this system knows no charset for: the FormToken upload writes its file in that charset, so every send
+	 * would fail on it. Read as the upload reads it -- trimmed, empty meaning its default UTF-8.
+	 */
+	public void assertHttpCharsetIsKnown(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		final String charsetName = StringUtils.trimBlankToNull(endpoint.getHttpCharset());
+		if (charsetName == null)
+		{
+			return;
+		}
+
+		try
+		{
+			Charset.forName(charsetName);
+		}
+		catch (final IllegalArgumentException e) // IllegalCharsetNameException or UnsupportedCharsetException
+		{
+			throw new AdempiereException(MSG_UNKNOWN_HTTP_CHARSET, charsetName).markAsUserValidationError();
+		}
 	}
 
 	/**

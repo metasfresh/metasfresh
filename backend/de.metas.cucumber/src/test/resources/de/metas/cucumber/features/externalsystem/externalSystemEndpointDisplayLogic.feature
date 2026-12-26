@@ -38,3 +38,13 @@ Feature: the endpoint interceptor's rules are the dictionary's own
       | HttpCharset             | @TransportType/X@='HTTP' & @AuthType/X@='FormToken' |                                                     |
       | FormTokenReadTimeoutSec | @TransportType/X@='HTTP' & @AuthType/X@='FormToken' |                                                     |
       | ContentType             | @TransportType/X@='HTTP'                            | @TransportType/X@='HTTP' & @AuthType/X@!'FormToken' |
+
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00380_ExternalSystem_Scripted-Import-Processor
+  Scenario: an upload charset this system does not know is refused when the endpoint is saved, a known one is saved
+    Then a FormToken ExternalSystem_Endpoint with HttpCharset "no-such-charset" is refused on save with
+      | AD_Language | Message                                                                                                                                       |
+      | de_DE       | Upload-Zeichensatz "no-such-charset" ist kein Zeichensatz, den dieses System kennt. Bitte einen gültigen angeben, z.B. UTF-8 oder windows-1252. |
+      | en_US       | Upload charset "no-such-charset" is no charset this system knows. Please enter a valid one, e.g. UTF-8 or windows-1252.                       |
+    And a FormToken ExternalSystem_Endpoint with HttpCharset "windows-1252" is saved

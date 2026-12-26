@@ -30,9 +30,11 @@ import de.metas.util.Services;
 import org.adempiere.ad.expression.api.IExpressionFactory;
 import org.adempiere.ad.expression.api.ILogicExpression;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.compiere.model.ModelValidator;
 import org.compiere.util.CtxName;
 import org.compiere.util.Evaluatee;
 import org.compiere.util.Evaluatees;
@@ -45,6 +47,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -480,6 +483,73 @@ public class ExternalSystemEndpointServiceTest
 			assertThatThrownBy(() -> service.resetFieldsHiddenByTheNewConfiguration(endpoint))
 					.hasMessageContaining("TransportType");
 			assertThat(endpoint.getHttpEndPoint()).isEqualTo("https://example.com/api");
+		}
+	}
+
+	/**
+	 * {@code HttpCharset} is the name of the charset the FormToken upload writes its file in. A name this system knows no charset for
+	 * would fail every send; it is refused when it is saved instead, with a message that names it.
+	 */
+	@Nested
+	class HttpCharsetCheck
+	{
+		private I_ExternalSystem_Endpoint formTokenEndpointWithCharset(@Nullable final String httpCharset)
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType(EndpointAuthType.FormToken.getCode());
+			endpoint.setHttpCharset(httpCharset);
+			return endpoint;
+		}
+
+		@Test
+		void aNameNoCharsetIsKnownBy_isRefusedWithTheTranslatedMessage()
+		{
+			final I_ExternalSystem_Endpoint endpoint = formTokenEndpointWithCharset("no-such-charset");
+
+			assertThatThrownBy(() -> service.assertHttpCharsetIsKnown(endpoint))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(e -> assertThat(((AdempiereException)e).getParameter("AD_Message"))
+							.isEqualTo(ExternalSystemEndpointService.MSG_UNKNOWN_HTTP_CHARSET));
+		}
+
+		@Test
+		void aNameThatIsNoLegalCharsetName_isRefusedToo()
+		{
+			final I_ExternalSystem_Endpoint endpoint = formTokenEndpointWithCharset("UTF 8");
+
+			assertThatThrownBy(() -> service.assertHttpCharsetIsKnown(endpoint))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(e -> assertThat(((AdempiereException)e).getParameter("AD_Message"))
+							.isEqualTo(ExternalSystemEndpointService.MSG_UNKNOWN_HTTP_CHARSET));
+		}
+
+		/** the upload trims the name as well, so surrounding blanks are no reason to refuse it */
+		@Test
+		void aKnownCharset_passes()
+		{
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset("windows-1252")));
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset(" UTF-8 ")));
+		}
+
+		/** empty means UTF-8 */
+		@Test
+		void noCharset_passes()
+		{
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset(null)));
+			assertThatNoException().isThrownBy(() -> service.assertHttpCharsetIsKnown(formTokenEndpointWithCharset("  ")));
+		}
+
+		/** checked on every save that sets it: a new endpoint, and a change of the charset */
+		@Test
+		void theInterceptorChecksTheCharsetOnCreationAndOnEveryChangeOfIt() throws NoSuchMethodException
+		{
+			final ModelChange modelChange = ExternalSystem_Endpoint.class
+					.getMethod("assertHttpCharsetIsKnown", I_ExternalSystem_Endpoint.class)
+					.getAnnotation(ModelChange.class);
+
+			assertThat(modelChange.timings()).containsExactlyInAnyOrder(ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE);
+			assertThat(modelChange.ifColumnsChanged()).containsExactly(I_ExternalSystem_Endpoint.COLUMNNAME_HttpCharset);
 		}
 	}
 
