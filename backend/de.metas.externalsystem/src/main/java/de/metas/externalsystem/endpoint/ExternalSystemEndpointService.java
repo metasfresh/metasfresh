@@ -257,7 +257,8 @@ public class ExternalSystemEndpointService
 	 * <ul>
 	 * <li>a switch to {@code FormToken}, or a new {@code FormToken} endpoint, empties a content type nobody chose for the file: the column
 	 * default, or a value the record had before this save -- the content type of a request body is no content type of the file. A content
-	 * type other than the default that is set in the same save (or on creation) is a choice for the file and stays;</li>
+	 * type other than the default that is set in the same save (or on creation) is a choice for the file and stays, and so does one that
+	 * was set while the endpoint already was {@code FormToken} (a change of another governing column is no switch);</li>
 	 * <li>an HTTP endpoint of any other authentication type that has none (it left {@code FormToken} empty) gets the column default back.</li>
 	 * </ul>
 	 * Another transport hides the field, which {@link #hideableColumns} covers.
@@ -273,9 +274,12 @@ public class ExternalSystemEndpointService
 		final String contentType = endpoint.getContentType();
 		if (EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
 		{
+			final boolean isNew = InterfaceWrapperHelper.isNew(endpoint);
+			final boolean isSwitchToFormToken = isNew
+					|| InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_AuthType, I_ExternalSystem_Endpoint.COLUMNNAME_TransportType);
 			final boolean isChosenForTheFile = !Check.isBlank(contentType)
 					&& !CONTENT_TYPE_COLUMN_DEFAULT.equals(contentType)
-					&& (InterfaceWrapperHelper.isNew(endpoint) || InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_ContentType));
+					&& (isNew || !isSwitchToFormToken || InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_ContentType));
 			return isChosenForTheFile || Check.isBlank(contentType)
 					? Optional.empty()
 					: Optional.of(ColumnValue.of(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, null));

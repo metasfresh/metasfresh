@@ -693,6 +693,22 @@ public class ExternalSystemEndpointServiceTest
 			assertThat(endpoint.getContentType()).isNull();
 		}
 
+		/** Only a change of the authentication type or transport is a switch to FormToken: any other change keeps the file's content type. */
+		@Test
+		void formTokenEndpoint_sftpAuthTypeOnlyChange_keepsTheContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+			endpoint.setContentType("text/csv");
+			InterfaceWrapperHelper.saveRecord(endpoint);
+
+			endpoint.setSftpAuthType("PASSWORD");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("text/csv");
+		}
+
 		/** A new FormToken endpoint created with a content type of its own keeps it. */
 		@Test
 		void newFormTokenEndpoint_keepsAChosenContentType()
