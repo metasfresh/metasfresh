@@ -264,6 +264,34 @@ public class ExternalSystemEndpointService
 		}
 	}
 
+	/**
+	 * For the window, when the transport or authentication type is chosen, so that the user sees at once what the save would store
+	 * ({@link #contentTypeOfTheNewConfiguration}, which stays the rule of every save):
+	 * <ul>
+	 * <li>HTTP with authentication type {@code FormToken}: the content type is emptied -- whatever it holds is the column default or the
+	 * content type of a request body, no content type chosen for the uploaded file;</li>
+	 * <li>HTTP with another authentication type and no content type: gets the column default {@value #CONTENT_TYPE_COLUMN_DEFAULT}, which it
+	 * requires;</li>
+	 * <li>any other transport hides the field and is left to the save.</li>
+	 * </ul>
+	 */
+	public void updateContentTypeOfTheChosenConfiguration(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		if (TransportType.ofNullableCode(endpoint.getTransportType()) != TransportType.HTTP)
+		{
+			return;
+		}
+
+		if (EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
+		{
+			endpoint.setContentType(null);
+		}
+		else if (Check.isBlank(endpoint.getContentType()))
+		{
+			endpoint.setContentType(CONTENT_TYPE_COLUMN_DEFAULT);
+		}
+	}
+
 	/** Puts every field the endpoint's new configuration hides back to its column default. */
 	public void resetFieldsHiddenByTheNewConfiguration(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{

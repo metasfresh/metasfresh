@@ -906,6 +906,11 @@ async function expectAuthTypeFields(page, { formToken }) {
   await expect(page.locator('.form-field-ContentType')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
 }
 
+/** The input of the content type dropdown: it shows the caption of the chosen value, and nothing when none is chosen. */
+function contentTypeInput(page) {
+  return page.locator('.form-field-ContentType input');
+}
+
 /** The start of the refusal of the upload charset "no-such-charset" (AD_Message 546129), per login language */
 const UNKNOWN_CHARSET_REFUSAL = {
   de_DE: 'Upload-Zeichensatz "no-such-charset" ist kein Zeichensatz, in dem dieses System schreiben kann',
@@ -932,7 +937,8 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
       allure.description(`
 ## ExternalSystem_Endpoint — AuthType=FormToken (${label})
 
-0. On a new endpoint tick array fan-out and file upload, then choose FormToken -> saved with both unticked and no content type
+0. On a new endpoint (content type application/json) tick array fan-out and file upload, then choose FormToken -> the content
+   type is empty at once, before the first save; saved with both flags unticked and no content type
 1. Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout or upload settings
 2. Switch to FormToken -> response timeout and upload settings shown; file upload and array fan-out hidden and reset; the content
    type emptied (empty = text/plain)
@@ -956,7 +962,11 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         await selectListValue(page, 'TransportType', 'HTTP');
         await tickCheckbox(page, 'IsArrayFanOut');
         await tickCheckbox(page, 'IsFileUpload');
+        // the new record starts at the column default, the content type of a JSON request body
+        await expect(contentTypeInput(page), 'a new HTTP endpoint shows the content type default').toHaveValue(/application\/json/);
         await selectListValue(page, 'AuthType', 'FormToken');
+        // before the first save (endpoint URL, method and token are still missing): no content type was chosen for the file
+        await expect(contentTypeInput(page), 'choosing FormToken empties the content type at once').toHaveValue('');
         await selectListValue(page, 'OutboundHttpMethod', 'POST');
         await fillTextField(page, 'HttpEndPoint', 'https://example.com/api/upload');
         await fillTextField(page, 'AuthToken', 'new-record-token');
@@ -988,6 +998,7 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
       await test.step('Switch to FormToken', async () => {
         await selectListValue(page, 'AuthType', 'FormToken');
         await expectAuthTypeFields(page, { formToken: true });
+        await expect(contentTypeInput(page), 'switching to FormToken empties the content type of the request body').toHaveValue('');
         await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after switching to FormToken');
 
         await page.reload();
