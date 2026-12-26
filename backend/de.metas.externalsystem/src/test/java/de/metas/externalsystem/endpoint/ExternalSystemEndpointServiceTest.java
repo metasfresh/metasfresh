@@ -854,6 +854,18 @@ public class ExternalSystemEndpointServiceTest
 			assertThat(endpoint.getAuthToken()).isEqualTo("token");
 		}
 
+		/** Without a transport type the database stores its default HTTP, so the endpoint is treated as an HTTP endpoint (e.g. the scripted export setup) */
+		@Test
+		void newTokenEndpointWithoutTransportTypeAndContentType_getsTheContentTypeDefault()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setAuthType("Token");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("application/json");
+		}
+
 		@Test
 		void newTokenEndpoint_keepsItsContentType()
 		{
@@ -868,7 +880,7 @@ public class ExternalSystemEndpointServiceTest
 		}
 
 		@Test
-		void newEndpointWithoutFormToken_isLeftAsItIs()
+		void newSftpEndpoint_isLeftAsItIs()
 		{
 			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
 			endpoint.setTransportType(TransportType.SFTP.getCode());
@@ -877,6 +889,7 @@ public class ExternalSystemEndpointServiceTest
 			service.resetFieldsOfNewEndpoint(endpoint);
 
 			assertThat(endpoint.getPassword()).isEqualTo("secret");
+			assertThat(endpoint.getContentType()).as("no content type for another transport").isNull();
 		}
 
 		@Test

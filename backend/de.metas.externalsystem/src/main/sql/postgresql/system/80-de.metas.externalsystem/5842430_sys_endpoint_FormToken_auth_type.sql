@@ -510,4 +510,6 @@ SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585109, NULL);
 --     INSERT, so the database default application/json came back. AD_Column.DefaultValue stays application/json: the window still
 --     pre-fills it, and every other HTTP authentication type requires a content type (MandatoryLogic). Existing rows are not changed.
 --     nullclause (4th value) is SQL NULL: the column stays nullable; defaultclause (5th value) is the string 'NULL': DROP DEFAULT.
+--     Note: running "synchronize column" on this column would derive the database default from AD_Column.DefaultValue again;
+--     externalSystemEndpointDisplayLogic.feature then fails (a new FormToken endpoint stored with application/json).
 INSERT INTO t_alter_column VALUES ('externalsystem_endpoint', 'ContentType', 'VARCHAR(40)', null, 'NULL');

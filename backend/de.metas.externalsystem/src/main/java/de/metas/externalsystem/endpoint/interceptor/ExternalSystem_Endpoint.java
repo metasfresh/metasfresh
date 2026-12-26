@@ -33,7 +33,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Fires {@link ExternalSystemEndpointService#resetFieldsHiddenByTheNewConfiguration(I_ExternalSystem_Endpoint)}, which is where the reset
- * itself lives, and {@link ExternalSystemEndpointService#assertHttpCharsetIsKnown(I_ExternalSystem_Endpoint)}.
+ * itself lives, {@link ExternalSystemEndpointService#resetFieldsOfNewEndpoint(I_ExternalSystem_Endpoint)} for a new endpoint, and
+ * {@link ExternalSystemEndpointService#assertHttpCharsetIsKnown(I_ExternalSystem_Endpoint)}.
  */
 @Interceptor(I_ExternalSystem_Endpoint.class)
 @Component

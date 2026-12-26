@@ -119,6 +119,9 @@ public class ExternalSystemEndpointService
 	@VisibleForTesting
 	static final AdMessageKey MSG_UNKNOWN_HTTP_CHARSET = AdMessageKey.of("de.metas.externalsystem.endpoint.ExternalSystemEndpointService.UnknownHttpCharset");
 
+	/** verbatim copy of {@code ExternalSystem_Endpoint.TransportType}'s {@code AD_Column.DefaultValue} (and database default) */
+	private static final TransportType TRANSPORT_TYPE_COLUMN_DEFAULT = TransportType.HTTP;
+
 	/** verbatim copy of {@code ExternalSystem_Endpoint.ContentType}'s {@code AD_Column.DefaultValue}: the content type of a JSON request body */
 	private static final String CONTENT_TYPE_COLUMN_DEFAULT = "application/json";
 
@@ -234,9 +237,17 @@ public class ExternalSystemEndpointService
 	 * outside the window that sets none gets it here;</li>
 	 * <li>any other endpoint is left as it is.</li>
 	 * </ul>
+	 * A new endpoint without transport type gets the column default {@code HTTP} first, which the database would store anyway (e.g. the
+	 * scripted export setup creates its endpoints so).
 	 */
 	public void resetFieldsOfNewEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{
+		if (Check.isBlank(endpoint.getTransportType()))
+		{
+			// the database stores its default anyway; set it here so that the rules below see the transport the record gets
+			endpoint.setTransportType(TRANSPORT_TYPE_COLUMN_DEFAULT.getCode());
+		}
+
 		if (TransportType.ofNullableCode(endpoint.getTransportType()) != TransportType.HTTP)
 		{
 			return;
