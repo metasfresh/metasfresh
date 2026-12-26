@@ -863,6 +863,7 @@ public class ExternalSystemEndpointServiceTest
 
 			service.resetFieldsOfNewEndpoint(endpoint);
 
+			assertThat(endpoint.getTransportType()).isEqualTo("HTTP");
 			assertThat(endpoint.getContentType()).isEqualTo("application/json");
 		}
 

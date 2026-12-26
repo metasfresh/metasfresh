@@ -292,15 +292,16 @@ public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 	}
 
 	/**
-	 * Saves a new HTTP endpoint with authentication type {@code Token} and no content type, as a writer outside the window does (e.g. the
-	 * scripted export setup): it is stored with the content type default {@code application/json}, which that authentication type requires.
+	 * Saves a new endpoint with authentication type {@code Token}, no transport type and no content type, as a writer outside the window does
+	 * (e.g. the scripted export setup): it is stored as HTTP with the content type default {@code application/json}, which that
+	 * authentication type requires.
 	 */
 	@Then("a new Token ExternalSystem_Endpoint without content type is stored with content type {string}")
 	public void newTokenEndpointWithoutContentTypeIsStoredWith(@NonNull final String expectedContentType)
 	{
 		final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
 		endpoint.setValue("TokenContentType_" + UUID.randomUUID());
-		endpoint.setTransportType(TransportType.HTTP.getCode());
+		// no transport type, like the scripted export setup: the endpoint is HTTP by the column default
 		endpoint.setType(X_ExternalSystem_Endpoint.TYPE_HTTP);
 		endpoint.setHttpEndPoint("http://localhost:9999/export");
 		endpoint.setOutboundHttpMethod(HttpMethod.POST.getCode());
@@ -309,6 +310,7 @@ public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 
 		InterfaceWrapperHelper.save(endpoint);
 		InterfaceWrapperHelper.refresh(endpoint);
+		assertThat(endpoint.getTransportType()).as("the stored transport type of a new endpoint without one").isEqualTo(TransportType.HTTP.getCode());
 		assertThat(endpoint.getContentType()).as("the stored content type of a new Token endpoint").isEqualTo(expectedContentType);
 	}
 
