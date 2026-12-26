@@ -57,9 +57,9 @@ public class ExternalSystem_Endpoint
 	}
 
 	@ModelChange(timings = ModelValidator.TYPE_BEFORE_NEW)
-	public void resetFieldsHiddenForNewFormTokenEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	public void resetFieldsOfNewEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{
-		externalSystemEndpointService.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+		externalSystemEndpointService.resetFieldsOfNewEndpoint(endpoint);
 	}
 
 	/** On creation, and on every save that changes the charset: a stored charset nobody changes was checked when it was set. */

@@ -4,6 +4,7 @@ import { allure } from 'allure-playwright';
 import { FRONTEND_BASE_URL, FAST_ACTION_TIMEOUT, newUnique, SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { assertRecordIsValid, getFieldLabelFromLayout, getRecordData, getValidationStatus, getWindowLayout } from '../utils/WebAPIValidation';
 import { Backend } from '../utils/Backend';
+import { recordRejectedSaveReasons } from '../utils/ContractWindowHelpers';
 import { LoginPage } from '../utils/pages/LoginPage';
 import { loginWithMasterdataUser } from '../utils/LoginHelper';
 import { columnTextsByFieldName, exportRecordsToExcel, fetchViewGridFieldNames, readXlsx } from '../utils/ExcelParser';
@@ -37,7 +38,8 @@ import * as fs from 'node:fs';
  * 11. The LOCAL_FILE field labels render in German and in English
  * 12. AuthType=FormToken -> response timeout and upload settings (file name pattern, charset) shown; file upload and array
  *     fan-out hidden; the content type stays offered but starts empty; the token is mandatory; switching the saved endpoint
- *     back shows the flags again, clears the timeout and the upload settings and keeps a chosen content type (German and English)
+ *     back shows the flags again, clears the timeout and the upload settings and keeps a chosen content type; an unknown upload charset is
+ *     refused on save with the translated message (German and English)
  */
 
 const EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID = 541967;
@@ -904,6 +906,12 @@ async function expectAuthTypeFields(page, { formToken }) {
   await expect(page.locator('.form-field-ContentType')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
 }
 
+/** The start of the refusal of the upload charset "no-such-charset" (AD_Message 546129), per login language */
+const UNKNOWN_CHARSET_REFUSAL = {
+  de_DE: 'Upload-Zeichensatz "no-such-charset" ist kein Zeichensatz, in dem dieses System schreiben kann',
+  en_US: 'Upload charset "no-such-charset" is no charset this system can write in',
+};
+
 const FORM_TOKEN_CASES = [
   { language: 'de_DE', label: 'German' },
   { language: 'en_US', label: 'English' },
@@ -929,7 +937,7 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
 2. Switch to FormToken -> response timeout and upload settings shown; file upload and array fan-out hidden and reset; the content
    type emptied (empty = text/plain)
 3. Remove the token -> the endpoint is invalid; type it again, a timeout and the upload settings (file name pattern, charset,
-   content type text/csv) -> saved
+   content type text/csv) -> saved; the unknown charset "no-such-charset" is refused on save with the translated message
 4. Switch back to Token -> the hidden flags are back, the timeout and the upload settings are gone and cleared, the content type
    text/csv is kept
       `);
@@ -1002,6 +1010,15 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         await fillTextField(page, 'AuthToken', 'form-token');
         await fillNumericField(page, 'FormTokenReadTimeoutSec', '120');
         await fillTextField(page, 'HttpFilenamePattern', 'orders_{recordid}_{timestamp}.txt');
+
+        // a charset this system cannot write in is refused when it is saved, with the translated message
+        const rejectedSaves = recordRejectedSaveReasons(page, EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID);
+        await fillTextField(page, 'HttpCharset', 'no-such-charset');
+        await rejectedSaves.stop();
+        expect(rejectedSaves.reasons, 'saving an unknown upload charset is refused, with the translated message').toContainEqual(
+          expect.stringContaining(UNKNOWN_CHARSET_REFUSAL[language])
+        );
+
         await fillTextField(page, 'HttpCharset', 'windows-1252');
         await selectListValue(page, 'ContentType', 'text/csv');
         await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after saving the FormToken endpoint');

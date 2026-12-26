@@ -275,6 +275,43 @@ public class ExternalSystem_Endpoint_DisplayLogic_StepDef
 		assertThat(endpoint.getHttpCharset()).isEqualTo(httpCharset);
 	}
 
+	/**
+	 * Saves a new HTTP endpoint with authentication type {@code FormToken} as the window would: the content type starts at its column default
+	 * {@code application/json}, which is the content type of a request body and no content type of the file. The stored endpoint has none, so the upload sends its
+	 * default ({@code text/plain}).
+	 */
+	@Then("a new FormToken ExternalSystem_Endpoint is stored without content type")
+	public void newFormTokenEndpointIsStoredWithoutContentType()
+	{
+		final I_ExternalSystem_Endpoint endpoint = newFormTokenEndpoint("UTF-8");
+		endpoint.setContentType("application/json"); // what the window pre-fills from AD_Column.DefaultValue
+
+		InterfaceWrapperHelper.save(endpoint);
+		InterfaceWrapperHelper.refresh(endpoint);
+		assertThat(endpoint.getContentType()).as("the stored content type of a new FormToken endpoint").isNull();
+	}
+
+	/**
+	 * Saves a new HTTP endpoint with authentication type {@code Token} and no content type, as a writer outside the window does (e.g. the
+	 * scripted export setup): it is stored with the content type default {@code application/json}, which that authentication type requires.
+	 */
+	@Then("a new Token ExternalSystem_Endpoint without content type is stored with content type {string}")
+	public void newTokenEndpointWithoutContentTypeIsStoredWith(@NonNull final String expectedContentType)
+	{
+		final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+		endpoint.setValue("TokenContentType_" + UUID.randomUUID());
+		endpoint.setTransportType(TransportType.HTTP.getCode());
+		endpoint.setType(X_ExternalSystem_Endpoint.TYPE_HTTP);
+		endpoint.setHttpEndPoint("http://localhost:9999/export");
+		endpoint.setOutboundHttpMethod(HttpMethod.POST.getCode());
+		endpoint.setAuthType(EndpointAuthType.Token.getCode());
+		endpoint.setAuthToken("Bearer xyz");
+
+		InterfaceWrapperHelper.save(endpoint);
+		InterfaceWrapperHelper.refresh(endpoint);
+		assertThat(endpoint.getContentType()).as("the stored content type of a new Token endpoint").isEqualTo(expectedContentType);
+	}
+
 	@NonNull
 	private static I_ExternalSystem_Endpoint newFormTokenEndpoint(@NonNull final String httpCharset)
 	{

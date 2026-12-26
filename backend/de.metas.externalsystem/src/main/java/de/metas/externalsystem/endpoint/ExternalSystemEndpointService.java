@@ -225,17 +225,31 @@ public class ExternalSystemEndpointService
 	}
 
 	/**
-	 * Like {@link #resetFieldsHiddenByTheNewConfiguration}, for an HTTP endpoint with authentication type {@code FormToken} only: on such an
-	 * endpoint a ticked file upload or array fan-out is unticked, and its content type starts empty instead of at the column default
-	 * (a content type of its own stays).
-	 * Any other endpoint is left as it is.
+	 * For a new endpoint:
+	 * <ul>
+	 * <li>HTTP with authentication type {@code FormToken}: like {@link #resetFieldsHiddenByTheNewConfiguration}: a ticked file upload or array
+	 * fan-out is unticked, and its content type starts empty instead of at the column default (a content type of its own stays);</li>
+	 * <li>HTTP with another authentication type and no content type: gets the column default {@value #CONTENT_TYPE_COLUMN_DEFAULT}, which it
+	 * requires. The column has no database default (an empty content type of a new {@code FormToken} endpoint must stay empty), so a writer
+	 * outside the window that sets none gets it here;</li>
+	 * <li>any other endpoint is left as it is.</li>
+	 * </ul>
 	 */
-	public void resetFieldsHiddenForNewFormTokenEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	public void resetFieldsOfNewEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{
-		if (TransportType.ofNullableCode(endpoint.getTransportType()) == TransportType.HTTP
-				&& EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
+		if (TransportType.ofNullableCode(endpoint.getTransportType()) != TransportType.HTTP)
+		{
+			return;
+		}
+
+		if (EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
 		{
 			resetFieldsHiddenByTheNewConfiguration(endpoint);
+		}
+		else
+		{
+			contentTypeOfTheNewConfiguration(endpoint)
+					.ifPresent(contentType -> endpointRepository.setColumnValues(endpoint, ImmutableList.of(contentType)));
 		}
 	}
 

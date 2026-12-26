@@ -800,7 +800,7 @@ public class ExternalSystemEndpointServiceTest
 			endpoint.setAuthType("FormToken");
 			endpoint.setContentType("text/csv");
 
-			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+			service.resetFieldsOfNewEndpoint(endpoint);
 
 			assertThat(endpoint.getContentType()).isEqualTo("text/csv");
 		}
@@ -814,7 +814,7 @@ public class ExternalSystemEndpointServiceTest
 			endpoint.setAuthType("FormToken");
 			endpoint.setContentType("application/json");
 
-			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+			service.resetFieldsOfNewEndpoint(endpoint);
 
 			assertThat(endpoint.getContentType()).isNull();
 		}
@@ -829,11 +829,42 @@ public class ExternalSystemEndpointServiceTest
 			endpoint.setIsFileUpload(true);
 			endpoint.setIsArrayFanOut(true);
 
-			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+			service.resetFieldsOfNewEndpoint(endpoint);
 
 			assertThat(endpoint.isFileUpload()).isFalse();
 			assertThat(endpoint.isArrayFanOut()).isFalse();
 			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+		}
+
+		/**
+		 * The column has no database default: a new HTTP endpoint of another authentication type that comes without a content type (a writer
+		 * outside the window) gets the column default, which every authentication type but FormToken requires.
+		 */
+		@Test
+		void newTokenEndpointWithoutContentType_getsTheContentTypeDefault()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("Token");
+			endpoint.setAuthToken("token");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("application/json");
+			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+		}
+
+		@Test
+		void newTokenEndpoint_keepsItsContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("Token");
+			endpoint.setContentType("application/xml");
+
+			service.resetFieldsOfNewEndpoint(endpoint);
+
+			assertThat(endpoint.getContentType()).isEqualTo("application/xml");
 		}
 
 		@Test
@@ -843,7 +874,7 @@ public class ExternalSystemEndpointServiceTest
 			endpoint.setTransportType(TransportType.SFTP.getCode());
 			endpoint.setPassword("secret");
 
-			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+			service.resetFieldsOfNewEndpoint(endpoint);
 
 			assertThat(endpoint.getPassword()).isEqualTo("secret");
 		}

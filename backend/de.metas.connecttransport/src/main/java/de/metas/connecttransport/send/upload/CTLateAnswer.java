@@ -22,7 +22,7 @@ public enum CTLateAnswer
 	REJECTED_NOT_LOCKED(AdMessageKey.of("de.metas.connecttransport.UploadLateRejectedNotLocked")),
 	;
 
-	/** The notice the dispatcher gets: {0} = the send; for a partly imported file {1} = the failed orders, {2} = the failed tours; for a rejection {1} = its HTTP status and reason */
+	/** The notice the dispatcher gets: {0} = the send; for a partly imported file {1} = the failed orders, {2} = the failed tours; for a rejection {1} = its HTTP status and reason; the run of the file is the last parameter */
 	@Getter
 	@NonNull private final AdMessageKey noticeMessage;
 }

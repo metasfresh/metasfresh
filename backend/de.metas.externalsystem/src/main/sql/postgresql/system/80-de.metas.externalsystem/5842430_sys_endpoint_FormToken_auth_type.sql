@@ -9,6 +9,8 @@
 --    type, shown for FormToken as for every HTTP endpoint but not mandatory for it. Empty = {table}_{recordid}_{timestamp}.csv, UTF-8,
 --    text/plain. The content type list gets text/plain and text/csv. A charset this system cannot write in is refused when it is saved
 --    (AD_Message de.metas.externalsystem.endpoint.ExternalSystemEndpointService.UnknownHttpCharset).
+--  * the physical column ContentType loses its database default (AD_Column.DefaultValue stays): a new FormToken endpoint is stored
+--    without a content type instead of getting application/json from the database.
 --  * the help of the endpoint URL says that a FormToken URL must be https: the token and the file travel in the form. Not checked by
 --    the system.
 
@@ -502,3 +504,10 @@ UPDATE AD_Element_Trl SET Help='Avec le type d''authentification Jeton de formul
 WHERE AD_Element_ID=585109 AND AD_Language='fr_CH';
 
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585109, NULL);
+
+-- 19. ExternalSystem_Endpoint.ContentType: no database default, so a new FormToken endpoint is stored without a content type.
+--     The interceptor empties the content type of a new FormToken endpoint, and the persistence layer leaves an empty column out of the
+--     INSERT, so the database default application/json came back. AD_Column.DefaultValue stays application/json: the window still
+--     pre-fills it, and every other HTTP authentication type requires a content type (MandatoryLogic). Existing rows are not changed.
+--     nullclause (4th value) is SQL NULL: the column stays nullable; defaultclause (5th value) is the string 'NULL': DROP DEFAULT.
+INSERT INTO t_alter_column VALUES ('externalsystem_endpoint', 'ContentType', 'VARCHAR(40)', null, 'NULL');

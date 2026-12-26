@@ -52,3 +52,11 @@ Feature: the endpoint interceptor's rules are the dictionary's own
     And a saved FormToken ExternalSystem_Endpoint whose HttpCharset is changed to "no-such-charset" is refused on save with
       | AD_Language | Message                                                                                                                         |
       | en_US       | Upload charset "no-such-charset" is no charset this system can write in. Please enter a valid one, e.g. UTF-8 or windows-1252. |
+
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00380_ExternalSystem_Scripted-Import-Processor
+  Scenario: a new FormToken endpoint is stored without the content type of a request body, a new endpoint of another authentication type with it
+    Then a new FormToken ExternalSystem_Endpoint is stored without content type
+    # the column has no database default: an endpoint of another authentication type still gets the content type it requires
+    And a new Token ExternalSystem_Endpoint without content type is stored with content type "application/json"
