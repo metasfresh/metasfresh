@@ -20,7 +20,6 @@
  * #L%
  */
 
-
 package de.metas.externalsystem.endpoint.callout;
 
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointService;

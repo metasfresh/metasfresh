@@ -938,12 +938,14 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
 ## ExternalSystem_Endpoint — AuthType=FormToken (${label})
 
 0. On a new endpoint (content type application/json) tick array fan-out and file upload, then choose FormToken -> the content
-   type is empty at once, before the first save; saved with both flags unticked and no content type
+   type is empty at once, before the first save; saved with both flags unticked and no content type; choosing Basic fills in
+   application/json, choosing FormToken again empties it and it is not saved
 1. Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout or upload settings
 2. Switch to FormToken -> response timeout and upload settings shown; file upload and array fan-out hidden and reset; the content
    type emptied (empty = text/plain)
 3. Remove the token -> the endpoint is invalid; type it again, a timeout and the upload settings (file name pattern, charset,
-   content type text/csv) -> saved; the unknown charset "no-such-charset" is refused on save with the translated message
+   content type text/csv) -> saved; the unknown charset "no-such-charset" is refused on save with the translated message;
+   choosing SFTP and HTTP again before saving keeps text/csv
 4. Switch back to Token -> the hidden flags are back, the timeout and the upload settings are gone and cleared, the content type
    text/csv is kept
       `);
@@ -976,6 +978,18 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         expect(fields.IsArrayFanOut.value, 'the hidden array fan-out flag must not be saved ticked').toBe(false);
         expect(fields.IsFileUpload.value, 'the hidden file-upload flag must not be saved ticked').toBe(false);
         expect(emptyish(fields.ContentType.value), 'a new FormToken endpoint has no content type (the upload sends text/plain)').toBe(true);
+
+        // Basic (not saved: user name and password are missing) needs a content type, so the window fills in the default; choosing
+        // FormToken again takes it away, and the endpoint is saved without one
+        await selectListValue(page, 'AuthType', 'Basic');
+        await expect(contentTypeInput(page), 'Basic gets the content type default').toHaveValue(/application\/json/);
+        await selectListValue(page, 'AuthType', 'FormToken');
+        await expect(contentTypeInput(page), 'choosing FormToken again empties the default filled in meanwhile').toHaveValue('');
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, newRecordId, 'after choosing Basic and FormToken again');
+        await page.reload();
+        const fieldsAfterBasic = (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), newRecordId)).fieldsByName;
+        expect(fieldsAfterBasic.AuthType.value.key).toBe('FormToken');
+        expect(emptyish(fieldsAfterBasic.ContentType.value), 'the FormToken endpoint is saved without the default filled in meanwhile').toBe(true);
       });
 
       let recordId;
@@ -1059,6 +1073,17 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
           'the timeout caption must not be cut off'
         ).toBe(true);
         await saveStill(page, `endpoint-window-FormToken-${language}.png`);
+      });
+
+      await test.step('Choosing SFTP and HTTP again before saving keeps the content type of the file', async () => {
+        // SFTP without host, user and path is not saved; choosing HTTP again is no switch to FormToken
+        await selectListValue(page, 'TransportType', 'SFTP');
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await expect(contentTypeInput(page), 'the content type chosen for the file is still shown').toHaveValue(/text\/csv/);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after choosing SFTP and HTTP again');
+        await expectStoredColumnValue('the FormToken endpoint still stores its content type', {
+          tableName: 'ExternalSystem_Endpoint', recordId, columnName: 'ContentType', expectedValue: 'text/csv',
+        });
       });
 
       await test.step('Switch back to Token', async () => {

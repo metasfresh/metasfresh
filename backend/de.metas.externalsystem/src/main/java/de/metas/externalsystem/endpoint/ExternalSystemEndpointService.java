@@ -265,11 +265,17 @@ public class ExternalSystemEndpointService
 	}
 
 	/**
-	 * For the window, when the transport or authentication type is chosen, so that the user sees at once what the save would store
-	 * ({@link #contentTypeOfTheNewConfiguration}, which stays the rule of every save):
+	 * For the window, when the transport or authentication type is chosen, so that the content type follows at once and not only on the next
+	 * save ({@link #contentTypeOfTheNewConfiguration} stays the rule of every save):
 	 * <ul>
-	 * <li>HTTP with authentication type {@code FormToken}: the content type is emptied -- whatever it holds is the column default or the
-	 * content type of a request body, no content type chosen for the uploaded file;</li>
+	 * <li>a switch to HTTP with authentication type {@code FormToken} (a new endpoint, or a saved one that was not stored so) empties the
+	 * content type, whatever it holds: the user picks the content type of the file afterwards. This is stricter than the save, which keeps a
+	 * content type other than the default set in the same save;</li>
+	 * <li>an endpoint stored as HTTP + {@code FormToken} keeps its stored content type when another transport or authentication type and
+	 * then HTTP + {@code FormToken} again is chosen before saving: that is no switch, and the save would keep it too. Only the default
+	 * {@value #CONTENT_TYPE_COLUMN_DEFAULT} that this window filled in meanwhile (it differs from the stored value) is emptied: the save
+	 * would not, as none of the governing columns changed. A content type other than the default picked meanwhile is a choice for the file
+	 * and stays;</li>
 	 * <li>HTTP with another authentication type and no content type: gets the column default {@value #CONTENT_TYPE_COLUMN_DEFAULT}, which it
 	 * requires;</li>
 	 * <li>any other transport hides the field and is left to the save.</li>
@@ -284,12 +290,25 @@ public class ExternalSystemEndpointService
 
 		if (EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
 		{
-			endpoint.setContentType(null);
+			// the default differing from the stored value was filled in by this window while another authentication type was chosen
+			final boolean isDefaultFilledInMeanwhile = CONTENT_TYPE_COLUMN_DEFAULT.equals(endpoint.getContentType())
+					&& InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_ContentType);
+			if (isSwitchToFormToken(endpoint) || isDefaultFilledInMeanwhile)
+			{
+				endpoint.setContentType(null);
+			}
 		}
 		else if (Check.isBlank(endpoint.getContentType()))
 		{
 			endpoint.setContentType(CONTENT_TYPE_COLUMN_DEFAULT);
 		}
+	}
+
+	/** For an endpoint that is HTTP + {@code FormToken} now: true if it is new or was stored with another transport or authentication type. */
+	private static boolean isSwitchToFormToken(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		return InterfaceWrapperHelper.isNew(endpoint)
+				|| InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_AuthType, I_ExternalSystem_Endpoint.COLUMNNAME_TransportType);
 	}
 
 	/** Puts every field the endpoint's new configuration hides back to its column default. */
@@ -336,8 +355,7 @@ public class ExternalSystemEndpointService
 		if (EndpointAuthType.ofNullableCode(endpoint.getAuthType()) == EndpointAuthType.FormToken)
 		{
 			final boolean isNew = InterfaceWrapperHelper.isNew(endpoint);
-			final boolean isSwitchToFormToken = isNew
-					|| InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_AuthType, I_ExternalSystem_Endpoint.COLUMNNAME_TransportType);
+			final boolean isSwitchToFormToken = isSwitchToFormToken(endpoint);
 			final boolean isChosenForTheFile = !Check.isBlank(contentType)
 					&& !CONTENT_TYPE_COLUMN_DEFAULT.equals(contentType)
 					&& (isNew || !isSwitchToFormToken || InterfaceWrapperHelper.isValueChanged(endpoint, I_ExternalSystem_Endpoint.COLUMNNAME_ContentType));

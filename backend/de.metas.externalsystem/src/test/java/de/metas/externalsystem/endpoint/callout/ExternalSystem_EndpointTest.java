@@ -20,7 +20,6 @@
  * #L%
  */
 
-
 package de.metas.externalsystem.endpoint.callout;
 
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointRepository;
@@ -92,16 +91,66 @@ public class ExternalSystem_EndpointTest
 		assertThat(endpoint.getContentType()).isNull();
 	}
 
-	/** The authentication type stays while another transport hides it: choosing HTTP again makes the endpoint FormToken again. */
+	/**
+	 * Choosing another transport and HTTP again before saving is no switch to FormToken: the stored endpoint already is one, so the content
+	 * type chosen for its file stays, as the save keeps it.
+	 */
 	@Test
-	void formTokenEndpoint_choosingHttpAgain_emptiesTheContentType()
+	void savedFormTokenEndpoint_choosingAnotherTransportAndHttpAgain_keepsTheContentTypeOfTheFile()
+	{
+		final I_ExternalSystem_Endpoint endpoint = savedHttpEndpoint("FormToken", "text/csv");
+
+		endpoint.setTransportType(TransportType.SFTP.getCode());
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+		endpoint.setTransportType(TransportType.HTTP.getCode());
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+
+		assertThat(endpoint.getContentType()).isEqualTo("text/csv");
+	}
+
+	/**
+	 * The default the window filled in while another authentication type was chosen is no content type of the file: choosing FormToken again
+	 * before saving empties it, although the stored endpoint already is a FormToken one.
+	 */
+	@Test
+	void savedFormTokenEndpoint_choosingBasicAndFormTokenAgain_emptiesTheDefaultFilledInMeanwhile()
+	{
+		final I_ExternalSystem_Endpoint endpoint = savedHttpEndpoint("FormToken", null);
+
+		endpoint.setAuthType("Basic");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+		assertThat(endpoint.getContentType()).isEqualTo("application/json");
+		endpoint.setAuthType("FormToken");
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+
+		assertThat(endpoint.getContentType()).isNull();
+	}
+
+	/** A default chosen for the file and saved stays when the endpoint goes through another transport and back. */
+	@Test
+	void savedFormTokenEndpoint_withTheDefaultChosenForTheFile_choosingAnotherTransportAndHttpAgain_keepsIt()
+	{
+		final I_ExternalSystem_Endpoint endpoint = savedHttpEndpoint("FormToken", "application/json");
+
+		endpoint.setTransportType(TransportType.SFTP.getCode());
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+		endpoint.setTransportType(TransportType.HTTP.getCode());
+		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
+
+		assertThat(endpoint.getContentType()).isEqualTo("application/json");
+	}
+
+	/**
+	 * Unlike the save, which keeps a content type other than the default set in the same save, the window empties whatever the field holds
+	 * when FormToken is chosen: the user picks the content type of the file afterwards.
+	 */
+	@Test
+	void newRecord_contentTypePickedBeforeFormToken_isEmptiedToo()
 	{
 		final I_ExternalSystem_Endpoint endpoint = newRecordInTheWindow();
-		endpoint.setAuthType("FormToken");
-		endpoint.setTransportType(TransportType.SFTP.getCode());
+		endpoint.setContentType("text/csv");
 
-		endpoint.setTransportType(TransportType.HTTP.getCode());
-		endpoint.setContentType("application/json");
+		endpoint.setAuthType("FormToken");
 		callout.updateContentTypeOfTheChosenConfiguration(endpoint);
 
 		assertThat(endpoint.getContentType()).isNull();
