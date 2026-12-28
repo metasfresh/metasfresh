@@ -122,6 +122,31 @@ public interface I_CT_PendingResult
 	String COLUMNNAME_CT_StopKey = "CT_StopKey";
 
 	/**
+	 * Set CT tour.
+	 * Tour in the Connect-Transport interface.
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: true
+	 * @deprecated Please don't use it because this is a virtual column
+	 */
+	@Deprecated
+	void setCT_Tour_ID (int CT_Tour_ID);
+
+	/**
+	 * Get CT tour.
+	 * Tour in the Connect-Transport interface.
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: true
+	 */
+	int getCT_Tour_ID();
+
+	ModelColumn<I_CT_PendingResult, de.metas.connecttransport.model.I_CT_Tour> COLUMN_CT_Tour_ID = new ModelColumn<>(I_CT_PendingResult.class, "CT_Tour_ID", de.metas.connecttransport.model.I_CT_Tour.class);
+	String COLUMNNAME_CT_Tour_ID = "CT_Tour_ID";
+
+	/**
 	 * Set Event data.
 	 * The event as JSON.
 	 *

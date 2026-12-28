@@ -13,6 +13,15 @@ import {
 /** AD_Tab_ID of the tab "Stopps" (M_Delivery_Planning) of the tour window */
 const STOPS_TAB_ID = 549671;
 
+/** the date-time columns of the tab Stopps */
+const STOPS_DATE_TIME_COLUMNS = [
+  "CT_ETA_Arrived",
+  "CT_ETA_Done",
+  "CT_ResultAt",
+  "CT_AssignedReceivedAt",
+  "CT_LastEventAt",
+];
+
 const LANGUAGES = [
   { language: "de_DE", label: "German" },
   { language: "en_US", label: "English" },
@@ -91,9 +100,8 @@ const openTourAndReadStops = async ({ page, ctTourId, expectedCount }) =>
     );
     await stopsTabLoaded;
 
-    const rows = page.locator(
-      '.tab-pane table tbody tr[data-testid^="table-row-"]',
-    );
+    // the tour window has one grid: its tab Stopps
+    const rows = page.locator('tr[data-testid^="table-row-"]');
     await expect(
       rows,
       `the tab Stopps of tour ${ctTourId} lists only the stops of that tour`,
@@ -159,6 +167,14 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
         expect(stopIds).toEqual(
           [...tour1.deliveryPlanningIds].sort((a, b) => a - b),
         );
+
+        // the date-time columns are wide enough for date and time (widget size M; without one they get the narrowest column class)
+        for (const column of STOPS_DATE_TIME_COLUMNS) {
+          await expect(
+            page.locator(`[data-testid="column-${column}"]`),
+            `column ${column} of the tab Stopps`,
+          ).toHaveClass(/\btd-md\b/);
+        }
       });
 
       await test.step("Tour T2: the tab Stopps lists exactly its one stop", async () => {
@@ -199,12 +215,11 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
           "the default of the filter Processed is No",
         ).toBe(false);
 
+        // the list shows the tour of each waiting result (a link to the tour window)
         await expect(
-          page.locator(".document-list-wrapper table"),
-          "the list is shown",
-        ).toBeVisible({
-          timeout: VERY_SLOW_ACTION_TIMEOUT,
-        });
+          page.locator('[data-testid="column-CT_Tour_ID"]'),
+          "the list has the column of the tour",
+        ).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT });
       });
     });
   }

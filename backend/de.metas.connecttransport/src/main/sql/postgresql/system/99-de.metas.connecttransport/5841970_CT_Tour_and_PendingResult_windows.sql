@@ -7,7 +7,10 @@
 -- Window 2 "Connect-Transport wartende Ergebnisse" / "Connect-Transport waiting results": one read-only tab over CT_PendingResult
 -- (stop key, event time, received at, PDF file name, processed, active); the quick filter Processed defaults to No. EventPayload is not shown.
 -- Both tabs are read-only and allow no new record, so a pending result cannot be deactivated or deleted from the window.
--- No new AD_Column: the personal-data categories of CT_Tour.DriverName / DriverEMail ('P') are kept as they are.
+-- One new AD_Column, virtual: CT_PendingResult.CT_Tour_ID, the tour of the stop of a waiting result (its active plannings by stop key), shown in the
+-- waiting-results window as a link to the tour window. The personal-data categories of CT_Tour.DriverName / DriverEMail ('P') are kept as they are.
+-- The date-time columns of the tab Stopps get widget size M, so date and time fit in the grid.
+-- CT_PendingResult gets an identifier column (CT_StopKey), so the breadcrumb of a waiting result is not empty.
 -- CT_Tour gets an identifier column (TourRef), because it is the target of the FK M_Delivery_Planning.CT_Tour_ID; IsSelectionColumn is set
 -- on CT_Tour.IsFinished (quick filter). The windows are the own windows of the two CT tables.
 -- Menu: folder 1000016 (Logistik), next to the delivery planning windows.
@@ -18,6 +21,7 @@
 --   AD_Window 542205, 542206; AD_Tab 549670, 549671, 549672; AD_UI_Section 548141, 548142, 548143
 --   AD_UI_Column 549932, 549933, 549934, 549935, 549936; AD_UI_ElementGroup 556075, 556076, 556077, 556078, 556079, 556080, 556081
 --   AD_Menu 542376, 542377; AD_Field and AD_UI_Element: one ID each, see the INSERTs (AD_Field 789614: the hidden link field CT_Tour_ID of tab Stopps)
+--   AD_Column 594100 (CT_PendingResult.CT_Tour_ID, virtual), AD_Field 789615, AD_UI_Element 657064
 -- Reused: the AD_Elements of the table columns.
 
 -- ============================================================================
@@ -580,6 +584,29 @@ DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789614
 ;
 /* DDL */ select AD_Element_Link_Create_Missing_Field(789614)
 ;
+-- ============================================================================
+-- AD_Column 594100: CT_PendingResult.CT_Tour_ID, virtual (the tour of the stop of the waiting result; index m_delivery_planning_ct_stopkey_upper_rundate)
+-- ============================================================================
+INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy,
+                       AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength,
+                       IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo,
+                       IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging,
+                       DefaultValue, EntityType, PersonalDataCategory, Version, IsForceIncludeInGeneratedModel, CloningStrategy, ColumnSQL)
+VALUES (594100 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 15:01:09', 'YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 15:01:10', 'YYYY-MM-DD HH24:MI:SS'), 100,
+        542667, 585744, 'CT_Tour_ID', 19, NULL, NULL, 10,
+        'N', 'N', 'N', 'N', 'N', 'N', NULL,
+        'N', 'N', 'N', 'N',
+        NULL, 'de.metas.connecttransport', 'NP', 0, 'N', 'XX',
+        '(SELECT MAX(dp.CT_Tour_ID) FROM M_Delivery_Planning dp WHERE UPPER(dp.CT_StopKey) = UPPER(CT_PendingResult.CT_StopKey) AND dp.IsActive = ''Y'')')
+;
+INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Column t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Column_ID = 594100
+  AND NOT EXISTS (SELECT 1 FROM AD_Column_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Column_ID = t.AD_Column_ID)
+;
+/* DDL */ select update_TRL_Tables_On_AD_Element_TRL_Update(585744)
+;
 -- CT-Stopp-Schlüssel
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy)
 VALUES (0, 594042, 789576 /*From ID Server*/, 0, 549672, TO_TIMESTAMP('2026-12-22 15:01:11', 'YYYY-MM-DD HH24:MI:SS'), 100, 60, 'de.metas.connecttransport', 'Y', 'Y', 'Y', 'N', 'N', 'N', 'Y', 'N', 'CT-Stopp-Schlüssel', TO_TIMESTAMP('2026-12-22 15:01:12', 'YYYY-MM-DD HH24:MI:SS'), 100)
@@ -643,6 +670,22 @@ WHERE l.IsActive = 'Y' AND (l.IsSystemLanguage = 'Y' OR l.IsBaseLanguage = 'Y') 
 DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789579
 ;
 /* DDL */ select AD_Element_Link_Create_Missing_Field(789579)
+;
+-- CT-Tour (virtual: the tour of the stop)
+INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy)
+VALUES (0, 594100, 789615 /*From ID Server*/, 0, 549672, TO_TIMESTAMP('2026-12-22 15:01:18', 'YYYY-MM-DD HH24:MI:SS'), 100, 10, 'de.metas.connecttransport', 'Y', 'Y', 'Y', 'N', 'N', 'N', 'Y', 'N', 'CT-Tour', TO_TIMESTAMP('2026-12-22 15:01:19', 'YYYY-MM-DD HH24:MI:SS'), 100)
+;
+INSERT INTO AD_Field_Trl (AD_Language, AD_Field_ID, Description, Help, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
+SELECT l.AD_Language, t.AD_Field_ID, t.Description, t.Help, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
+FROM AD_Language l, AD_Field t
+WHERE l.IsActive = 'Y' AND (l.IsSystemLanguage = 'Y' OR l.IsBaseLanguage = 'Y') AND t.AD_Field_ID = 789615
+  AND NOT EXISTS (SELECT 1 FROM AD_Field_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Field_ID = t.AD_Field_ID)
+;
+/* DDL */ select update_FieldTranslation_From_AD_Name_Element(585744)
+;
+DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789615
+;
+/* DDL */ select AD_Element_Link_Create_Missing_Field(789615)
 ;
 -- Aktiv
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy)
@@ -716,6 +759,10 @@ WHERE AD_Column_ID = 594021 /* CT_Tour.TourRef */
 ;
 UPDATE AD_Column SET IsSelectionColumn = 'Y', Updated = TO_TIMESTAMP('2026-12-22 15:01:28', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Table_ID = 542666 AND ColumnName = 'IsFinished'
+;
+-- Identifier of CT_PendingResult (existing column): the stop key, so the record breadcrumb shows it
+UPDATE AD_Column SET IsIdentifier = 'Y', SeqNo = 10, Updated = TO_TIMESTAMP('2026-12-22 15:01:28', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Column_ID = 594042 /* CT_PendingResult.CT_StopKey */
 ;
 -- ============================================================================
 -- UI layout
@@ -852,6 +899,10 @@ VALUES (0, 789574, 0, 549671, 556078, 657026 /*From ID Server*/, 'F', TO_TIMESTA
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789575, 0, 549671, 556078, 657027 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:43', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'N', 'N', 'Mandant', 140, 0, 0, TO_TIMESTAMP('2026-12-22 15:02:44', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
+-- the date-time columns of the tab Stopps: widget size M (without one, a date-time column gets the narrowest grid column and the time is cut off)
+UPDATE AD_UI_Element SET WidgetSize = 'M', Updated = TO_TIMESTAMP('2026-12-22 15:02:44', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_UI_Element_ID IN (657019, 657020, 657022, 657023, 657024) /* CT_ETA_Arrived, CT_ETA_Done, CT_ResultAt, CT_AssignedReceivedAt, CT_LastEventAt */
+;
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789576, 0, 549672, 556079, 657028 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:45', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'Y', 'N', 'CT-Stopp-Schlüssel', 10, 10, 0, TO_TIMESTAMP('2026-12-22 15:02:46', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
@@ -863,6 +914,9 @@ VALUES (0, 789578, 0, 549672, 556079, 657030 /*From ID Server*/, 'F', TO_TIMESTA
 ;
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789579, 0, 549672, 556079, 657031 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:51', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'Y', 'N', 'PDF-Dateiname', 40, 40, 0, TO_TIMESTAMP('2026-12-22 15:02:52', 'YYYY-MM-DD HH24:MI:SS'), 100)
+;
+INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
+VALUES (0, 789615, 0, 549672, 556079, 657064 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:52', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'Y', 'N', 'CT-Tour', 50, 45, 0, TO_TIMESTAMP('2026-12-22 15:02:52', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789580, 0, 549672, 556080, 657032 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:53', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'Y', 'N', 'Aktiv', 10, 60, 0, TO_TIMESTAMP('2026-12-22 15:02:54', 'YYYY-MM-DD HH24:MI:SS'), 100)

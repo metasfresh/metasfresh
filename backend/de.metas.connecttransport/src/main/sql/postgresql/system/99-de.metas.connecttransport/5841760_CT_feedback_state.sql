@@ -185,7 +185,7 @@ SELECT l.AD_Language, t.AD_Element_ID, t.Name, t.PrintName, t.Description, t.Hel
 FROM AD_Language l, AD_Element t
 WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Element_ID = 585753
   AND NOT EXISTS (SELECT 1 FROM AD_Element_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Element_ID = t.AD_Element_ID);
-UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'CT ETA done', PrintName = 'CT ETA done', Description = 'Completion time of the stop as estimated by Connect-Transport.', Updated = TO_TIMESTAMP('2026-12-22 10:00:41','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'CT ETA completion', PrintName = 'CT ETA completion', Description = 'Completion time of the stop as estimated by Connect-Transport.', Updated = TO_TIMESTAMP('2026-12-22 10:00:41','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Element_ID = 585753;
 UPDATE AD_Element_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 10:00:42','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585753;
