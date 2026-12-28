@@ -221,12 +221,6 @@ public class CTScheduleSelector
 	 */
 	BigDecimal computeQtyToDeliver(@NonNull final I_M_ShipmentSchedule schedule)
 	{
-		return computeQtyToDeliver(scheduleEffectiveBL, schedule);
-	}
-
-	/** The quantity a run sends for the schedule, see {@link #computeQtyToDeliver(I_M_ShipmentSchedule)}; also what the schedule's tour labels count. */
-	public static BigDecimal computeQtyToDeliver(@NonNull final IShipmentScheduleEffectiveBL scheduleEffectiveBL, @NonNull final I_M_ShipmentSchedule schedule)
-	{
 		return CoalesceUtil.coalesce(scheduleEffectiveBL.getQtyToDeliverBD(schedule), BigDecimal.ZERO);
 	}
 

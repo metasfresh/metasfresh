@@ -1,5 +1,6 @@
 package de.metas.connecttransport.model;
 
+import java.math.BigDecimal;
 import javax.annotation.Nullable;
 import org.adempiere.model.ModelColumn;
 
@@ -187,6 +188,29 @@ public interface I_CT_Send_Planning
 
 	ModelColumn<I_CT_Send_Planning, org.compiere.model.I_M_Delivery_Planning> COLUMN_M_Delivery_Planning_ID = new ModelColumn<>(I_CT_Send_Planning.class, "M_Delivery_Planning_ID", org.compiere.model.I_M_Delivery_Planning.class);
 	String COLUMNNAME_M_Delivery_Planning_ID = "M_Delivery_Planning_ID";
+
+	/**
+	 * Set Quantity.
+	 * Quantity
+	 *
+	 * <br>Type: Quantity
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setQty (@Nullable BigDecimal Qty);
+
+	/**
+	 * Get Quantity.
+	 * Quantity
+	 *
+	 * <br>Type: Quantity
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	BigDecimal getQty();
+
+	ModelColumn<I_CT_Send_Planning, Object> COLUMN_Qty = new ModelColumn<>(I_CT_Send_Planning.class, "Qty", null);
+	String COLUMNNAME_Qty = "Qty";
 
 	/**
 	 * Get Updated.

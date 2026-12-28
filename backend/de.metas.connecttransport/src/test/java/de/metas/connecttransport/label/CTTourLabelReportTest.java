@@ -8,6 +8,7 @@ import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.I_M_Picking_Job_Step;
 import de.metas.handlingunits.model.X_M_Picking_Job;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
@@ -96,12 +97,13 @@ public class CTTourLabelReportTest
 		}
 	}
 
-	/** ordered 4, only 2 in stock: Connect-Transport gets 2, so 2 labels, each saying 2 */
+	/** ordered 4, only 2 in stock: the file sent 2, so 2 labels, each saying 2; also once the 2 are picked (the quantity to deliver is 0 then) */
 	@Test
 	public void partialStock_labelsOfTheQuantitySent()
 	{
 		final I_M_Delivery_Planning planning = planning("SO-1", 10, "P-100", "Winterreifen", "4", null);
-		CTTourLabelTestData.setScheduleQtys(planning, "0", "2");
+		CTTourLabelTestData.sent(planning, "2");
+		CTTourLabelTestData.picked(planning, "2");
 
 		final List<CTTourLabelData> data = service.getPrintData(service.ensureLabels(ImmutableList.of(planning)), PRINT_TIME);
 
@@ -109,20 +111,29 @@ public class CTTourLabelReportTest
 		assertThat(data).extracting(d -> d.getQty().toPlainString()).containsExactly("2", "2");
 	}
 
-	/** the remainder of a partial delivery, sent later on the same planning, gets labels of its own (new label IDs) */
+	/**
+	 * the remainder of a partial delivery: the delivered planning keeps its labels, the remainder gets a new planning of the schedule (lock
+	 * release) and, sent with the open quantity, labels of its own (new label IDs)
+	 */
 	@Test
-	public void remainderSentLater_newLabelsForTheRemainder()
+	public void remainderOfAPartialDelivery_labelsOfItsOwn()
 	{
 		final I_M_Delivery_Planning planning = planning("SO-1", 10, "P-100", "Winterreifen", "4", null);
-		CTTourLabelTestData.setScheduleQtys(planning, "0", "3");
+		CTTourLabelTestData.sent(planning, "3");
 		final List<I_CT_TourLabel> first = service.ensureLabels(ImmutableList.of(planning));
-		CTTourLabelTestData.setScheduleQtys(planning, "3", "1");
 
-		final List<I_CT_TourLabel> remainder = service.ensureLabels(ImmutableList.of(planning));
+		final I_M_Delivery_Planning remainder = InterfaceWrapperHelper.copy().setFrom(planning).copyToNew(I_M_Delivery_Planning.class);
+		remainder.setPlannedLoadedQuantity(BigDecimal.ONE);
+		saveRecord(remainder);
+		CTTourLabelTestData.sent(remainder, "1");
+
+		final List<I_CT_TourLabel> remainderLabels = service.ensureLabels(ImmutableList.of(remainder));
 
 		assertThat(first).extracting(I_CT_TourLabel::getCT_PieceNo).containsExactly(1, 2, 3);
-		assertThat(remainder).extracting(I_CT_TourLabel::getCT_PieceNo).containsExactly(4);
-		assertThat(service.getPrintData(remainder, PRINT_TIME)).extracting(d -> d.getQty().toPlainString()).containsExactly("1");
+		assertThat(remainderLabels).hasSize(1);
+		assertThat(remainderLabels.get(0).getDocumentNo()).isNotIn(first.stream().map(I_CT_TourLabel::getDocumentNo).collect(Collectors.toList()));
+		assertThat(service.getPrintData(remainderLabels, PRINT_TIME)).extracting(d -> d.getQty().toPlainString()).containsExactly("1");
+		assertThat(service.ensureLabels(ImmutableList.of(planning))).as("the delivered planning is no current one").isEmpty();
 	}
 
 	/** the position counts products within the stop: one product on two orders is one position */

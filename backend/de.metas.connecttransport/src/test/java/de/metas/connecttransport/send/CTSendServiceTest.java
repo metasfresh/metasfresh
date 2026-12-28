@@ -258,6 +258,22 @@ public class CTSendServiceTest
 		assertThat(result.getSelection().getSelected()).hasSize(1);
 	}
 
+	/** the snapshot keeps the quantity of the file (what the tour labels count): picking lowers the schedule's quantity to deliver later */
+	@Test
+	public void snapshot_keepsTheQuantitySent()
+	{
+		final ScheduleBuilder s = schedule().qtyOrdered("4").qtyToDeliver("3");
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		final I_CT_Send_Planning snapshotLine = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send_Planning.class)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, result.getSendId().getRepoId())
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, currentPlanning(s).getM_Delivery_Planning_ID())
+				.create()
+				.firstOnly(I_CT_Send_Planning.class);
+		assertThat(snapshotLine.getQty()).isEqualByComparingTo("3");
+	}
+
 	@Test
 	public void sendId_followsTheLatestSendThatKeysThePlanning()
 	{

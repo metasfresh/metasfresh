@@ -83,23 +83,20 @@ public class CTDeliveryPlanningRepository
 	}
 
 	/**
-	 * @return the active plannings with one of the run dates and one of the stop keys, by planning: one query for several stops (the caller keeps the
-	 * pairs it asked for). Unlike {@link #getByStopKey} the keys match as given or in upper case (the keys of a stop's plannings are written alike).
+	 * @return the active plannings with a stop key on one of the run dates, by planning: one query for the stops of several plannings (the caller
+	 * keeps the stops it asked for, comparing the keys case-insensitively like {@link #getByStopKey})
 	 */
 	@NonNull
-	public List<I_M_Delivery_Planning> getByRunDatesAndStopKeys(@NonNull final Collection<LocalDate> runDates, @NonNull final Collection<String> stopKeys)
+	public List<I_M_Delivery_Planning> getKeyedByRunDates(@NonNull final Collection<LocalDate> runDates)
 	{
-		if (runDates.isEmpty() || stopKeys.isEmpty())
+		if (runDates.isEmpty())
 		{
 			return ImmutableList.of();
 		}
-		final ImmutableSet<String> keys = stopKeys.stream()
-				.flatMap(key -> Stream.of(key, key.toUpperCase()))
-				.collect(ImmutableSet.toImmutableSet());
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, runDates.stream().map(TimeUtil::asTimestamp).collect(ImmutableSet.toImmutableSet()))
-				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, keys)
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
 				.list(I_M_Delivery_Planning.class);

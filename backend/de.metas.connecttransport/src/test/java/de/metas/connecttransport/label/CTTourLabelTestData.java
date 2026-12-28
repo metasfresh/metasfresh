@@ -1,5 +1,7 @@
 package de.metas.connecttransport.label;
 
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.connecttransport.send.CTStopJsonMapper;
@@ -97,15 +99,6 @@ final class CTTourLabelTestData
 		return InterfaceWrapperHelper.load(planning.getM_ShipmentSchedule_ID(), I_M_ShipmentSchedule.class);
 	}
 
-	/** the schedule's stock situation changed: {@code qtyDelivered} shipped so far, {@code qtyToDeliver} what can be delivered now */
-	static void setScheduleQtys(@NonNull final I_M_Delivery_Planning planning, @NonNull final String qtyDelivered, @NonNull final String qtyToDeliver)
-	{
-		final I_M_ShipmentSchedule schedule = schedule(planning);
-		schedule.setQtyDelivered(new BigDecimal(qtyDelivered));
-		schedule.setQtyToDeliver(new BigDecimal(qtyToDeliver));
-		saveRecord(schedule);
-	}
-
 	I_C_Order order(@NonNull final String orderNo)
 	{
 		final I_C_Order order = newInstance(I_C_Order.class);
@@ -163,6 +156,32 @@ final class CTTourLabelTestData
 			planning.setCT_AssignedReceivedAt(Timestamp.valueOf(RUN_DATE.atStartOfDay()));
 		}
 		saveRecord(planning);
+		sent(planning, qty);
 		return planning;
+	}
+
+	/** a send carried the planning's stop with the given quantity (its snapshot line, as the send writes it) */
+	static void sent(@NonNull final I_M_Delivery_Planning planning, @NonNull final String qty)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		saveRecord(send);
+		final I_CT_Send_Planning snapshotLine = newInstance(I_CT_Send_Planning.class);
+		snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
+		snapshotLine.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
+		snapshotLine.setCT_StopKey(planning.getCT_StopKey());
+		snapshotLine.setQty(new BigDecimal(qty));
+		saveRecord(snapshotLine);
+	}
+
+	/**
+	 * the schedule's goods were picked, not shipped yet: as the shipment schedule updater has it then, the picked quantity moved from the quantity
+	 * to deliver to the pick list quantity
+	 */
+	static void picked(@NonNull final I_M_Delivery_Planning planning, @NonNull final String qtyPicked)
+	{
+		final I_M_ShipmentSchedule schedule = schedule(planning);
+		schedule.setQtyPickList(new BigDecimal(qtyPicked));
+		schedule.setQtyToDeliver(schedule.getQtyToDeliver().subtract(new BigDecimal(qtyPicked)).max(BigDecimal.ZERO));
+		saveRecord(schedule);
 	}
 }

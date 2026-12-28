@@ -12,6 +12,7 @@ import de.metas.document.sequence.IDocumentNoBuilderFactory;
 import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.X_M_Picking_Job;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.connecttransport.tour.CTTourId;
@@ -23,6 +24,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.X_M_Delivery_Planning;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -64,7 +66,7 @@ public class CTTourLabelServiceTest
 		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
 		final CTTourLabelService service = new CTTourLabelService(new CTTourLabelRepository(), planningRepository, new CTTourRepository(), printer, notifier,
 				CTMasterDataLoader.newInstanceForUnitTesting(), new CTRunLock(new CTTourInstanceRepository(), planningRepository), printEnqueuer,
-				Services.get(IDocumentNoBuilderFactory.class));
+				Services.get(IDocumentNoBuilderFactory.class), new CTSendRepository());
 		Mockito.doAnswer(invocation -> {
 			final I_M_Delivery_Planning planningOfStop = invocation.getArgument(0);
 			service.printDueLabelsOfStop(DeliveryPlanningId.ofRepoId(planningOfStop.getM_Delivery_Planning_ID()));
@@ -215,7 +217,7 @@ public class CTTourLabelServiceTest
 		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
 		service.onPickingStarted(scheduleIds(planning1));
 		completeAllPickingJobs();
-		CTTourLabelTestData.setScheduleQtys(planning1, "0", "0");
+		CTTourLabelTestData.sent(planning1, "0");
 
 		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
 		assign(planning1, tour, 3);
@@ -251,6 +253,7 @@ public class CTTourLabelServiceTest
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
 		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
 		service.onPickingStarted(scheduleIds(planning1));
+		CTTourLabelTestData.picked(planning1, "2");
 		completeAllPickingJobs();
 		assertThat(printedLabelIds()).hasSize(2);
 
@@ -269,19 +272,56 @@ public class CTTourLabelServiceTest
 		Mockito.verify(notifier).notifyLabelsOutdated("SO-1", "T-4712", 30);
 	}
 
-	/** delivered: nothing left to deliver on the order, no labels to reprint */
+	/** delivered (Connect-Transport reported the stop delivered): no labels to reprint */
 	@Test
 	public void reprintOrder_delivered_noLabels()
 	{
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
 		service.onPickingStarted(scheduleIds(planning1));
-		CTTourLabelTestData.setScheduleQtys(planning1, "2", "0");
+		planning1.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(planning1);
 
 		assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null))
 				.hasMessageContaining(CTTourLabelService.MSG_NoTourLabels.toAD_Message());
 		assertThatThrownBy(() -> service.printTour(CTTourId.ofRepoId(tour.getCT_Tour_ID())))
 				.hasMessageContaining(CTTourLabelService.MSG_NoTourLabels.toAD_Message());
 		assertThat(printedLabelIds()).hasSize(2);
+	}
+
+	/** the real manual-release case: picked completely before Connect-Transport assigned the tour; the assignment prints every piece */
+	@Test
+	public void pickedBeforeTheAssignment_assignmentPrintsAllPieces()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, null, 0, "P-100", "Winterreifen", "4", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
+		service.onPickingStarted(scheduleIds(planning1));
+		CTTourLabelTestData.picked(planning1, "4");
+		completeAllPickingJobs();
+
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		assertThat(printedLabelIds()).hasSize(4).doesNotHaveDuplicates();
+	}
+
+	/** after the picking (goods picked, not shipped): the tour print and the order's reprint still give every piece, one label by its number too */
+	@Test
+	public void afterPicking_tourPrintAndReprint_everyPiece()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
+		service.onPickingStarted(scheduleIds(planning1));
+		CTTourLabelTestData.picked(planning1, "2");
+		final List<String> firstPrint = printedLabelIds();
+
+		assertThat(service.hasLabels(OrderId.ofRepoId(order1.getC_Order_ID()))).isTrue();
+		service.printTour(CTTourId.ofRepoId(tour.getCT_Tour_ID()));
+		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null);
+		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), firstPrint.get(1));
+
+		assertThat(firstPrint).hasSize(2);
+		assertThat(printedLabelIds()).hasSize(2 + 2 + 2 + 1).containsOnlyElementsOf(firstPrint);
 	}
 
 	/** the stop moved while its labels were rendered: the labels printed with the old position stay due, the dispatcher is told */
@@ -450,7 +490,7 @@ public class CTTourLabelServiceTest
 	{
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
 		service.onPickingStarted(scheduleIds(planning1));
-		CTTourLabelTestData.setScheduleQtys(planning1, "0", "2");
+		CTTourLabelTestData.sent(planning1, "2");
 
 		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null);
 
@@ -478,7 +518,7 @@ public class CTTourLabelServiceTest
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
 		service.onPickingStarted(scheduleIds(planning1));
 		final String labelOfPiece4 = printedLabelIds().get(3);
-		CTTourLabelTestData.setScheduleQtys(planning1, "0", "2");
+		CTTourLabelTestData.sent(planning1, "2");
 
 		assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), labelOfPiece4))
 				.hasMessageContaining(CTTourLabelService.MSG_LabelNotOfOrder.toAD_Message());

@@ -510,12 +510,12 @@ public class CTSendService
 			notifyOrdersRemainingInCT(send, dueSend);
 		}
 
-		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = writeStops(stops, dueSend, sendId);
-		final Set<DeliveryPlanningId> keyedPlanningIds = stopKeysByPlanningId.keySet();
+		final Map<DeliveryPlanningId, CTSendRepository.SnapshotLine> snapshotLinesByPlanningId = writeStops(stops, dueSend, sendId);
+		final Set<DeliveryPlanningId> keyedPlanningIds = snapshotLinesByPlanningId.keySet();
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
-		sendRepository.saveSnapshot(send, stopKeysByPlanningId);
+		sendRepository.saveSnapshot(send, snapshotLinesByPlanningId);
 
 		if (fileSendId == null)
 		{
@@ -666,10 +666,11 @@ public class CTSendService
 	// ------------------------------------------------------------------ stop lifecycle
 
 	/** @return the stop key the send issued, per planning that carries it after this send */
-	private Map<DeliveryPlanningId, CTStopKey> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
+	/** @return the snapshot lines of the keyed plannings: their stop and quantity in the file */
+	private Map<DeliveryPlanningId, CTSendRepository.SnapshotLine> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
-		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = new LinkedHashMap<>();
+		final Map<DeliveryPlanningId, CTSendRepository.SnapshotLine> snapshotLinesByPlanningId = new LinkedHashMap<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
 		final ImmutableList<ShipmentScheduleId> scheduleIds = getScheduleIds(stops);
@@ -710,11 +711,11 @@ public class CTSendService
 					planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 				}
 				planningRepository.save(planning);
-				stopKeysByPlanningId.put(planningId, stop.getKey());
+				snapshotLinesByPlanningId.put(planningId, new CTSendRepository.SnapshotLine(stop.getKey(), item.getQty()));
 			}
 		}
 		runTours.deactivateToursWithoutStopInRun(leftTourIds);
-		return stopKeysByPlanningId;
+		return snapshotLinesByPlanningId;
 	}
 
 	/**
