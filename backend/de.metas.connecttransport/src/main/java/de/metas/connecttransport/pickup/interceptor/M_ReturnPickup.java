@@ -1,6 +1,7 @@
 package de.metas.connecttransport.pickup.interceptor;
 
 import com.google.common.collect.ImmutableSet;
+import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
@@ -88,7 +89,10 @@ public class M_ReturnPickup
 		setStockUom(pickup);
 	}
 
-	/** A shipment line of another partner does not stay on the pickup (its lookup offers only the partner's lines). */
+	/**
+	 * A shipment line of another partner does not stay on the pickup (its lookup offers only the partner's lines); an address of another partner
+	 * neither: the new partner's ship-to default is proposed, without one the address is cleared.
+	 */
 	@CalloutMethod(columnNames = I_M_ReturnPickup.COLUMNNAME_C_BPartner_ID)
 	public void onPartnerChanged(@NonNull final I_M_ReturnPickup pickup)
 	{
@@ -96,6 +100,17 @@ public class M_ReturnPickup
 		if (shipmentLine != null && shipmentLine.getShipment().getC_BPartner_ID() != pickup.getC_BPartner_ID())
 		{
 			pickup.setM_InOutLine_ID(-1);
+		}
+
+		final BPartnerId partnerId = BPartnerId.ofRepoIdOrNull(pickup.getC_BPartner_ID());
+		if (partnerId == null)
+		{
+			pickup.setC_BPartner_Location_ID(-1);
+		}
+		else if (!isLocationOfPartner(pickup))
+		{
+			final BPartnerLocationId shipToDefault = bpartnerDAO.getShiptoDefaultLocationIdByBpartnerId(partnerId);
+			pickup.setC_BPartner_Location_ID(shipToDefault != null ? shipToDefault.getRepoId() : -1);
 		}
 	}
 
@@ -111,11 +126,16 @@ public class M_ReturnPickup
 		setStockUom(pickup);
 	}
 
+	/** Only an entry (new, or an entry field changed): a save of the send / result side neither validates nor defaults anything. */
 	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE })
 	public void beforeSave(@NonNull final I_M_ReturnPickup pickup)
 	{
-		if (!InterfaceWrapperHelper.isNew(pickup) && InterfaceWrapperHelper.isValueChanged(pickup, ENTRY_COLUMNS))
+		if (!InterfaceWrapperHelper.isNew(pickup))
 		{
+			if (!InterfaceWrapperHelper.isValueChanged(pickup, ENTRY_COLUMNS))
+			{
+				return;
+			}
 			assertStoredStatusIsOpen(pickup, ReturnPickupConstants.MSG_ReturnPickupNotEditable);
 		}
 
@@ -128,12 +148,17 @@ public class M_ReturnPickup
 			throw new AdempiereException(ReturnPickupConstants.MSG_ReturnPickupQtyNotPositive).markAsUserValidationError();
 		}
 
-		// the lookup is by the pickup's partner: a location of another partner is not found
-		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoIdOrNull(pickup.getC_BPartner_ID(), pickup.getC_BPartner_Location_ID());
-		if (locationId == null || bpartnerDAO.getBPartnerLocationByIdEvenInactive(locationId) == null)
+		if (!isLocationOfPartner(pickup))
 		{
 			throw new AdempiereException(ReturnPickupConstants.MSG_ReturnPickupLocationOfOtherPartner).markAsUserValidationError();
 		}
+	}
+
+	/** the lookup is by the pickup's partner: a location of another partner is not found */
+	private boolean isLocationOfPartner(@NonNull final I_M_ReturnPickup pickup)
+	{
+		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoIdOrNull(pickup.getC_BPartner_ID(), pickup.getC_BPartner_Location_ID());
+		return locationId != null && bpartnerDAO.getBPartnerLocationByIdEvenInactive(locationId) != null;
 	}
 
 	@ModelChange(timings = ModelValidator.TYPE_BEFORE_DELETE)

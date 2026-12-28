@@ -93,7 +93,7 @@ UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Statut enlèvement retour'
 UPDATE AD_Element_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-28 10:00:09','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585771;
 
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
-VALUES (585772 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-28 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-28 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, 'Return_InOut_ID', 'Kundenwarenrückgabe', 'Kundenwarenrückgabe', 'Die Kundenwarenrückgabe, die beim Wareneingang der Rückholung erstellt wurde.', 'de.metas.connecttransport');
+VALUES (585772 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-28 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-28 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, 'Return_InOut_ID', 'Kundenrücklieferung', 'Kundenrücklieferung', 'Die Kundenrücklieferung, die beim Wareneingang der Rückholung erstellt wurde.', 'de.metas.connecttransport');
 INSERT INTO AD_Element_Trl (AD_Language, AD_Element_ID, Name, PrintName, Description, Help, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Element_ID, t.Name, t.PrintName, t.Description, t.Help, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy
 FROM AD_Language l, AD_Element t

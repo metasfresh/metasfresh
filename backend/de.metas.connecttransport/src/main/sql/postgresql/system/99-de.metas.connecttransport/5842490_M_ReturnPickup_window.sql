@@ -9,7 +9,7 @@
 -- Field captions "Lieferposition" / "Shipment line" (element 572945) and "Lieferadresse" / "Delivery address" (element 1000298) via AD_Name_ID.
 -- The customer return created from a pickup lists the pickup among its related documents (Return_InOut_ID zoom target).
 -- Grid: partner, ship-to, product, qty, UOM, status, CT run date, CT tour type, organisation. No tab where clause, no default filter value.
--- Filters: status (quick filter), partner. Default sort: status, then created.
+-- Filters: status (quick filter), partner. Default sort: newest first (created descending); the status is filtered, not sorted.
 -- Lookups: ship-to = active ship-to (or handover) locations of the partner (existing AD_Val_Rule 167 "C_BPartner_Loc Ship To");
 -- original shipment line = lines of completed customer shipments of the partner (new AD_Val_Rule 540818).
 -- Menu: folder 1000016 (Logistik), after menu 542377 "Connect-Transport wartende Ergebnisse" (5841970).
@@ -82,7 +82,7 @@ DELETE FROM AD_Element_Link WHERE AD_Tab_ID = 549673
 /* DDL */ select AD_Element_Link_Create_Missing_Tab(549673)
 ;
 -- ============================================================================
--- AD_Field (SortNo: status, then created; status is a quick filter without default value)
+-- AD_Field (SortNo: created descending; status is a quick filter without default value)
 -- ============================================================================
 -- Geschäftspartner
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy, AD_Name_ID, SortNo, IsFilterField, FilterOperator)
@@ -214,7 +214,7 @@ DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789597
 ;
 -- Rückholstatus
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy, AD_Name_ID, SortNo, IsFilterField, FilterOperator)
-VALUES (0, 594072, 789598 /*From ID Server*/, 0, 549673, TO_TIMESTAMP('2026-12-28 12:00:28', 'YYYY-MM-DD HH24:MI:SS'), 100, 1, 'de.metas.connecttransport', 'Y', 'Y', 'Y', 'N', 'N', 'N', 'Y', 'N', 'Rückholstatus', TO_TIMESTAMP('2026-12-28 12:00:29', 'YYYY-MM-DD HH24:MI:SS'), 100, NULL, 1, 'Y', 'E')
+VALUES (0, 594072, 789598 /*From ID Server*/, 0, 549673, TO_TIMESTAMP('2026-12-28 12:00:28', 'YYYY-MM-DD HH24:MI:SS'), 100, 1, 'de.metas.connecttransport', 'Y', 'Y', 'Y', 'N', 'N', 'N', 'Y', 'N', 'Rückholstatus', TO_TIMESTAMP('2026-12-28 12:00:29', 'YYYY-MM-DD HH24:MI:SS'), 100, NULL, 0, 'Y', 'E')
 ;
 INSERT INTO AD_Field_Trl (AD_Language, AD_Field_ID, Description, Help, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Field_ID, t.Description, t.Help, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
@@ -228,9 +228,9 @@ DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789598
 ;
 /* DDL */ select AD_Element_Link_Create_Missing_Field(789598)
 ;
--- Kundenwarenrückgabe
+-- Kundenrücklieferung
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy, AD_Name_ID, SortNo, IsFilterField, FilterOperator)
-VALUES (0, 594073, 789599 /*From ID Server*/, 0, 549673, TO_TIMESTAMP('2026-12-28 12:00:30', 'YYYY-MM-DD HH24:MI:SS'), 100, 10, 'de.metas.connecttransport', 'Y', 'Y', 'N', 'N', 'N', 'N', 'Y', 'N', 'Kundenwarenrückgabe', TO_TIMESTAMP('2026-12-28 12:00:31', 'YYYY-MM-DD HH24:MI:SS'), 100, NULL, 0, NULL, NULL)
+VALUES (0, 594073, 789599 /*From ID Server*/, 0, 549673, TO_TIMESTAMP('2026-12-28 12:00:30', 'YYYY-MM-DD HH24:MI:SS'), 100, 10, 'de.metas.connecttransport', 'Y', 'Y', 'N', 'N', 'N', 'N', 'Y', 'N', 'Kundenrücklieferung', TO_TIMESTAMP('2026-12-28 12:00:31', 'YYYY-MM-DD HH24:MI:SS'), 100, NULL, 0, NULL, NULL)
 ;
 INSERT INTO AD_Field_Trl (AD_Language, AD_Field_ID, Description, Help, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Field_ID, t.Description, t.Help, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
@@ -454,7 +454,7 @@ DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789612
 ;
 -- Erstellt
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy, AD_Name_ID, SortNo, IsFilterField, FilterOperator)
-VALUES (0, 594061, 789613 /*From ID Server*/, 0, 549673, TO_TIMESTAMP('2026-12-28 12:00:58', 'YYYY-MM-DD HH24:MI:SS'), 100, 29, 'de.metas.connecttransport', 'Y', 'N', 'N', 'N', 'N', 'N', 'Y', 'N', 'Erstellt', TO_TIMESTAMP('2026-12-28 12:00:59', 'YYYY-MM-DD HH24:MI:SS'), 100, NULL, 2, NULL, NULL)
+VALUES (0, 594061, 789613 /*From ID Server*/, 0, 549673, TO_TIMESTAMP('2026-12-28 12:00:58', 'YYYY-MM-DD HH24:MI:SS'), 100, 29, 'de.metas.connecttransport', 'Y', 'N', 'N', 'N', 'N', 'N', 'Y', 'N', 'Erstellt', TO_TIMESTAMP('2026-12-28 12:00:59', 'YYYY-MM-DD HH24:MI:SS'), 100, NULL, -1, NULL, NULL)
 ;
 INSERT INTO AD_Field_Trl (AD_Language, AD_Field_ID, Description, Help, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Field_ID, t.Description, t.Help, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
@@ -553,7 +553,7 @@ INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_U
 VALUES (0, 789598, 0, 549673, 556084, 657050 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-28 12:01:42', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'Y', 'N', 'Rückholstatus', 10, 60, 0, TO_TIMESTAMP('2026-12-28 12:01:43', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
-VALUES (0, 789599, 0, 549673, 556084, 657051 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-28 12:01:44', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'N', 'N', 'Kundenwarenrückgabe', 20, 0, 0, TO_TIMESTAMP('2026-12-28 12:01:45', 'YYYY-MM-DD HH24:MI:SS'), 100)
+VALUES (0, 789599, 0, 549673, 556084, 657051 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-28 12:01:44', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'N', 'N', 'Kundenrücklieferung', 20, 0, 0, TO_TIMESTAMP('2026-12-28 12:01:45', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789600, 0, 549673, 556085, 657052 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-28 12:01:46', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'Y', 'N', 'Sektion', 10, 90, 0, TO_TIMESTAMP('2026-12-28 12:01:47', 'YYYY-MM-DD HH24:MI:SS'), 100)

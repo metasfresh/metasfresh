@@ -15,6 +15,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.IQuery;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
@@ -22,6 +23,7 @@ import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -83,13 +85,7 @@ public class ReturnPickupRepository
 	@NonNull
 	public List<I_M_ReturnPickup> getByStopKey(@NonNull final LocalDate runDate, @NonNull final String stopKey)
 	{
-		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
-				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
-				.orderBy(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
-				.create()
-				.list(I_M_ReturnPickup.class);
+		return queryByStopKey(runDate, stopKey).list(I_M_ReturnPickup.class);
 	}
 
 	/**
@@ -99,14 +95,19 @@ public class ReturnPickupRepository
 	@NonNull
 	public List<I_M_ReturnPickup> getByStopKeyForUpdate(@NonNull final LocalDate runDate, @NonNull final String stopKey)
 	{
+		return queryByStopKey(runDate, stopKey)
+				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+				.list(I_M_ReturnPickup.class);
+	}
+
+	private IQuery<I_M_ReturnPickup> queryByStopKey(@NonNull final LocalDate runDate, @NonNull final String stopKey)
+	{
 		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
 				.orderBy(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
-				.create()
-				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
-				.list(I_M_ReturnPickup.class);
+				.create();
 	}
 
 	/**
@@ -184,9 +185,7 @@ public class ReturnPickupRepository
 	public boolean leaveRun(@NonNull final ReturnPickupId id, @NonNull final CTRun run, @Nullable final CTSendId keyedBySend)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		if (!isSentWith(stored, run)
-				|| stored.isCT_FinalSent()
-				|| (keyedBySend != null && stored.getCT_Send_ID() != keyedBySend.getRepoId()))
+		if (!isSentWith(stored, run, false, keyedBySend))
 		{
 			return false;
 		}
@@ -225,9 +224,7 @@ public class ReturnPickupRepository
 	public boolean leaveFinallySentRun(@NonNull final ReturnPickupId id, @NonNull final CTRun run, @Nullable final CTSendId keyedBySend)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		if (!isSentWith(stored, run)
-				|| !stored.isCT_FinalSent()
-				|| (keyedBySend != null && stored.getCT_Send_ID() != keyedBySend.getRepoId()))
+		if (!isSentWith(stored, run, true, keyedBySend))
 		{
 			return false;
 		}
@@ -252,6 +249,18 @@ public class ReturnPickupRepository
 		stored.setCT_StopKey(stopKey.getAsString());
 		save(stored);
 		return true;
+	}
+
+	/** {@link #isSentWith(I_M_ReturnPickup, CTRun)} with the given final flag and - if given - keyed by the given send */
+	private static boolean isSentWith(
+			@NonNull final I_M_ReturnPickup stored,
+			@NonNull final CTRun run,
+			final boolean finallySent,
+			@Nullable final CTSendId keyedBySend)
+	{
+		return isSentWith(stored, run)
+				&& stored.isCT_FinalSent() == finallySent
+				&& (keyedBySend == null || stored.getCT_Send_ID() == keyedBySend.getRepoId());
 	}
 
 	private static boolean isSentWith(@NonNull final I_M_ReturnPickup stored, @NonNull final CTRun run)
@@ -284,19 +293,21 @@ public class ReturnPickupRepository
 
 	/**
 	 * Keys the pickup into the run's send, compare-and-set on the stored row under its row lock: only if the row was not changed
-	 * since it was selected ({@code Updated}) and its stored status is open, sent with the same run, or sent with a run that delivers earlier
-	 * ({@link CTRun#deliversBefore}) and was not finally sent. Sets the status, key, run and delivery date and tour type; clears the re-entry run date and the final flag.
+	 * since it was selected ({@code Updated}) and the caller's rule accepts the stored row ({@link ReturnPickupSendRule#isSendable}). Sets the status,
+	 * key, run and delivery date and tour type; clears the re-entry run date and the final flag.
 	 *
+	 * @param isSendable decides on the stored row, read under its row lock
 	 * @return {@code false} if the pickup was left as it is (the caller leaves it out of the file)
 	 */
 	public boolean markSent(
 			@NonNull final ReturnPickupId id,
 			@NonNull final Timestamp updatedAsRead,
 			@NonNull final CTStopKey stopKey,
-			@NonNull final CTRun run)
+			@NonNull final CTRun run,
+			@NonNull final Predicate<I_M_ReturnPickup> isSendable)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		if (!updatedAsRead.equals(stored.getUpdated()) || !isSendable(stored, run))
+		if (!updatedAsRead.equals(stored.getUpdated()) || !isSendable.test(stored))
 		{
 			return false;
 		}
@@ -312,26 +323,6 @@ public class ReturnPickupRepository
 		return true;
 	}
 
-	private static boolean isSendable(@NonNull final I_M_ReturnPickup stored, @NonNull final CTRun run)
-	{
-		final ReturnPickupStatus status = ReturnPickupStatus.ofCode(stored.getReturnPickupStatus());
-		if (status == ReturnPickupStatus.OPEN)
-		{
-			return true;
-		}
-		if (status != ReturnPickupStatus.SENT)
-		{
-			return false;
-		}
-		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
-		if (storedRun == null)
-		{
-			return false;
-		}
-		return storedRun.isSameRun(run)
-				|| (storedRun.deliversBefore(run) && !stored.isCT_FinalSent());
-	}
-
 	/**
 	 * Cancels the pickup if its stored status is the expected one and - if given - it is still keyed to the expected run (a send of a
 	 * later-delivering run may have re-keyed it since it was read): status cancelled, key cleared.
@@ -339,9 +330,7 @@ public class ReturnPickupRepository
 	public boolean markCancelled(@NonNull final ReturnPickupId id, @NonNull final ReturnPickupStatus expectedStatus, @Nullable final CTRun expectedRun)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
-		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus())
-				|| (expectedRun != null && (storedRun == null || !storedRun.isSameRun(expectedRun))))
+		if (!isStoredAsExpected(stored, expectedStatus, expectedRun))
 		{
 			return false;
 		}
@@ -362,9 +351,7 @@ public class ReturnPickupRepository
 			@NonNull final InOutId customerReturnId)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
-		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus())
-				|| (expectedRun != null && (storedRun == null || !storedRun.isSameRun(expectedRun))))
+		if (!isStoredAsExpected(stored, expectedStatus, expectedRun))
 		{
 			return false;
 		}
@@ -374,19 +361,19 @@ public class ReturnPickupRepository
 		return true;
 	}
 
+	private static boolean isStoredAsExpected(@NonNull final I_M_ReturnPickup stored, @NonNull final ReturnPickupStatus expectedStatus, @Nullable final CTRun expectedRun)
+	{
+		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
+		return expectedStatus.getCode().equals(stored.getReturnPickupStatus())
+				&& (expectedRun == null || (storedRun != null && storedRun.isSameRun(expectedRun)));
+	}
+
 	/**
 	 * CT reported the pickup done (customer side, the caller holds the run's lock): picked up, with the code, the time of the result and the last
-	 * event. The same event again changes nothing.
+	 * event.
 	 */
 	public void markPickedUp(@NonNull final I_M_ReturnPickup pickup, @NonNull final Timestamp eventAt, final int resultCode)
 	{
-		if (ReturnPickupStatus.PICKED_UP.getCode().equals(pickup.getReturnPickupStatus())
-				&& pickup.getCT_ResultCode() == resultCode
-				&& eventAt.equals(pickup.getCT_ResultAt())
-				&& eventAt.equals(pickup.getCT_LastEventAt()))
-		{
-			return;
-		}
 		pickup.setReturnPickupStatus(ReturnPickupStatus.PICKED_UP.getCode());
 		pickup.setCT_ResultCode(resultCode);
 		pickup.setCT_ResultAt(eventAt);

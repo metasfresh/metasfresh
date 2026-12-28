@@ -136,7 +136,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 				issueReporter.report(CTPodAttacherImpl.class, "confirmation " + fileName + " for stop " + stopKey + " has no return pickup");
 				return;
 			}
-			podAttachments.attach(pickups, CTPodAttachments.StopDocument.builder()
+			podAttachments.attachToReturnPickups(pickups, CTPodAttachments.StopDocument.builder()
 					.stopKey(stopKey)
 					.fileName(fileName)
 					.content(content)

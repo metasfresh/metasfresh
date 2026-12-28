@@ -7,10 +7,11 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
+import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
+import de.metas.connecttransport.pickup.ReturnPickupSendRule;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.connecttransport.tour.CTTourId;
@@ -532,7 +533,8 @@ public class CTSendService
 										line.getItemRef().getReturnPickupIdNotNull(),
 										Check.assumeNotNull(line.getPickupUpdatedAsRead(), "a pickup line carries the Updated it was read with: {}", line),
 										CTStopBuilder.keyOf(line),
-										dueSend.getRun())))
+										dueSend.getRun(),
+										stored -> ReturnPickupSendRule.isSendable(stored, dueSend.getRun()))))
 				.collect(ImmutableList.toImmutableList());
 		final List<CTStop> allStops = ImmutableList.<CTStop>builder().addAll(stops).addAll(stopBuilder.build(pickupLines)).build();
 

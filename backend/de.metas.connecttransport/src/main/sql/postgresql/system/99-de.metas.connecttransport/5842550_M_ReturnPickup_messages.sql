@@ -26,7 +26,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'L’enlèvement retour 
 
 -- de.metas.connecttransport.ReturnPickupNotDeletable
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-SELECT 0, 0, 546134 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 13:00:06','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Die Rückholung kann nicht gelöscht werden: nur eine offene Rückholung, die noch nie an Connect-Transport übermittelt wurde, kann gelöscht werden.', 'E', 'CT_RETURN_PICKUP_NOT_DELETABLE', TO_TIMESTAMP('2026-12-28 13:00:06','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReturnPickupNotDeletable'
+SELECT 0, 0, 546134 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 13:00:06','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Die Rückholung kann nicht gelöscht werden. Nur eine offene Rückholung, die noch nie an Connect-Transport übermittelt wurde, kann gelöscht werden.', 'E', 'CT_RETURN_PICKUP_NOT_DELETABLE', TO_TIMESTAMP('2026-12-28 13:00:06','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReturnPickupNotDeletable'
 WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID = 546134)
 ;
 INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
@@ -37,7 +37,7 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546134
 ;
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-28 13:00:07','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'de_DE' AND AD_Message_ID = 546134
 ;
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Die Rückholung kann nicht gelöscht werden: nur eine offene Rückholung, die noch nie an Connect-Transport übermittelt wurde, kann gelöscht werden.', Updated = TO_TIMESTAMP('2026-12-28 13:00:08','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'de_CH' AND AD_Message_ID = 546134
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Die Rückholung kann nicht gelöscht werden. Nur eine offene Rückholung, die noch nie an Connect-Transport übermittelt wurde, kann gelöscht werden.', Updated = TO_TIMESTAMP('2026-12-28 13:00:08','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'de_CH' AND AD_Message_ID = 546134
 ;
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The return pickup cannot be deleted: only an open return pickup that was never sent to Connect-Transport can be deleted.', Updated = TO_TIMESTAMP('2026-12-28 13:00:09','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546134
 ;

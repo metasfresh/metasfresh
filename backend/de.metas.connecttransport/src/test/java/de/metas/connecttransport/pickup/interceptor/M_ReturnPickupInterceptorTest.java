@@ -189,6 +189,52 @@ class M_ReturnPickupInterceptorTest
 	}
 
 	@Test
+	void partnerChange_proposesTheShipToDefaultOfTheNewPartner()
+	{
+		final I_M_ReturnPickup pickup = newPickupNotSaved(tyre, "2");
+		final I_C_BPartner otherCustomer = bpartner("10002");
+		location(otherCustomer);
+		final I_C_BPartner_Location otherShipToDefault = location(otherCustomer);
+		otherShipToDefault.setIsShipToDefault(true);
+		saveRecord(otherShipToDefault);
+
+		pickup.setC_BPartner_ID(otherCustomer.getC_BPartner_ID());
+		interceptor.onPartnerChanged(pickup); // callout, as in the window
+
+		assertThat(pickup.getC_BPartner_Location_ID()).isEqualTo(otherShipToDefault.getC_BPartner_Location_ID());
+	}
+
+	@Test
+	void partnerChange_withoutShipToDefault_clearsTheAddressOfTheOldPartner()
+	{
+		final I_M_ReturnPickup pickup = newPickupNotSaved(tyre, "2");
+
+		pickup.setC_BPartner_ID(bpartner("10002").getC_BPartner_ID());
+		interceptor.onPartnerChanged(pickup);
+
+		assertThat(pickup.getC_BPartner_Location_ID()).isLessThanOrEqualTo(0);
+	}
+
+	@Test
+	void systemSaveOfSentPickup_keepsItsUom()
+	{
+		final I_M_ReturnPickup pickup = newPickup(tyre, "2");
+		pickup.setReturnPickupStatus(ReturnPickupStatus.SENT.getCode());
+		saveRecord(pickup);
+
+		// the product's stock UOM is changed later: a save of the send / result side does not rewrite the sent pickup's UOM
+		final I_C_UOM kilo = uom("kg");
+		tyre.setC_UOM_ID(kilo.getC_UOM_ID());
+		saveRecord(tyre);
+		final I_M_ReturnPickup reloaded = load(pickup.getM_ReturnPickup_ID(), I_M_ReturnPickup.class);
+		reloaded.setCT_StopKey("20261229-N-1-P-1");
+		saveRecord(reloaded);
+
+		refresh(reloaded);
+		assertThat(reloaded.getC_UOM_ID()).isEqualTo(pieces.getC_UOM_ID());
+	}
+
+	@Test
 	void deleteNeverSentOpen_allowed()
 	{
 		final I_M_ReturnPickup pickup = newPickup(tyre, "2");

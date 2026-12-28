@@ -132,10 +132,13 @@ public class CTEventApplierPickupTest
 		assertThat(pickup.getCT_StopKey()).as("a picked-up pickup keeps its key").isEqualTo(KEY);
 		assertThat(issues()).isZero();
 
-		// the same file again (a retry of the poller): nothing changes, no issue
+		// the same file again (a retry of the poller): nothing changes, not even saved again, no issue
+		final Timestamp updatedBefore = pickup.getUpdated();
+		SystemTime.setFixedTimeSource(SystemTime.asZonedDateTime().plusMinutes(5));
 		applier.apply(event("order_finished", "A", "100", T_EVENT));
 		refresh(pickup);
 		assertThat(pickup.getCT_ResultCode()).isEqualTo(100);
+		assertThat(pickup.getUpdated()).as("not saved again").isEqualTo(updatedBefore);
 		assertThat(issues()).isZero();
 
 		// a newer finish of the same stop: its code counts

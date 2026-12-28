@@ -51,6 +51,7 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -68,7 +69,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
-import javax.annotation.Nullable;
 
 /**
  * Applies the events of spec 1.9 ({@code order_finished}, {@code order_cancelled}, {@code tour_cancelled}, {@code tour_assigned}, {@code tour_finished}) to the
@@ -401,7 +401,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final ReturnPickupStatus status = ReturnPickupStatus.ofCode(pickup.getReturnPickupStatus());
 			if (eventType == CTEventType.ORDER_FINISHED && (status == ReturnPickupStatus.SENT || status == ReturnPickupStatus.PICKED_UP))
 			{
-				returnPickupRepository.markPickedUp(pickup, eventAt, resultCode);
+				returnPickupRepository.markPickedUp(pickup, eventAt, resultCode); // the same result again writes the same values: no change
 			}
 			else if (eventType.isCancel() && status == ReturnPickupStatus.SENT)
 			{

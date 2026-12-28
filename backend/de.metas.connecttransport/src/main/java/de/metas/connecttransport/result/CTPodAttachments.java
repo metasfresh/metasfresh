@@ -14,6 +14,7 @@ import lombok.NonNull;
 import lombok.ToString;
 import lombok.Value;
 import lombok.RequiredArgsConstructor;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Component;
 
@@ -55,12 +56,27 @@ public class CTPodAttachments
 	}
 
 	/**
-	 * Attaches the PDF as a document of the kind ({@link #DOC_POD} or {@link #DOC_DEPOT_POC}) to every record of the stop (its delivery plannings, or its
-	 * return pickups) that does not have it yet (same content).
+	 * Attaches the PDF as a document of the kind ({@link #DOC_POD} or {@link #DOC_DEPOT_POC}) to every delivery planning of the stop that does not
+	 * have it yet (same content).
 	 *
-	 * @return false if all records had it already
+	 * @return false if all plannings had it already
 	 */
-	public boolean attach(@NonNull final Collection<?> records, @NonNull final StopDocument document)
+	public boolean attach(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final StopDocument document)
+	{
+		return attachToRecords(plannings, document);
+	}
+
+	/**
+	 * Attaches the PDF of a pickup stop to every return pickup of the stop that does not have it yet (same content).
+	 *
+	 * @return false if all pickups had it already
+	 */
+	public boolean attachToReturnPickups(@NonNull final Collection<I_M_ReturnPickup> pickups, @NonNull final StopDocument document)
+	{
+		return attachToRecords(pickups, document);
+	}
+
+	private boolean attachToRecords(@NonNull final Collection<?> records, @NonNull final StopDocument document)
 	{
 		final String stopKey = document.getStopKey();
 		final String fileName = document.getFileName();
