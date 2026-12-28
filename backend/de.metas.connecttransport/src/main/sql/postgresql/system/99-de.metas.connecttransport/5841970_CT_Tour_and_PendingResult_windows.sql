@@ -9,8 +9,8 @@
 -- Both tabs are read-only and allow no new record, so a pending result cannot be deactivated or deleted from the window.
 -- One new AD_Column, virtual: CT_PendingResult.CT_Tour_ID, the tour of the stop of a waiting result (its active plannings by stop key), shown in the
 -- waiting-results window as a link to the tour window. The personal-data categories of CT_Tour.DriverName / DriverEMail ('P') are kept as they are.
--- The date-time columns of the tab Stopps get widget size M, so date and time fit in the grid.
--- CT_PendingResult gets an identifier column (CT_StopKey), so the breadcrumb of a waiting result is not empty.
+-- The date-time grid columns of the three tabs get widget size M, so date and time fit in the grid.
+-- CT_PendingResult gets identifier columns (CT_StopKey, EventTimestamp), so the breadcrumb of a waiting result is not empty.
 -- CT_Tour gets an identifier column (TourRef), because it is the target of the FK M_Delivery_Planning.CT_Tour_ID; IsSelectionColumn is set
 -- on CT_Tour.IsFinished (quick filter). The windows are the own windows of the two CT tables.
 -- Menu: folder 1000016 (Logistik), next to the delivery planning windows.
@@ -21,7 +21,7 @@
 --   AD_Window 542205, 542206; AD_Tab 549670, 549671, 549672; AD_UI_Section 548141, 548142, 548143
 --   AD_UI_Column 549932, 549933, 549934, 549935, 549936; AD_UI_ElementGroup 556075, 556076, 556077, 556078, 556079, 556080, 556081
 --   AD_Menu 542376, 542377; AD_Field and AD_UI_Element: one ID each, see the INSERTs (AD_Field 789614: the hidden link field CT_Tour_ID of tab Stopps)
---   AD_Column 594100 (CT_PendingResult.CT_Tour_ID, virtual), AD_Field 789615, AD_UI_Element 657064
+--   AD_Column 594100 (CT_PendingResult.CT_Tour_ID, virtual), AD_Field 789615, AD_UI_Element 657064, AD_SQLColumn_SourceTableColumn 540264
 -- Reused: the AD_Elements of the table columns.
 
 -- ============================================================================
@@ -586,6 +586,7 @@ DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789614
 ;
 -- ============================================================================
 -- AD_Column 594100: CT_PendingResult.CT_Tour_ID, virtual (the tour of the stop of the waiting result; index m_delivery_planning_ct_stopkey_upper_rundate)
+-- Not lazy-loaded (IsLazyLoading N): the column is shown in the grid of the waiting results; one index probe per row.
 -- ============================================================================
 INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy,
                        AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength,
@@ -597,7 +598,15 @@ VALUES (594100 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 15:01:09'
         'N', 'N', 'N', 'N', 'N', 'N', NULL,
         'N', 'N', 'N', 'N',
         NULL, 'de.metas.connecttransport', 'NP', 0, 'N', 'XX',
-        '(SELECT MAX(dp.CT_Tour_ID) FROM M_Delivery_Planning dp WHERE UPPER(dp.CT_StopKey) = UPPER(CT_PendingResult.CT_StopKey) AND dp.IsActive = ''Y'')')
+        '(select max(dp.ct_tour_id) from m_delivery_planning dp where upper(dp.ct_stopkey) = upper(CT_PendingResult.CT_StopKey) and dp.isactive = ''Y'')')
+;
+-- Source table of the virtual column: a change of a planning refreshes the waiting results of its stop (the two are linked by the stop key only, no FK)
+INSERT INTO AD_SQLColumn_SourceTableColumn (AD_SQLColumn_SourceTableColumn_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy,
+                                            AD_Table_ID, AD_Column_ID, Source_Table_ID, Source_Column_ID, FetchTargetRecordsMethod, Link_Column_ID,
+                                            SQL_GetTargetRecordIdBySourceRecordId)
+VALUES (540264 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 15:01:10', 'YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 15:01:10', 'YYYY-MM-DD HH24:MI:SS'), 100,
+        542667, 594100, 542259, 594026, 'S', NULL,
+        'select r.ct_pendingresult_id from ct_pendingresult r inner join m_delivery_planning dp on upper(dp.ct_stopkey) = upper(r.ct_stopkey) where dp.m_delivery_planning_id = @Record_ID/-1@')
 ;
 INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy, IsActive)
 SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
@@ -760,9 +769,12 @@ WHERE AD_Column_ID = 594021 /* CT_Tour.TourRef */
 UPDATE AD_Column SET IsSelectionColumn = 'Y', Updated = TO_TIMESTAMP('2026-12-22 15:01:28', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Table_ID = 542666 AND ColumnName = 'IsFinished'
 ;
--- Identifier of CT_PendingResult (existing column): the stop key, so the record breadcrumb shows it
+-- Identifier of CT_PendingResult (existing columns): the stop key and the event time (a stop can have more than one waiting result), so the record breadcrumb shows them
 UPDATE AD_Column SET IsIdentifier = 'Y', SeqNo = 10, Updated = TO_TIMESTAMP('2026-12-22 15:01:28', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Column_ID = 594042 /* CT_PendingResult.CT_StopKey */
+;
+UPDATE AD_Column SET IsIdentifier = 'Y', SeqNo = 20, Updated = TO_TIMESTAMP('2026-12-22 15:01:28', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Column_ID = 594043 /* CT_PendingResult.EventTimestamp */
 ;
 -- ============================================================================
 -- UI layout
@@ -899,10 +911,6 @@ VALUES (0, 789574, 0, 549671, 556078, 657026 /*From ID Server*/, 'F', TO_TIMESTA
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789575, 0, 549671, 556078, 657027 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:43', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'N', 'N', 'Mandant', 140, 0, 0, TO_TIMESTAMP('2026-12-22 15:02:44', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
--- the date-time columns of the tab Stopps: widget size M (without one, a date-time column gets the narrowest grid column and the time is cut off)
-UPDATE AD_UI_Element SET WidgetSize = 'M', Updated = TO_TIMESTAMP('2026-12-22 15:02:44', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_UI_Element_ID IN (657019, 657020, 657022, 657023, 657024) /* CT_ETA_Arrived, CT_ETA_Done, CT_ResultAt, CT_AssignedReceivedAt, CT_LastEventAt */
-;
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789576, 0, 549672, 556079, 657028 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:45', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'Y', 'N', 'CT-Stopp-Schlüssel', 10, 10, 0, TO_TIMESTAMP('2026-12-22 15:02:46', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
@@ -929,6 +937,12 @@ VALUES (0, 789582, 0, 549672, 556081, 657034 /*From ID Server*/, 'F', TO_TIMESTA
 ;
 INSERT INTO AD_UI_Element (AD_Client_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, AD_UI_ElementGroup_ID, AD_UI_Element_ID, AD_UI_ElementType, Created, CreatedBy, IsActive, IsAdvancedField, IsDisplayed, IsDisplayedGrid, IsDisplayed_SideList, Name, SeqNo, SeqNoGrid, SeqNo_SideList, Updated, UpdatedBy)
 VALUES (0, 789583, 0, 549672, 556081, 657035 /*From ID Server*/, 'F', TO_TIMESTAMP('2026-12-22 15:02:59', 'YYYY-MM-DD HH24:MI:SS'), 100, 'Y', 'N', 'Y', 'N', 'N', 'Mandant', 20, 0, 0, TO_TIMESTAMP('2026-12-22 15:03:00', 'YYYY-MM-DD HH24:MI:SS'), 100)
+;
+-- the date-time grid columns of the three tabs: widget size M (without one, a date-time column gets the narrowest grid column and the time is cut off)
+UPDATE AD_UI_Element SET WidgetSize = 'M', Updated = TO_TIMESTAMP('2026-12-22 15:03:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_UI_Element_ID IN (657006 /* CT_Tour.TourStart */,
+                           657019, 657020, 657022, 657023, 657024 /* Stopps: CT_ETA_Arrived, CT_ETA_Done, CT_ResultAt, CT_AssignedReceivedAt, CT_LastEventAt */,
+                           657029, 657030 /* CT_PendingResult.EventTimestamp, ReceivedAt */)
 ;
 -- ============================================================================
 -- AD_Menu + tree placement (folder 1000016 Logistik)
