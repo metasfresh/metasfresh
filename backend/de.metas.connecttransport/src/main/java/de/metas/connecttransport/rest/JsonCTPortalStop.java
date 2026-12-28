@@ -1,0 +1,50 @@
+package de.metas.connecttransport.rest;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.google.common.collect.ImmutableList;
+import lombok.Builder;
+import lombok.NonNull;
+import lombok.Singular;
+import lombok.Value;
+import lombok.extern.jackson.Jacksonized;
+
+import javax.annotation.Nullable;
+import java.time.Instant;
+import java.time.LocalDate;
+
+/**
+ * A delivery (stop) of a sales order as Connect-Transport reported it, with the products of this order on it. An entry without {@code orderKey} is the part of
+ * the order that is on no stop now: not sent yet, or back after a red stop (then with the result of that stop) until the next run takes it.
+ */
+@Value
+@Builder
+@Jacksonized
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class JsonCTPortalStop
+{
+	/** the stop key metasfresh sent as {@code ORDER_KEY} (without the {@code A_}/{@code Z_} prefix); the key of the proof-of-delivery download */
+	@Nullable String orderKey;
+	@Nullable LocalDate runDate;
+	@Nullable LocalDate deliveryDate;
+	/** empty if the order part was never sent */
+	@Nullable JsonCTPortalStopStatus status;
+	/** the Connect-Transport tour ({@code TOUR_REF}) of the last {@code tour_assigned} */
+	@Nullable String tourRef;
+	/** the position of the stop on its tour ({@code NR}) */
+	@Nullable Integer stopNo;
+	/** {@code ETA_ARRIVED} of the last {@code tour_assigned} */
+	@Nullable Instant expectedArrival;
+	/** {@code ETA_DONE} of the last {@code tour_assigned} */
+	@Nullable Instant expectedDone;
+	/** {@code ORDER_RESULT_CODE} of the last result */
+	@Nullable Integer resultCode;
+	/** the text of the result code as spec 1.9 lists it; empty for a code not in the list */
+	@Nullable String resultCodeText;
+	/** when the stop was finished or cancelled */
+	@Nullable Instant resultAt;
+	/** the delivery note of the last result (result, time, the driver's text, signee), as attached to the shipment */
+	@Nullable String deliveryNote;
+	/** true if the proof-of-delivery PDF can be downloaded with {@code orderKey} */
+	boolean proofOfDeliveryAvailable;
+	@NonNull @Singular ImmutableList<JsonCTPortalProduct> products;
+}
