@@ -16,6 +16,7 @@ import de.metas.location.LocationId;
 import de.metas.order.OrderLineId;
 import de.metas.product.ProductId;
 import de.metas.tourplanning.model.TourId;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
@@ -349,6 +350,7 @@ public class CTStopJsonMapper
 	/** An order line item has its shipment schedule (product, price, end customer reference); a return pickup item has only its product. */
 	private static JsonCTStopItem toJson(final CTStopItem item, final CTStopsMasterData masterData)
 	{
+		Check.assume(!item.getItemRef().isPickup() || item.getProductId() != null, "the return pickup item {} names its product", item);
 		final I_M_ShipmentSchedule schedule = item.getItemRef().isPickup() ? null : masterData.getSchedules().get(item.getShipmentScheduleId());
 		final ProductId productId = item.getProductId() != null ? item.getProductId() : ProductId.ofRepoId(schedule.getM_Product_ID());
 		final I_M_Product product = masterData.getProducts().get(productId);
