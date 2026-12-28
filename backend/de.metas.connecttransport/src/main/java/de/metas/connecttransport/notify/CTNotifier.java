@@ -42,8 +42,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
  * ({@code AD_Message}) in the notification group {@code de.metas.connecttransport}, to the users of every role that contains the group (and the
- * group's CC users); the role's notification type (notice or e-mail) applies. When no role contains the group, a warning is logged and only the
- * {@code AD_Issue} remains; a notification problem never propagates to the caller. A refused run
+ * group's CC users); the role's notification type (notice or e-mail) applies. When no role contains the group, a warning is logged and no role
+ * user is notified (the {@code AD_Issue}, if the notice writes one, stays); a notification problem never propagates to the caller. A refused run
  * is reported only once per run and slot ({@link #notifyRunDeliveryDateTaken}).
  * <p>
  * What was already notified is remembered per server, in memory, for a limited time each (accepted limit: a restart forgets it, so a notice can
