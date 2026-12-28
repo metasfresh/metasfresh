@@ -187,6 +187,38 @@ public class CTTourLabelServiceTest
 		assertThat(allLabels()).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isEqualTo(1));
 	}
 
+	/** picking started before the assignment, then its job was voided: the labels created at the job start do not print at the assignment */
+	@Test
+	public void pickingJobVoidedBeforeTheAssignment_noPrintAtTheAssignment()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, null, 0, "P-100", "Winterreifen", "2", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
+		service.onPickingStarted(scheduleIds(planning1));
+		voidAllPickingJobs();
+
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		Mockito.verifyZeroInteractions(printer);
+	}
+
+	/** a manual print that failed leaves labels never printed; without a picking job, a later assignment of the stop does not print them */
+	@Test
+	public void failedManualPrint_noPickingJob_noPrintAtTheNextAssignment()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+		Mockito.doThrow(new RuntimeException("printer offline")).when(printer).print(any());
+		assertThatThrownBy(() -> service.printTour(CTTourId.ofRepoId(tour.getCT_Tour_ID())));
+		Mockito.reset(printer);
+
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		Mockito.verifyZeroInteractions(printer);
+	}
+
 	/** the stop moved while its labels were rendered: the labels printed with the old position stay due, the dispatcher is told */
 	@Test
 	public void stopMovedDuringThePrint_labelStaysDue_andOutdatedNotice()
@@ -417,6 +449,14 @@ public class CTTourLabelServiceTest
 	{
 		Services.get(IQueryBL.class).createQueryBuilder(I_M_Picking_Job.class).create().list(I_M_Picking_Job.class).forEach(job -> {
 			job.setDocStatus(X_M_Picking_Job.DOCSTATUS_Completed);
+			saveRecord(job);
+		});
+	}
+
+	private static void voidAllPickingJobs()
+	{
+		Services.get(IQueryBL.class).createQueryBuilder(I_M_Picking_Job.class).create().list(I_M_Picking_Job.class).forEach(job -> {
+			job.setDocStatus(X_M_Picking_Job.DOCSTATUS_Voided);
 			saveRecord(job);
 		});
 	}

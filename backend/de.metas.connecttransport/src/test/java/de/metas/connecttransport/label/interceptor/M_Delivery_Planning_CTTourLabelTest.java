@@ -65,9 +65,12 @@ public class M_Delivery_Planning_CTTourLabelTest
 		assertThat(label.getDocumentNo()).isEqualTo("T" + planning.getM_Delivery_Planning_ID() + "-1");
 	}
 
-	/** the planning leaves its run before its labels were printed (labels created at a job start): those labels are removed */
+	/**
+	 * the planning leaves its run before its labels were printed (labels created at a job start): the labels stay with their IDs, a paper label
+	 * printed meanwhile keeps its record; whether they print at the next assignment depends on the picking job of the planning
+	 */
 	@Test
-	public void planningLeavingItsRun_neverPrintedLabelsRemoved()
+	public void planningLeavingItsRun_neverPrintedLabelsStay()
 	{
 		final I_M_Delivery_Planning planning = planning();
 		planning.setCT_StopKey("20270118-N-0001");
@@ -77,7 +80,7 @@ public class M_Delivery_Planning_CTTourLabelTest
 		planning.setCT_StopKey(null);
 		saveRecord(planning);
 
-		assertThat(labelsOf(planning)).isZero();
+		assertThat(labelsOf(planning)).isEqualTo(1);
 	}
 
 	/** a move to another tour keeps the labels printed: the dispatcher gets the "labels outdated" notice instead */

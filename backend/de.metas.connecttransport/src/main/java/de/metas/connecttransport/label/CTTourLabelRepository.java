@@ -86,16 +86,6 @@ public class CTTourLabelRepository
 				.execute();
 	}
 
-	/** Deletes the labels of the planning that were never printed (in the planning's transaction). */
-	public void deleteNeverPrinted(@NonNull final I_M_Delivery_Planning planning)
-	{
-		queryBL.createQueryBuilder(I_CT_TourLabel.class, planning)
-				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_M_Delivery_Planning_ID, planning.getM_Delivery_Planning_ID())
-				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_CT_PrintCount, 0)
-				.create()
-				.deleteDirectly();
-	}
-
 	/** Deletes the tour labels of the given planning, in the planning's transaction. */
 	public void deleteLabelsOf(@NonNull final I_M_Delivery_Planning planning)
 	{
@@ -109,7 +99,22 @@ public class CTTourLabelRepository
 	 * @return the given shipment schedules that are being picked now: they have a line in a picking job that is neither completed (an earlier
 	 * delivery) nor voided (aborted)
 	 */
+	/** @return the given schedules that are in a picking job that is not voided (in progress or completed) */
+	public ImmutableSet<ShipmentScheduleId> getScheduleIdsWithPickingJob(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
+	{
+		return getScheduleIdsInPickingJob(scheduleIds, ImmutableList.of(X_M_Picking_Job.DOCSTATUS_Voided));
+	}
+
 	public ImmutableSet<ShipmentScheduleId> getScheduleIdsInOpenPickingJob(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
+	{
+		if (scheduleIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+		return getScheduleIdsInPickingJob(scheduleIds, ImmutableList.of(X_M_Picking_Job.DOCSTATUS_Completed, X_M_Picking_Job.DOCSTATUS_Voided));
+	}
+
+	private ImmutableSet<ShipmentScheduleId> getScheduleIdsInPickingJob(@NonNull final Collection<ShipmentScheduleId> scheduleIds, @NonNull final List<String> excludedDocStatuses)
 	{
 		if (scheduleIds.isEmpty())
 		{
@@ -120,7 +125,7 @@ public class CTTourLabelRepository
 				.addInArrayFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, scheduleIds)
 				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_Picking_Job_ID, I_M_Picking_Job.COLUMNNAME_M_Picking_Job_ID,
 						queryBL.createQueryBuilder(I_M_Picking_Job.class)
-								.addNotInArrayFilter(I_M_Picking_Job.COLUMNNAME_DocStatus, ImmutableList.of(X_M_Picking_Job.DOCSTATUS_Completed, X_M_Picking_Job.DOCSTATUS_Voided))
+								.addNotInArrayFilter(I_M_Picking_Job.COLUMNNAME_DocStatus, excludedDocStatuses)
 								.create())
 				.create()
 				.listDistinctAsImmutableSet(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, ShipmentScheduleId.class);

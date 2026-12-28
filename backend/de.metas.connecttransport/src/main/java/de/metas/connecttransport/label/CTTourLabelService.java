@@ -1,8 +1,8 @@
 package de.metas.connecttransport.label;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableListMultimap;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Multimaps;
 import de.metas.bpartner.BPartnerId;
@@ -162,10 +162,19 @@ public class CTTourLabelService
 		}
 	}
 
-	/** Labels created at a job start before the assignment and never printed: that picking belongs to this stop (an earlier delivery's labels were printed). */
+	/**
+	 * Labels never printed of plannings whose picking started (a job that is not voided, also a completed one): created at a job start before the
+	 * assignment, that picking belongs to this stop (an earlier delivery's labels were printed). Never-printed labels without such a job (a failed
+	 * manual print, a voided job) wait for the next picking.
+	 */
 	private boolean hasNeverPrintedLabels(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
-		return labelRepository.getByPlanningIds(plannings.stream().map(CTTourLabelService::planningId).collect(ImmutableSet.toImmutableSet()))
+		final ImmutableSet<ShipmentScheduleId> picked = labelRepository.getScheduleIdsWithPickingJob(getScheduleIds(plannings));
+		final ImmutableSet<DeliveryPlanningId> pickedPlanningIds = plannings.stream()
+				.filter(planning -> picked.contains(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID())))
+				.map(CTTourLabelService::planningId)
+				.collect(ImmutableSet.toImmutableSet());
+		return labelRepository.getByPlanningIds(pickedPlanningIds)
 				.stream()
 				.anyMatch(label -> label.getCT_PrintCount() == 0);
 	}
