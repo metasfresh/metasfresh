@@ -10,7 +10,8 @@ import javax.annotation.Nullable;
 import java.util.Map;
 
 /**
- * Runs an {@code AD_Process} as the back office would on one record of a window, e.g. a back-office action a mobile picking test depends on.
+ * Runs an {@code AD_Process} on one record, e.g. a back-office action a mobile picking test depends on. The process runs directly: its precondition,
+ * its dialog and the role's access to it are not checked.
  */
 @Value
 @Builder

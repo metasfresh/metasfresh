@@ -62,7 +62,7 @@ const openPickingLauncherFor = async (documentNo) => {
 };
 
 // noinspection JSUnusedLocalSymbols
-test('S34380_TC55: a Connect-Transport order is offered for picking only after the back office released it', async ({ page }) => {
+test('a Connect-Transport order is offered for picking only after the back office released it', async ({ page }) => {
     allure.epic('E0360: Transport (Extralogistik)');
     allure.feature('F29093: Tour');
     allure.tag('F29093');

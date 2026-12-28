@@ -1,12 +1,12 @@
 package de.metas.connecttransport.lock;
 
 import com.google.common.annotations.VisibleForTesting;
-import de.metas.connecttransport.CTBackOfficeComment;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.CTBackOfficeComment;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.result.CTEventApplier;

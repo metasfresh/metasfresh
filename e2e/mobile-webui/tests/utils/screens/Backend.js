@@ -342,8 +342,8 @@ export const Backend = {
     }),
 
     /**
-     * Runs a back-office process (AD_Process, by its value) on one record, as the back office would from a window,
-     * e.g. releasing a sales order for picking.
+     * Runs a back-office process (AD_Process, by its value) on one record, e.g. releasing a sales order for picking.
+     * The process runs directly: its precondition, its dialog and the role's access to it are not checked.
      *
      * @param {Object} args
      * @param {string} args.processValue - AD_Process.Value

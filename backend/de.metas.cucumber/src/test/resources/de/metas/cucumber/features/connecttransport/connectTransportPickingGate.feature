@@ -6,6 +6,7 @@ Feature: Connect-Transport picking gate - picking waits for the tour assignment 
   ## A Connect-Transport order is offered for picking (job list of mobile picking) and a picking job can start only when Connect-Transport's tour assignment
   ## (tour_assigned) for its stop was received after the run's final send, or when the back office released the order for picking by hand.
   ## A stop Connect-Transport reported delivered is not offered again. Orders of other shippers are not affected.
+  ## The manual release is tested by e2e/mobile-webui/tests/spec/picking/connectTransportPickingGate.spec.js.
   ## Run day in all scenarios: Monday 2026-11-23, cut-off 14:30, final send 14:40.
 
   Background:

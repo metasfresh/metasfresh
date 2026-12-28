@@ -107,7 +107,7 @@ public class CTCopyRulesTest
 				poInfo("M_Tour_Instance", 540108, "M_Tour_Instance_ID", ImmutableSet.of(), "CT_FinalSentAt"),
 				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsDeliveryDataLocked"),
 				poInfo("M_Delivery_Planning", 540110, "M_Delivery_Planning_ID", ImmutableSet.of(),
-						"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_ReEntryFromRunDate", "CT_ResultAt", "CT_ResultCode",
+						"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_PickingReleasedAt", "CT_ReEntryFromRunDate", "CT_ResultAt", "CT_ResultCode",
 						"CT_RunDate", "CT_Send_ID", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent"));
 		registerPOInfos(poInfos);
 
@@ -155,7 +155,7 @@ public class CTCopyRulesTest
 		assertReset(template("M_Tour_Instance"), "CT_FinalSentAt");
 		assertReset(template("M_ShipmentSchedule"), "IsDeliveryDataLocked");
 		assertReset(template("M_Delivery_Planning"),
-				"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_ReEntryFromRunDate", "CT_ResultAt", "CT_ResultCode",
+				"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_PickingReleasedAt", "CT_ReEntryFromRunDate", "CT_ResultAt", "CT_ResultCode",
 				"CT_RunDate", "CT_Send_ID", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent");
 	}
 
@@ -170,7 +170,7 @@ public class CTCopyRulesTest
 		assertThat(resetColumnsByTable.get("M_Tour_Instance")).containsExactly("CT_FinalSentAt");
 		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactly("IsDeliveryDataLocked");
 		assertThat(resetColumnsByTable.get("M_Delivery_Planning")).containsExactlyInAnyOrder(
-				"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_ReEntryFromRunDate", "CT_ResultAt", "CT_ResultCode",
+				"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_PickingReleasedAt", "CT_ReEntryFromRunDate", "CT_ResultAt", "CT_ResultCode",
 				"CT_RunDate", "CT_Send_ID", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent");
 	}
 
