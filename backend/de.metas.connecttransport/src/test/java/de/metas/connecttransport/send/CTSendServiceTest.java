@@ -14,6 +14,7 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
@@ -430,6 +431,61 @@ public class CTSendServiceTest
 		assertThat(currentPlanning(kept).getCT_StopKey()).isNotNull();
 	}
 
+	/** A dropped stop leaves the tour of its run as well: a tour left without a stop is deactivated, one that keeps another stop stays active. */
+	@Test
+	public void droppedStop_leavesItsTour_anEmptiedTourIsDeactivated()
+	{
+		final ScheduleBuilder kept = schedule();
+		final ScheduleBuilder dropped = schedule();
+		final ScheduleBuilder droppedToo = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final I_CT_Tour sharedTour = onNewTour(currentPlanning(dropped));
+		putOnTour(currentPlanning(kept), sharedTour);
+		final I_CT_Tour emptiedTour = onNewTour(currentPlanning(droppedToo));
+		dropped.closed(true);
+		droppedToo.closed(true);
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertLeftItsTour(currentPlanning(dropped));
+		assertLeftItsTour(currentPlanning(droppedToo));
+		assertThat(currentPlanning(kept).getCT_Tour_ID()).isEqualTo(sharedTour.getCT_Tour_ID());
+		assertThat(refreshed(sharedTour).isActive()).as("still has a stop").isTrue();
+		assertThat(refreshed(emptiedTour).isActive()).as("no stop left").isFalse();
+	}
+
+	/** A stop keyed for another run leaves the tour of the run it was on; that tour is deactivated once no stop is left on it. */
+	@Test
+	public void reSentForNextRun_leavesTheTourOfTheOldRun()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final I_CT_Tour oldTour = onNewTour(currentPlanning(s));
+
+		s.deliveryDate(TUE);
+		service.send(due(TUE, WED, CTTourType.NIGHT, false));
+
+		final I_M_Delivery_Planning resent = currentPlanning(s);
+		assertThat(TimeUtil.asLocalDate(resent.getCT_RunDate())).isEqualTo(TUE);
+		assertLeftItsTour(resent);
+		assertThat(refreshed(oldTour).isActive()).isFalse();
+	}
+
+	/** The same stop sent again in its run keeps its tour. */
+	@Test
+	public void reSentInTheSameRun_keepsItsTour()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final I_CT_Tour tour = onNewTour(currentPlanning(s));
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertThat(currentPlanning(s).getCT_Tour_ID()).isEqualTo(tour.getCT_Tour_ID());
+		assertThat(currentPlanning(s).getCT_StopSeqNo()).isEqualTo(3);
+		assertThat(refreshed(tour).isActive()).isTrue();
+	}
+
 	@Test
 	public void reSentForNextRun_startsWithoutTheOldStatus()
 	{
@@ -532,7 +588,7 @@ public class CTSendServiceTest
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		uploadResults.markFileSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository())).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		setStatus(delivered, CTPlanningStatus.DELIVERED);
 		closed.closed(true);
@@ -615,7 +671,7 @@ public class CTSendServiceTest
 		final ScheduleBuilder s = schedule();
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		uploadResults.markFileSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository())).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(s).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		assertThat(TimeUtil.asLocalDate(currentPlanning(s).getCT_ReEntryFromRunDate())).isEqualTo(MON);
 
@@ -637,7 +693,7 @@ public class CTSendServiceTest
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		assertThat(TimeUtil.asLocalDate(currentPlanning(released).getCT_RunDate())).as("keyed by the hourly send").isEqualTo(MON);
 
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()), new CTDeliveryPlanningRepository(), new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository())).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 
 		final CTSendResult laterHourly = service.send(due(MON, TUE, CTTourType.NIGHT, false));
@@ -1885,7 +1941,7 @@ public class CTSendServiceTest
 	/**
 	 * The run's only order drops to nothing to deliver after its final send was created but before the file was built (one file per slot,
 	 * the day run's send is created in between): the night run is empty in the file, so CT keeps the order it received before. The dispatcher
-	 * is told; the final send's success neither marks nor locks the order, and leaves no stop key on it.
+	 * is told; the final send's success neither marks nor locks the order, and leaves no stop key and no tour on it.
 	 */
 	@Test
 	public void runEmptiedBetweenSendAndExport_notifiesTheOrdersThatRemainInCT_andLeavesNoStaleKey()
@@ -1893,6 +1949,7 @@ public class CTSendServiceTest
 		final ScheduleBuilder night = schedule().orderNo("ORD-N");
 		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
+		final I_CT_Tour tour = onNewTour(currentPlanning(night)); // assigned by CT before the final send
 
 		Mockito.doAnswer(invocation -> {
 			final I_M_Tour_Instance tourInstance = invocation.getArgument(0);
@@ -1918,6 +1975,8 @@ public class CTSendServiceTest
 		final I_M_Delivery_Planning planning = currentPlanning(night);
 		assertThat(planning.isCT_FinalSent()).isFalse();
 		assertThat(planning.getCT_StopKey()).as("no stale key of the finally sent run").isNull();
+		assertLeftItsTour(planning);
+		assertThat(refreshed(tour).isActive()).as("no stop left").isFalse();
 		assertThat(refreshed(night.record).isDeliveryDataLocked()).isFalse();
 	}
 
@@ -2438,6 +2497,36 @@ public class CTSendServiceTest
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, tour.getM_Tour_ID())
 				.create()
 				.list(I_M_Tour_Instance.class);
+	}
+
+	/** The planning is on a new active CT tour, as a {@code tour_assigned} puts it (position 3, ETAs, time received). */
+	private static I_CT_Tour onNewTour(final I_M_Delivery_Planning planning)
+	{
+		final I_CT_Tour tour = newInstance(I_CT_Tour.class);
+		tour.setIsActive(true);
+		saveRecord(tour);
+		putOnTour(planning, tour);
+		return tour;
+	}
+
+	private static void putOnTour(final I_M_Delivery_Planning planning, final I_CT_Tour tour)
+	{
+		planning.setCT_Tour_ID(tour.getCT_Tour_ID());
+		planning.setCT_StopSeqNo(3);
+		planning.setCT_ETA_Arrived(TimeUtil.asTimestamp(TUE));
+		planning.setCT_ETA_Done(TimeUtil.asTimestamp(TUE));
+		planning.setCT_AssignedReceivedAt(TimeUtil.asTimestamp(MON));
+		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		saveRecord(planning);
+	}
+
+	private static void assertLeftItsTour(final I_M_Delivery_Planning planning)
+	{
+		assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
+		assertThat(planning.getCT_StopSeqNo()).isZero();
+		assertThat(planning.getCT_ETA_Arrived()).isNull();
+		assertThat(planning.getCT_ETA_Done()).isNull();
+		assertThat(planning.getCT_AssignedReceivedAt()).isNull();
 	}
 
 	private I_M_Delivery_Planning currentPlanning(final ScheduleBuilder s)

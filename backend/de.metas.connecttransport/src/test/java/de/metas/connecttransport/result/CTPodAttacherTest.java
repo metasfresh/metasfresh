@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.send.CTRunTours;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.attachments.AttachmentEntry;
@@ -108,7 +109,7 @@ public class CTPodAttacherTest
 		shipmentAttachmentService = new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter());
 		applier = new CTEventApplierImpl(
 				planningRepository,
-				new CTReEntryService(runLock, planningRepository, new CTTourRepository()),
+				new CTReEntryService(runLock, planningRepository, new CTRunTours(planningRepository, new CTTourRepository())),
 				runLock,
 				Mockito.mock(CTNotifier.class),
 				new CTTourRepository(),

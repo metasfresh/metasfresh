@@ -2,7 +2,9 @@ package de.metas.connecttransport.result;
 
 import de.metas.connecttransport.rest.JsonCTEvent;
 import lombok.NonNull;
+import org.compiere.model.I_M_Delivery_Planning;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -24,4 +26,13 @@ public interface CTEventApplier
 	 * arrived. Otherwise as {@link #apply(JsonCTEvent)}.
 	 */
 	void applyWithoutWaitingForPod(@NonNull JsonCTEvent event);
+
+	/**
+	 * Applies the finishes that wait for their proof of delivery of the stops of the given plannings, to all plannings of each such stop. For Connect-Transport a
+	 * stop with such a finish is delivered: a path that would take the stop off its run (and so send it again) calls this first, as a cancel and a newer
+	 * {@code tour_assigned} do, so that it finds the stop delivered. The caller holds the locks of the plannings' runs and reads them again if
+	 * {@link CTWaitingFinishesResult#isAnyWaiting()}.
+	 */
+	@NonNull
+	CTWaitingFinishesResult applyWaitingFinishesOfStops(@NonNull Collection<I_M_Delivery_Planning> plannings);
 }

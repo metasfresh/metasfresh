@@ -151,6 +151,32 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 	}
 
+	@Override
+	@NonNull
+	public CTWaitingFinishesResult applyWaitingFinishesOfStops(@NonNull final Collection<I_M_Delivery_Planning> plannings)
+	{
+		final ImmutableSet<String> stopKeys = plannings.stream()
+				.map(planning -> StringUtils.trimBlankToNull(planning.getCT_StopKey()))
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableSet<String> waitingStopKeys = pendingResultRepository.getStopKeysWithOpen(stopKeys);
+		final ImmutableSet.Builder<DeliveryPlanningId> unreadablePlanningIds = ImmutableSet.builder();
+		for (final String stopKey : waitingStopKeys)
+		{
+			final CTStopKey.Parts keyParts = CTStopKey.parse(stopKey).orElse(null);
+			if (keyParts == null)
+			{
+				continue; // not ours: a result is parked only for a key whose run date was read
+			}
+			final List<I_M_Delivery_Planning> stopPlannings = runLock.readStopPlanningsUnderRunLocks(keyParts.getRunDate(), stopKey);
+			if (!applyWaitingFinishes(stopPlannings, stopKey, null))
+			{
+				stopPlannings.forEach(planning -> unreadablePlanningIds.add(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())));
+			}
+		}
+		return new CTWaitingFinishesResult(!waitingStopKeys.isEmpty(), unreadablePlanningIds.build());
+	}
+
 	/** What the events of one batch share: the clock of the ETAs, and what is collected over all of them. */
 	@Value
 	private static class Batch
@@ -462,8 +488,9 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	/**
-	 * A finish that still waits for its PDF is a delivered stop for Connect-Transport: it is applied before a cancel or a newer {@code tour_assigned} is looked at,
-	 * so that the event finds the stop delivered (a delivered stop never re-enters and is not put on a tour again). Applied later, the finish would be older than
+	 * A finish that still waits for its PDF is a delivered stop for Connect-Transport: it is applied before a cancel, a newer {@code tour_assigned}, the nightly
+	 * re-entry or a back-office release ({@link #applyWaitingFinishesOfStops}) looks at the stop, so that it finds the stop delivered (a delivered stop never
+	 * re-enters and is not put on a tour again). Applied later, the finish would be older than
 	 * what the event left on the planning, and lost. The row is marked processed in the same transaction.
 	 *
 	 * @param onlyFinishedBefore if set, only finishes older than this time are applied: a finish that is not older than a {@code tour_assigned} is not lost by it
@@ -483,7 +510,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			}
 			catch (final RuntimeException ex)
 			{
-				reportIssue("event for stop " + stopKey + " not applied: its waiting result " + row.getCT_PendingResult_ID() + " cannot be read (" + ex + ")");
+				reportIssue("stop " + stopKey + ": its waiting result " + row.getCT_PendingResult_ID() + " cannot be read (" + ex + "); the stop may be delivered, so it is left as it is");
 				return false; // stays open
 			}
 			final Timestamp finishedAt = new Timestamp(finish.getEventTimestamp());
@@ -972,17 +999,16 @@ public class CTEventApplierImpl implements CTEventApplier
 		orderNos.forEach(orderNo -> notifier.notifyAfterPickingStarted(orderNo, lateChange.getChange(), lateChange.getDetail()));
 	}
 
-	/** An own key without a planning: an import error for the dispatcher only if metasfresh never issued the key; else an issue only. */
+	/**
+	 * An own key without a planning: an issue only, no notice for the dispatcher. A key metasfresh never issued is ignored without notice;
+	 * a key that a send issued stays known after a re-entry or re-keying cleared it from the planning: the event is late, not unknown.
+	 */
 	private void reportNoPlanning(final CTEventType eventType, final String stopKey)
 	{
 		final String text = "event " + eventType.getCode() + " for stop " + stopKey + " has no delivery planning";
-		// a key that a send issued stays known after a re-entry or re-keying cleared it from the planning: the event is late, not unknown
-		if (sendRepository.existsInSnapshotByStopKey(stopKey))
-		{
-			reportIssue(text + " (the key was issued by an earlier send, the stop is no longer planned under it)");
-			return;
-		}
-		notifier.notifyImportError(text);
+		reportIssue(text + (sendRepository.existsInSnapshotByStopKey(stopKey)
+				? " (the key was issued by an earlier send, the stop is no longer planned under it)"
+				: " (the key was never issued by metasfresh)"));
 	}
 
 	private void reportIssue(final String text)

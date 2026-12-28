@@ -5,6 +5,8 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.result.CTEventApplier;
+import de.metas.connecttransport.result.CTWaitingFinishesResult;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTPlanningStatus;
@@ -31,6 +33,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -41,7 +44,8 @@ import java.util.TreeSet;
  * {@code CT_DeliveryDate <= D - 1} for both tour types (night tour: the delivery date is the arrival morning X + 1, so the reset is in the night
  * of X + 2).
  * A planning that Connect-Transport reported as delivered is never reset; if its schedule is still open it is a <i>waiting remainder</i>
- * (until the back-office releases it). One notification lists the reset orders and the waiting remainders, when either list is not empty.
+ * (until the back-office releases it). A stop whose finish waits for its PDF counts as reported delivered: the finish is applied first
+ * ({@link CTEventApplier#applyWaitingFinishesOfStops}). One notification lists the reset orders and the waiting remainders, when either list is not empty.
  */
 @Service
 public class CTReEntryNightlyService
@@ -55,6 +59,7 @@ public class CTReEntryNightlyService
 	@NonNull private final CTNotifier notifier;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final CTEventApplier eventApplier;
 	@NonNull private final DeadlockRetryPolicy deadlockRetryPolicy;
 
 	@Autowired
@@ -63,9 +68,10 @@ public class CTReEntryNightlyService
 			@NonNull final CTReEntryService reEntryService,
 			@NonNull final CTNotifier notifier,
 			@NonNull final CTRunLock runLock,
-			@NonNull final CTDeliveryPlanningRepository planningRepository)
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final CTEventApplier eventApplier)
 	{
-		this(planningEnsurer, reEntryService, notifier, runLock, planningRepository, DeadlockRetryPolicy.DEFAULT);
+		this(planningEnsurer, reEntryService, notifier, runLock, planningRepository, eventApplier, DeadlockRetryPolicy.DEFAULT);
 	}
 
 	@VisibleForTesting
@@ -75,6 +81,7 @@ public class CTReEntryNightlyService
 			@NonNull final CTNotifier notifier,
 			@NonNull final CTRunLock runLock,
 			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final CTEventApplier eventApplier,
 			@NonNull final DeadlockRetryPolicy deadlockRetryPolicy)
 	{
 		this.planningEnsurer = planningEnsurer;
@@ -82,6 +89,7 @@ public class CTReEntryNightlyService
 		this.notifier = notifier;
 		this.runLock = runLock;
 		this.planningRepository = planningRepository;
+		this.eventApplier = eventApplier;
 		this.deadlockRetryPolicy = deadlockRetryPolicy;
 	}
 
@@ -101,7 +109,7 @@ public class CTReEntryNightlyService
 	private CTReEntryNightlyResult reEnterInTrx(final LocalDate today)
 	{
 		// decided under the locks of the runs of the plannings to reset: a release or a send of such a run that committed meanwhile is seen
-		final Candidates candidates = runLock.readUnderRunLocks(() -> retrieveCandidates(today), Candidates::getToReset);
+		final Candidates candidates = retrieveCandidatesWithoutWaitingFinishes(today);
 
 		final ImmutableList<DeliveryPlanningId> resetPlanningIds = candidates.getToReset().stream()
 				.map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
@@ -115,7 +123,23 @@ public class CTReEntryNightlyService
 		return new CTReEntryNightlyResult(resetPlanningIds.size(), candidates.getWaitingRemainderOrderNos().size());
 	}
 
-	private Candidates retrieveCandidates(final LocalDate today)
+	/**
+	 * A stop whose finish waits for its PDF is delivered for Connect-Transport and never re-enters: its finish is applied first, under the locks
+	 * of the runs, and the candidates are read again. A stop whose waiting finish cannot be read may be delivered: it is not reset.
+	 */
+	private Candidates retrieveCandidatesWithoutWaitingFinishes(final LocalDate today)
+	{
+		final Candidates candidates = runLock.readUnderRunLocks(() -> retrieveCandidates(today, ImmutableSet.of()), Candidates::getToReset);
+		final CTWaitingFinishesResult waitingFinishes = eventApplier.applyWaitingFinishesOfStops(candidates.getToReset());
+		if (!waitingFinishes.isAnyWaiting())
+		{
+			return candidates;
+		}
+		return runLock.readUnderRunLocks(() -> retrieveCandidates(today, waitingFinishes.getUnreadablePlanningIds()), Candidates::getToReset);
+	}
+
+	/** @param mayBeDelivered plannings not to reset: their stop has a waiting finish that cannot be read */
+	private Candidates retrieveCandidates(final LocalDate today, final Set<DeliveryPlanningId> mayBeDelivered)
 	{
 		final List<I_M_Delivery_Planning> finallySent = planningRepository.getFinallySentOfUnprocessedSchedules();
 		final List<I_M_Delivery_Planning> delivered = planningRepository.getDeliveredOfUnprocessedSchedules();
@@ -128,6 +152,7 @@ public class CTReEntryNightlyService
 			final I_M_ShipmentSchedule schedule = openSchedules.getScheduleIfOpenAndCurrent(planning);
 			if (schedule == null
 					|| CTPlanningStatus.isDeliveredCode(planning.getCT_Status())
+					|| mayBeDelivered.contains(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
 					|| !isDeliveryOver(planning, today))
 			{
 				continue;
