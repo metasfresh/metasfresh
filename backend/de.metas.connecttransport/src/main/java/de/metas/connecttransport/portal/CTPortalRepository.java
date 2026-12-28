@@ -5,7 +5,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.send.CTRun;
 import com.google.common.collect.ImmutableMap;
 import lombok.Value;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -136,17 +136,7 @@ public class CTPortalRepository
 		return rows.stream()
 				.collect(ImmutableSetMultimap.toImmutableSetMultimap(
 						row -> DeliveryPlanningId.ofRepoId(row.getM_Delivery_Planning_ID()),
-						row -> new SentStop(row.getCT_StopKey().trim(), getTourDay(sendsById.get(row.getCT_Send_ID())))));
-	}
-
-	/** the day the tour of the send drives: a night tour on the night of its run date, a day tour on the delivery date */
-	@NonNull
-	private static LocalDate getTourDay(@NonNull final I_CT_Send send)
-	{
-		final LocalDate runDate = TimeUtil.asLocalDate(send.getCT_RunDate());
-		return X_CT_Send.CT_TOURTYPE_Day.equals(send.getCT_TourType()) && send.getDeliveryDate() != null
-				? TimeUtil.asLocalDate(send.getDeliveryDate())
-				: runDate;
+						row -> new SentStop(row.getCT_StopKey().trim(), CTRun.ofSend(sendsById.get(row.getCT_Send_ID())).getTourDay())));
 	}
 
 	/** a key under which a planning went out in a final send, and the day its tour drives */
