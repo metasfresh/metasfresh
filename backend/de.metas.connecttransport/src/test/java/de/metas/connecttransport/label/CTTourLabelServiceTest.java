@@ -163,6 +163,30 @@ public class CTTourLabelServiceTest
 		assertThat(printedLabelIds()).hasSize(2);
 	}
 
+	/** a stop with an assigned and a not yet assigned planning: the assigned one prints at the job start, the other one at its assignment */
+	@Test
+	public void pickingStarted_stopPartlyAssigned_theUnassignedPlanningPrintsAtItsAssignment()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+		final I_M_Delivery_Planning planning2 = testData.planning(order2, 10, STOP_KEY, null, 0, "P-200", "Felge", "3", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning2);
+
+		service.onPickingStarted(scheduleIds(planning1, planning2));
+
+		assertThat(printedLabelIds()).hasSize(2);
+		assertThat(allLabels()).hasSize(2 + 3);
+		Mockito.verify(notifier).notifyLabelsWaitForTourAssignment("SO-2");
+
+		completeAllPickingJobs();
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning2);
+		assign(planning2, tour, 2);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning2, before)));
+
+		assertThat(printedLabelIds()).hasSize(2 + 3).doesNotHaveDuplicates();
+		assertThat(allLabels()).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isEqualTo(1));
+	}
+
 	/** the stop moved while its labels were rendered: the labels printed with the old position stay due, the dispatcher is told */
 	@Test
 	public void stopMovedDuringThePrint_labelStaysDue_andOutdatedNotice()
@@ -349,6 +373,21 @@ public class CTTourLabelServiceTest
 		final List<String> all = printedLabelIds();
 		assertThat(all).hasSize(5);
 		assertThat(all.get(4)).isEqualTo(labelId);
+	}
+
+	/** after a quantity cut, the label of a piece that is gone is no current label of the order */
+	@Test
+	public void reprintOneLabel_ofAPieceCutFromTheQuantity_fails()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		final String labelOfPiece4 = printedLabelIds().get(3);
+		planning1.setPlannedLoadedQuantity(new BigDecimal("2"));
+		saveRecord(planning1);
+
+		assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), labelOfPiece4))
+				.hasMessageContaining(CTTourLabelService.MSG_LabelNotOfOrder.toAD_Message());
+		assertThat(printedLabelIds()).hasSize(4);
 	}
 
 	@Test

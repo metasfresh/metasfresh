@@ -1,6 +1,7 @@
 package de.metas.connecttransport.label;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Multimaps;
@@ -115,10 +116,13 @@ public class CTTourLabelService
 				final List<I_M_Delivery_Planning> unassigned = started.stream().filter(planning -> !isAssigned(planning)).collect(ImmutableList.toImmutableList());
 				if (!unassigned.isEmpty())
 				{
-					trxManager.runInNewTrx(() -> {
-						runLock.readStopPlanningsUnderRunLocks(TimeUtil.asLocalDate(unassigned.get(0).getCT_RunDate()), Objects.requireNonNull(unassigned.get(0).getCT_StopKey()));
-						ensureLabels(unassigned);
-					});
+					final ImmutableSet<Integer> unassignedIds = unassigned.stream().map(I_M_Delivery_Planning::getM_Delivery_Planning_ID).collect(ImmutableSet.toImmutableSet());
+					trxManager.runInNewTrx(() -> ensureLabels(
+							// re-read under the lock: a planning that left the stop or got its assignment meanwhile gets no waiting labels here
+							runLock.readStopPlanningsUnderRunLocks(TimeUtil.asLocalDate(unassigned.get(0).getCT_RunDate()), Objects.requireNonNull(unassigned.get(0).getCT_StopKey()))
+									.stream()
+									.filter(planning -> unassignedIds.contains(planning.getM_Delivery_Planning_ID()) && !isAssigned(planning))
+									.collect(ImmutableList.toImmutableList())));
 					getOrderNos(unassigned).forEach(notifier::notifyLabelsWaitForTourAssignment);
 				}
 
@@ -274,10 +278,14 @@ public class CTTourLabelService
 				.collect(ImmutableList.toImmutableList());
 		if (labelId != null)
 		{
-			// checked before any label is created: a rejected reprint leaves nothing a later assignment would print
+			// checked before any label is created: a rejected reprint leaves nothing a later assignment would print.
+			// Only a label of a current piece: after a quantity cut, the labels of the pieces that are gone are no labels of the order any more
+			final ImmutableMap<Integer, Integer> piecesByPlanningId = plannings.stream()
+					.collect(ImmutableMap.toImmutableMap(I_M_Delivery_Planning::getM_Delivery_Planning_ID, CTTourLabelService::getPieces));
 			final List<I_CT_TourLabel> label = labelRepository.getByPlanningIds(plannings.stream().map(CTTourLabelService::planningId).collect(ImmutableSet.toImmutableSet()))
 					.stream()
 					.filter(existing -> labelId.equals(existing.getDocumentNo()))
+					.filter(existing -> existing.getCT_PieceNo() <= piecesByPlanningId.getOrDefault(existing.getM_Delivery_Planning_ID(), 0))
 					.collect(ImmutableList.toImmutableList());
 			if (label.isEmpty())
 			{
