@@ -2,7 +2,8 @@
 --
 -- Window 1 "Connect-Transport Tour" / "Connect-Transport tour": header tab over CT_Tour (read-only, filled by the feedback import) with a
 -- read-only grid sub-tab "Stopps" / "Stops" over M_Delivery_Planning, bound to the tour by its link column AD_Tab.AD_Column_ID = M_Delivery_Planning.CT_Tour_ID
--- (Parent_Column_ID stays NULL: the parent side is the key CT_Tour_ID). The link column needs a field on the tab, so the tab has a hidden field CT_Tour_ID.
+-- (Parent_Column_ID stays NULL: the parent side is the key CT_Tour_ID). As the other child tabs linked over a non-parent FK, the tab has a hidden field
+-- CT_Tour_ID for its link column.
 -- Window 2 "Connect-Transport wartende Ergebnisse" / "Connect-Transport waiting results": one read-only tab over CT_PendingResult
 -- (stop key, event time, received at, PDF file name, processed, active); the quick filter Processed defaults to No. EventPayload is not shown.
 -- Both tabs are read-only and allow no new record, so a pending result cannot be deactivated or deleted from the window.
