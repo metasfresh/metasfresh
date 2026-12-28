@@ -601,12 +601,13 @@ VALUES (594100 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 15:01:09'
         '(select max(dp.ct_tour_id) from m_delivery_planning dp where upper(dp.ct_stopkey) = upper(CT_PendingResult.CT_StopKey) and dp.isactive = ''Y'')')
 ;
 -- Source table of the virtual column: a change of a planning refreshes the waiting results of its stop (the two are linked by the stop key only, no FK)
+-- CT_PendingResult.CT_StopKey is stored upper-case (CTPendingResultRepository.normalize), so the plain index ct_pendingresult_stopkey serves the lookup
 INSERT INTO AD_SQLColumn_SourceTableColumn (AD_SQLColumn_SourceTableColumn_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy,
                                             AD_Table_ID, AD_Column_ID, Source_Table_ID, Source_Column_ID, FetchTargetRecordsMethod, Link_Column_ID,
                                             SQL_GetTargetRecordIdBySourceRecordId)
 VALUES (540264 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 15:01:10', 'YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 15:01:10', 'YYYY-MM-DD HH24:MI:SS'), 100,
         542667, 594100, 542259, 594026, 'S', NULL,
-        'select r.ct_pendingresult_id from ct_pendingresult r inner join m_delivery_planning dp on upper(dp.ct_stopkey) = upper(r.ct_stopkey) where dp.m_delivery_planning_id = @Record_ID/-1@')
+        'select r.ct_pendingresult_id from ct_pendingresult r inner join m_delivery_planning dp on r.ct_stopkey = upper(dp.ct_stopkey) where dp.m_delivery_planning_id = @Record_ID/-1@')
 ;
 INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy, IsActive)
 SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
