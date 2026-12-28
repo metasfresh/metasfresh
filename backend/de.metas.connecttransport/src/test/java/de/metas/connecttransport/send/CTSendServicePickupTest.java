@@ -307,10 +307,14 @@ public class CTSendServicePickupTest
 		final I_M_ReturnPickup sameRun = sentWith(pickup(noDeliveryAddress, "1"), MON, false);
 		final I_M_ReturnPickup sameRunFinal = sentWith(pickup(noDeliveryAddress, "1"), MON, true);
 		final I_M_ReturnPickup otherRun = sentWith(pickup(noDeliveryAddress, "1"), TUE, false);
+		final I_M_ReturnPickup sameRunDeactivated = sentWith(pickup(noDeliveryAddress, "1"), MON, false);
+		sameRunDeactivated.setIsActive(false);
+		saveRecord(sameRunDeactivated);
 
 		service.send(due(false));
 
 		assertLeftTheRun(sameRun);
+		assertLeftTheRun(sameRunDeactivated);
 		refresh(sameRunFinal);
 		assertThat(sameRunFinal.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
 		assertThat(sameRunFinal.getCT_StopKey()).isEqualTo("key");

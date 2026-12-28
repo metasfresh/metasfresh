@@ -1,7 +1,6 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
@@ -23,7 +22,9 @@ import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -65,7 +66,7 @@ public class CTPickupSelector
 					.sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID))
 					.collect(ImmutableList.toImmutableList());
 		}
-		return toLines(pickups, deliveryStopByLocation, dueSend);
+		return toLines(pickups, pickup -> deliveryStopByLocation.get(pickup.getC_BPartner_Location_ID()), loadDepots(deliveryStopByLocation.values()), dueSend);
 	}
 
 	/**
@@ -80,17 +81,43 @@ public class CTPickupSelector
 			@NonNull final CTDueSend dueSend,
 			@NonNull final List<CTStop> deliveryStops)
 	{
-		final ImmutableList.Builder<CTScheduleLine> lines = ImmutableList.builder();
-		for (final I_M_ReturnPickup pickup : pickupsOfSnapshot.stream().sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID)).collect(ImmutableList.toImmutableList()))
+		final ImmutableList<CTStop> stops = deliveryStops.stream().filter(stop -> stop.getDirection() == CTDirection.DELIVERY).collect(ImmutableList.toImmutableList());
+		final CTRecordsById<WarehouseId, I_M_Warehouse> depots = loadDepots(stops);
+		final Map<Integer, CTStop> stopByPickupId = new HashMap<>();
+		for (final I_M_ReturnPickup pickup : pickupsOfSnapshot)
 		{
-			deliveryStops.stream()
-					.filter(stop -> stop.getDirection() == CTDirection.DELIVERY && stop.getBpartnerLocationId().getRepoId() == pickup.getC_BPartner_Location_ID())
-					.map(stop -> toLines(ImmutableList.of(pickup), ImmutableMap.of(pickup.getC_BPartner_Location_ID(), stop), dueSend).get(0))
-					.filter(line -> CTStopBuilder.keyOf(line).getAsString().equalsIgnoreCase(pickup.getCT_StopKey()))
+			stops.stream()
+					.filter(stop -> stop.getBpartnerLocationId().getRepoId() == pickup.getC_BPartner_Location_ID())
+					.filter(stop -> pickupKeyOf(stop, depots).getAsString().equalsIgnoreCase(pickup.getCT_StopKey()))
 					.findFirst()
-					.ifPresent(lines::add);
+					.ifPresent(stop -> stopByPickupId.put(pickup.getM_ReturnPickup_ID(), stop));
 		}
-		return lines.build();
+		return toLines(
+				pickupsOfSnapshot.stream()
+						.filter(pickup -> stopByPickupId.containsKey(pickup.getM_ReturnPickup_ID()))
+						.sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID))
+						.collect(ImmutableList.toImmutableList()),
+				pickup -> stopByPickupId.get(pickup.getM_ReturnPickup_ID()),
+				depots,
+				dueSend);
+	}
+
+	/** @return the key a pickup at the stop's address gets with the stop's depot */
+	private static CTStopKey pickupKeyOf(@NonNull final CTStop deliveryStop, @NonNull final CTRecordsById<WarehouseId, I_M_Warehouse> depots)
+	{
+		return CTStopKey.of(deliveryStop.getRunDate(), deliveryStop.getTourType(), deliveryStop.getBpartnerLocationId(), CTDirection.PICKUP, carrierPlaceIdOf(deliveryStop, depots));
+	}
+
+	/** the delivery stop was built with its depot's place ID, so it is set */
+	private static String carrierPlaceIdOf(@NonNull final CTStop deliveryStop, @NonNull final CTRecordsById<WarehouseId, I_M_Warehouse> depots)
+	{
+		return Check.assumeNotNull(StringUtils.trimBlankToNull(depots.get(deliveryStop.getWarehouseId()).getCarrierPlaceId()),
+				"the depot {} of the delivery stop has a CarrierPlaceId", deliveryStop.getWarehouseId());
+	}
+
+	private CTRecordsById<WarehouseId, I_M_Warehouse> loadDepots(@NonNull final Collection<CTStop> deliveryStops)
+	{
+		return masterDataLoader.getWarehousesByIds(deliveryStops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()));
 	}
 
 	/** with two depots for one address: the stop of the lowest {@code M_Warehouse_ID} */
@@ -106,7 +133,8 @@ public class CTPickupSelector
 
 	private List<CTScheduleLine> toLines(
 			@NonNull final ImmutableList<I_M_ReturnPickup> pickups,
-			@NonNull final Map<Integer, CTStop> deliveryStopByLocation,
+			@NonNull final Function<I_M_ReturnPickup, CTStop> deliveryStopOfPickup,
+			@NonNull final CTRecordsById<WarehouseId, I_M_Warehouse> depots,
 			@NonNull final CTDueSend dueSend)
 	{
 		if (pickups.isEmpty())
@@ -118,11 +146,9 @@ public class CTPickupSelector
 				pickups.stream().map(pickup -> ProductId.ofRepoId(pickup.getM_Product_ID())).collect(ImmutableSet.toImmutableSet()));
 		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = masterDataLoader.getBPartnersByIds(
 				pickups.stream().map(pickup -> BPartnerId.ofRepoId(pickup.getC_BPartner_ID())).collect(ImmutableSet.toImmutableSet()));
-		final CTRecordsById<WarehouseId, I_M_Warehouse> depots = masterDataLoader.getWarehousesByIds(
-				deliveryStopByLocation.values().stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()));
 
 		return pickups.stream()
-				.map(pickup -> toLine(pickup, deliveryStopByLocation.get(pickup.getC_BPartner_Location_ID()), dueSend, products, bpartners, depots))
+				.map(pickup -> toLine(pickup, deliveryStopOfPickup.apply(pickup), dueSend, products, bpartners, depots))
 				.collect(ImmutableList.toImmutableList());
 	}
 
@@ -149,9 +175,7 @@ public class CTPickupSelector
 			@NonNull final CTRecordsById<BPartnerId, I_C_BPartner> bpartners,
 			@NonNull final CTRecordsById<WarehouseId, I_M_Warehouse> depots)
 	{
-		// the delivery stop of this depot was built with it, so it is set
-		final String ctPlaceId = Check.assumeNotNull(StringUtils.trimBlankToNull(depots.get(deliveryStop.getWarehouseId()).getCarrierPlaceId()),
-				"the depot {} of the delivery stop has a CarrierPlaceId", deliveryStop.getWarehouseId());
+		final String ctPlaceId = carrierPlaceIdOf(deliveryStop, depots);
 		final I_M_Product product = products.get(ProductId.ofRepoId(pickup.getM_Product_ID()));
 		final String pickupNo = "R" + pickup.getM_ReturnPickup_ID();
 		return CTScheduleLine.builder()
