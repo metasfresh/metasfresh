@@ -19,7 +19,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-28
 ;
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Die Rückholung ist nicht mehr offen: Geschäftspartner, Lieferadresse, Lieferposition, Produkt, Menge, Beschreibung und Aktiv können nicht mehr geändert werden.', Updated = TO_TIMESTAMP('2026-12-28 13:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'de_CH' AND AD_Message_ID = 546133
 ;
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The return pickup is no longer open: business partner, delivery address, shipment line, product, quantity, description and active can no longer be changed.', Updated = TO_TIMESTAMP('2026-12-28 13:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546133
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The return pickup is no longer open: business partner, delivery address, shipment line, product, quantity, description and the active flag can no longer be changed.', Updated = TO_TIMESTAMP('2026-12-28 13:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546133
 ;
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'L’enlèvement retour n’est plus ouvert : partenaire, adresse de livraison, ligne de livraison, produit, quantité, description et actif ne peuvent plus être modifiés.', Updated = TO_TIMESTAMP('2026-12-28 13:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546133
 ;

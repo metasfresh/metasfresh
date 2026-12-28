@@ -18,7 +18,8 @@ import { EvidenceCapture } from '../utils/EvidenceCapture';
 const WINDOW_ID = 542207;
 /** window "Produkt" */
 const PRODUCT_WINDOW_ID = 140;
-const ENTRY_COLUMNS = ['C_BPartner_ID', 'C_BPartner_Location_ID', 'M_InOutLine_ID', 'M_Product_ID', 'Qty', 'Description'];
+/** the columns that are read-only once the pickup is no longer open (an inactive pickup is in no file and gets no result) */
+const ENTRY_COLUMNS = ['C_BPartner_ID', 'C_BPartner_Location_ID', 'M_InOutLine_ID', 'M_Product_ID', 'Qty', 'Description', 'IsActive'];
 const GRID_COLUMNS = ['C_BPartner_ID', 'C_BPartner_Location_ID', 'M_Product_ID', 'Qty', 'C_UOM_ID', 'ReturnPickupStatus', 'AD_Org_ID'];
 const CANCEL_ACTION = 'action-M_ReturnPickup_Cancel';
 const GOODS_RECEIVED_ACTION = 'action-M_ReturnPickup_GoodsReceived';
@@ -205,10 +206,9 @@ test.describe('Return pickup window', () => {
         await expect(refusedItem).toHaveClass(/subheader-item-disabled/);
         await expect(refusedItem.locator('small')).toHaveText(`(${goodsReceived.disabledReason})`);
         await still('06-actions-menu.png', [page.getByTestId(CANCEL_ACTION), refusedItem]);
-
       });
 
-      await test.step('Cancel the newer pickup: cancelled, entry fields read-only', async () => {
+      await test.step('Cancel the newer pickup: cancelled, entry fields and the active flag read-only', async () => {
         await page.getByTestId(CANCEL_ACTION).click();
         const startButton = page.getByTestId('process-modal-start-button');
         await expect(startButton).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
