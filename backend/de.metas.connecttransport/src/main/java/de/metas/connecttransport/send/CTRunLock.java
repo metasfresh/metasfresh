@@ -21,8 +21,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The lock of a Connect-Transport run (its tour instance row, held until the end of the transaction): every writer of the run's plannings
- * and schedules takes it before reading them, so the writers of one run are serialised. Several runs are locked in ascending id order.
+ * The lock of a Connect-Transport run (its tour instance row, held until the end of the transaction): every writer of the run's plannings,
+ * schedules and return pickups takes it before reading them, so the writers of one run are serialised. Several runs are locked in ascending id order.
  * <p>
  * Lock order: {@code M_Tour} before {@code M_Tour_Instance}. Never lock {@code M_Tour} while holding a run lock
  * ({@link CTTourInstanceRepository#getOrCreateByRun} locks the run tour before the run is locked).
@@ -66,12 +66,26 @@ public class CTRunLock
 			@NonNull final Supplier<T> reader,
 			@NonNull final Function<T, ? extends Collection<I_M_Delivery_Planning>> planningsOf)
 	{
+		return readUnderRunLocksOfRuns(reader, state -> runsOfPlannings(planningsOf.apply(state)));
+	}
+
+	/**
+	 * Reads, locks the given runs of the read state and reads again until no unlocked run is concerned: the caller decides on state no send of
+	 * those runs can change. The runs of a read are locked in ascending tour instance id order.
+	 *
+	 * @param reader reads the state the caller decides on; called at least twice if anything is locked
+	 * @param runsOf the runs of that state that are to be locked, e.g. those of its return pickups ({@link CTRun#ofReturnPickupOrNull})
+	 */
+	public <T> T readUnderRunLocksOfRuns(
+			@NonNull final Supplier<T> reader,
+			@NonNull final Function<T, ? extends Collection<CTRun>> runsOf)
+	{
 		final Set<TourInstanceId> lockedTourInstanceIds = new HashSet<>();
 		while (true)
 		{
 			final T state = reader.get();
 
-			final ImmutableSortedSet<TourInstanceId> toLock = getTourInstanceIds(planningsOf.apply(state))
+			final ImmutableSortedSet<TourInstanceId> toLock = getTourInstanceIds(runsOf.apply(state))
 					.stream()
 					.filter(tourInstanceId -> !lockedTourInstanceIds.contains(tourInstanceId))
 					.collect(ImmutableSortedSet.toImmutableSortedSet(Comparator.comparingInt(TourInstanceId::getRepoId)));
@@ -91,13 +105,21 @@ public class CTRunLock
 		return readUnderRunLocks(() -> planningRepository.getByStopKey(runDate, stopKey), Function.identity());
 	}
 
-	private Set<TourInstanceId> getTourInstanceIds(final Collection<I_M_Delivery_Planning> plannings)
+	private static ImmutableSet<CTRun> runsOfPlannings(final Collection<I_M_Delivery_Planning> plannings)
 	{
-		final ImmutableSet<CTRun> runs = plannings.stream()
+		return plannings.stream()
 				.map(CTRun::ofPlanningOrNull)
 				.filter(Objects::nonNull)
 				.collect(ImmutableSet.toImmutableSet());
-		return tourInstanceRepository.getByRuns(runs)
+	}
+
+	private Set<TourInstanceId> getTourInstanceIds(final Collection<CTRun> runs)
+	{
+		if (runs.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+		return tourInstanceRepository.getByRuns(ImmutableSet.copyOf(runs))
 				.stream()
 				.map(tourInstance -> TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()))
 				.collect(ImmutableSet.toImmutableSet());

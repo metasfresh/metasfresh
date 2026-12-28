@@ -6,7 +6,10 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
+import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.inout.InOutId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ForUpdate;
@@ -17,6 +20,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -55,22 +59,28 @@ public class ReturnPickupRepository
 	}
 
 	/**
-	 * {@code SELECT … FOR NO KEY UPDATE} of the stored row: blocks until a concurrent writer of the pickup (e.g. a send) has committed and
-	 * returns its stored status, not the one of a record read before. The lock is held until the end of the current transaction.
+	 * @return the stored status, read under the row lock ({@link #getForUpdate}): after a concurrent send has committed, not the status of a
+	 * record read before
 	 */
 	@NonNull
 	public ReturnPickupStatus getStoredStatusForUpdate(@NonNull final ReturnPickupId id)
+	{
+		return ReturnPickupStatus.ofCode(getForUpdate(id).getReturnPickupStatus());
+	}
+
+	/**
+	 * {@code SELECT … FOR NO KEY UPDATE} of the stored row: blocks until a concurrent writer of the pickup has committed and returns the row as
+	 * it is stored then. The lock is held until the end of the current transaction.
+	 */
+	@NonNull
+	private I_M_ReturnPickup getForUpdate(@NonNull final ReturnPickupId id)
 	{
 		final I_M_ReturnPickup stored = queryBL.createQueryBuilder(I_M_ReturnPickup.class)
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID, id)
 				.create()
 				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
 				.firstOnly(I_M_ReturnPickup.class);
-		if (stored == null)
-		{
-			throwNotFound(id);
-		}
-		return ReturnPickupStatus.ofCode(stored.getReturnPickupStatus());
+		return stored != null ? stored : throwNotFound(id);
 	}
 
 	/** @return the active pickups a send may take: open ones, and sent ones whose run was not finally sent */
@@ -120,6 +130,84 @@ public class ReturnPickupRepository
 				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_M_ReturnPickup_ID, id)
 				.create()
 				.anyMatch();
+	}
+
+	/**
+	 * Keys the pickup into the run's send (decision 4), compare-and-set on the stored row under its row lock: only if the row was not changed
+	 * since it was selected ({@code Updated}) and its stored status is open, sent with the same run, or sent with an earlier run that was not
+	 * finally sent. Sets the status, key, run and delivery date and tour type; clears the re-entry run date and the final flag.
+	 *
+	 * @return {@code false} if the pickup was left as it is (the caller leaves it out of the file)
+	 */
+	public boolean markSent(
+			@NonNull final ReturnPickupId id,
+			@NonNull final Timestamp updatedAsRead,
+			@NonNull final CTStopKey stopKey,
+			@NonNull final CTRun run)
+	{
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		if (!updatedAsRead.equals(stored.getUpdated()) || !isSendable(stored, run))
+		{
+			return false;
+		}
+
+		stored.setReturnPickupStatus(ReturnPickupStatus.SENT.getCode());
+		stored.setCT_StopKey(stopKey.getAsString());
+		stored.setCT_RunDate(TimeUtil.asTimestamp(run.getRunDate()));
+		stored.setCT_DeliveryDate(TimeUtil.asTimestamp(run.getDeliveryDate()));
+		stored.setCT_TourType(run.getTourType().getCode());
+		stored.setCT_ReEntryFromRunDate(null);
+		stored.setIsCT_FinalSent(false);
+		save(stored);
+		return true;
+	}
+
+	private static boolean isSendable(@NonNull final I_M_ReturnPickup stored, @NonNull final CTRun run)
+	{
+		final ReturnPickupStatus status = ReturnPickupStatus.ofCode(stored.getReturnPickupStatus());
+		if (status == ReturnPickupStatus.OPEN)
+		{
+			return true;
+		}
+		if (status != ReturnPickupStatus.SENT)
+		{
+			return false;
+		}
+		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
+		if (storedRun == null)
+		{
+			return false;
+		}
+		return storedRun.isSameRun(run)
+				|| (storedRun.getRunDate().isBefore(run.getRunDate()) && !stored.isCT_FinalSent());
+	}
+
+	/** Cancels the pickup if its stored status is the expected one: status cancelled, key cleared (the next file of its run leaves it out). */
+	public boolean markCancelled(@NonNull final ReturnPickupId id, @NonNull final ReturnPickupStatus expectedStatus)
+	{
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus()))
+		{
+			return false;
+		}
+		stored.setReturnPickupStatus(ReturnPickupStatus.CANCELLED.getCode());
+		stored.setCT_StopKey(null);
+		save(stored);
+		return true;
+	}
+
+	/** Marks the pickup received with the created customer return if its stored status is the expected one. */
+	public boolean markReceived(@NonNull final ReturnPickupId id, @NonNull final ReturnPickupStatus expectedStatus, @NonNull final InOutId customerReturnId)
+	{
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus()))
+		{
+			return false;
+		}
+		stored.setReturnPickupStatus(ReturnPickupStatus.RECEIVED.getCode());
+		stored.setReturn_InOut_ID(customerReturnId.getRepoId());
+		save(stored);
+		return true;
 	}
 
 	public void save(@NonNull final I_M_ReturnPickup pickup)

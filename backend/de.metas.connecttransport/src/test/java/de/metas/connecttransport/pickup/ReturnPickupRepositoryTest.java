@@ -2,13 +2,21 @@ package de.metas.connecttransport.pickup;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
+import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.inout.InOutId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.LocalDate;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -19,13 +27,24 @@ class ReturnPickupRepositoryTest
 {
 	private static final LocalDate RUN_DATE = LocalDate.of(2026, 12, 28);
 
+	private static final CTRun RUN = CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1));
+	private static final CTStopKey KEY = CTStopKey.ofString("20261229-N-4711-P-Kirchberg");
+
 	private ReturnPickupRepository repository;
+	private Instant now = Instant.parse("2026-12-28T10:00:00Z");
 
 	@BeforeEach
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		SystemTime.setFixedTimeSource(now.atZone(ZoneId.of("Europe/Berlin")));
 		repository = new ReturnPickupRepository();
+	}
+
+	@AfterEach
+	void afterEach()
+	{
+		SystemTime.resetTimeSource();
 	}
 
 	@Test
@@ -41,6 +60,150 @@ class ReturnPickupRepositoryTest
 		assertThat(repository.getByStopKey(RUN_DATE.minusDays(1), "20261229-N-4711-P-Kirchberg"))
 				.extracting(I_M_ReturnPickup::getM_ReturnPickup_ID)
 				.containsExactly(sameKeyOtherRun.getM_ReturnPickup_ID());
+	}
+
+	@Test
+	void markSent_skipsCancelled()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.CANCELLED);
+
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isFalse();
+
+		final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
+		assertThat(stored.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.CANCELLED.getCode());
+		assertThat(stored.getCT_StopKey()).isNull();
+	}
+
+	@Test
+	void markSent_fromOpenOrSentOfSameRun()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+		final I_M_ReturnPickup sent = repository.getById(idOf(pickup));
+		assertSentWith(sent, KEY, RUN);
+
+		// a later send of the same run (another delivery stop key, e.g. after a re-grouping) keys it again
+		advanceClock();
+		final CTStopKey otherKey = CTStopKey.ofString("20261229-N-4711-P-Kirchberg2");
+		assertThat(repository.markSent(idOf(sent), sent.getUpdated(), otherKey, RUN)).isTrue();
+		assertSentWith(repository.getById(idOf(pickup)), otherKey, RUN);
+
+		// the same run with another tour type is another run
+		final I_M_ReturnPickup again = repository.getById(idOf(pickup));
+		assertThat(repository.markSent(idOf(again), again.getUpdated(), KEY, CTRun.of(RUN_DATE, CTTourType.DAY, RUN_DATE))).isFalse();
+	}
+
+	@Test
+	void markSent_fromSentOfEarlierNotFinalRun()
+	{
+		final CTRun earlierRun = CTRun.of(RUN_DATE.minusDays(1), CTTourType.NIGHT, RUN_DATE);
+		final I_M_ReturnPickup notFinal = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(notFinal), notFinal.getUpdated(), KEY, earlierRun)).isTrue();
+		final I_M_ReturnPickup final_ = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(final_), final_.getUpdated(), KEY, earlierRun)).isTrue();
+		final I_M_ReturnPickup finalStored = repository.getById(idOf(final_));
+		finalStored.setIsCT_FinalSent(true);
+		saveRecord(finalStored);
+		advanceClock();
+
+		final I_M_ReturnPickup notFinalStored = repository.getById(idOf(notFinal));
+		assertThat(repository.markSent(idOf(notFinalStored), notFinalStored.getUpdated(), KEY, RUN)).isTrue();
+		assertSentWith(repository.getById(idOf(notFinal)), KEY, RUN);
+
+		final I_M_ReturnPickup finalReloaded = repository.getById(idOf(final_));
+		assertThat(repository.markSent(idOf(finalReloaded), finalReloaded.getUpdated(), KEY, RUN)).as("the earlier run was finally sent").isFalse();
+
+		// a later run is not an earlier one
+		final I_M_ReturnPickup laterKeyed = repository.getById(idOf(notFinal));
+		assertThat(repository.markSent(idOf(laterKeyed), laterKeyed.getUpdated(), KEY, earlierRun)).isFalse();
+	}
+
+	@Test
+	void markSent_rowChangedAfterSelection_false()
+	{
+		final I_M_ReturnPickup selected = pickupInStatus(ReturnPickupStatus.OPEN);
+		final Timestamp updatedAsRead = selected.getUpdated();
+
+		advanceClock();
+		final I_M_ReturnPickup editedMeanwhile = repository.getById(idOf(selected));
+		editedMeanwhile.setQty(new BigDecimal("3"));
+		saveRecord(editedMeanwhile);
+
+		assertThat(repository.markSent(idOf(selected), updatedAsRead, KEY, RUN)).isFalse();
+		assertThat(repository.getById(idOf(selected)).getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
+	}
+
+	@Test
+	void markSent_clearsReEntryFromRunDateAndFinalFlag()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		pickup.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(RUN_DATE.minusDays(1)));
+		saveRecord(pickup);
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+		final I_M_ReturnPickup sent = repository.getById(idOf(pickup));
+		assertThat(sent.getCT_ReEntryFromRunDate()).isNull();
+
+		sent.setIsCT_FinalSent(true);
+		saveRecord(sent);
+		advanceClock();
+		assertThat(repository.markSent(idOf(sent), sent.getUpdated(), KEY, RUN)).isTrue();
+		assertThat(repository.getById(idOf(pickup)).isCT_FinalSent()).isFalse();
+	}
+
+	@Test
+	void markCancelled_onlyFromExpectedStatus()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.OPEN)).as("it is sent by now").isFalse();
+		assertThat(repository.getById(idOf(pickup)).getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT)).isTrue();
+		final I_M_ReturnPickup cancelled = repository.getById(idOf(pickup));
+		assertThat(cancelled.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.CANCELLED.getCode());
+		assertThat(cancelled.getCT_StopKey()).isNull();
+	}
+
+	@Test
+	void markReceived_onlyFromExpectedStatus()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.PICKED_UP);
+		final InOutId customerReturnId = InOutId.ofRepoId(4711);
+
+		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.SENT, customerReturnId)).isFalse();
+		assertThat(repository.getById(idOf(pickup)).getReturn_InOut_ID()).isLessThanOrEqualTo(0);
+
+		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.PICKED_UP, customerReturnId)).isTrue();
+		final I_M_ReturnPickup received = repository.getById(idOf(pickup));
+		assertThat(received.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.RECEIVED.getCode());
+		assertThat(received.getReturn_InOut_ID()).isEqualTo(4711);
+
+		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.PICKED_UP, customerReturnId)).as("received is final").isFalse();
+	}
+
+	private static void assertSentWith(final I_M_ReturnPickup pickup, final CTStopKey key, final CTRun run)
+	{
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(pickup.getCT_StopKey()).isEqualTo(key.getAsString());
+		assertThat(CTRun.ofReturnPickupOrNull(pickup)).isEqualTo(run);
+	}
+
+	private I_M_ReturnPickup pickupInStatus(final ReturnPickupStatus status)
+	{
+		final I_M_ReturnPickup pickup = newInstance(I_M_ReturnPickup.class);
+		pickup.setQty(BigDecimal.ONE);
+		pickup.setReturnPickupStatus(status.getCode());
+		saveRecord(pickup);
+		advanceClock();
+		return pickup;
+	}
+
+	private void advanceClock()
+	{
+		now = now.plusSeconds(1);
+		SystemTime.setFixedTimeSource(now.atZone(ZoneId.of("Europe/Berlin")));
 	}
 
 	@Test
@@ -88,6 +251,10 @@ class ReturnPickupRepositoryTest
 		final I_M_ReturnPickup notFinal = pickup("K3", RUN_DATE);
 		notFinal.setCT_TourType(CTTourType.NIGHT.getCode());
 		saveRecord(notFinal);
+		final I_M_ReturnPickup otherRunDate = pickup("K4", RUN_DATE.minusDays(1));
+		otherRunDate.setCT_TourType(CTTourType.NIGHT.getCode());
+		otherRunDate.setIsCT_FinalSent(true);
+		saveRecord(otherRunDate);
 
 		assertThat(repository.getFinallySentOfRun(RUN_DATE, CTTourType.NIGHT))
 				.extracting(I_M_ReturnPickup::getM_ReturnPickup_ID)
