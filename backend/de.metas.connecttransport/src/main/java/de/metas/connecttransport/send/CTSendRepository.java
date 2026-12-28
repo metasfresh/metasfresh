@@ -31,7 +31,8 @@ import java.util.Optional;
  * <p>
  * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
  * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file),
- * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance)
+ * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance), ReturnPickupRepository (reads CT_Send_Planning to know whether a
+ * return pickup was ever sent)
  */
 @Repository
 public class CTSendRepository

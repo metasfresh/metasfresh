@@ -83,6 +83,13 @@ class M_ReturnPickupInterceptorTest
 		assertThat(saved.getM_Product_ID()).isEqualTo(tyre.getM_Product_ID());
 		assertThat(saved.getQty()).isEqualByComparingTo("4");
 		assertThat(saved.getC_UOM_ID()).isEqualTo(pieces.getC_UOM_ID());
+
+		// what is entered wins over the shipment line: two of the four tyres
+		final I_M_ReturnPickup partOfTheLine = newInstance(I_M_ReturnPickup.class);
+		partOfTheLine.setM_InOutLine_ID(shipmentLine.getM_InOutLine_ID());
+		partOfTheLine.setQty(new BigDecimal("2"));
+		saveRecord(partOfTheLine);
+		assertThat(partOfTheLine.getQty()).isEqualByComparingTo("2");
 	}
 
 	@Test

@@ -1,17 +1,23 @@
 package de.metas.connecttransport.pickup.interceptor;
 
 import com.google.common.collect.ImmutableSet;
+import de.metas.bpartner.BPartnerLocationId;
+import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupConstants;
 import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.i18n.AdMessageKey;
+import de.metas.inout.IInOutDAO;
+import de.metas.inout.InOutId;
+import de.metas.inout.InOutLineId;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.callout.annotations.Callout;
 import org.adempiere.ad.callout.annotations.CalloutMethod;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
@@ -20,12 +26,12 @@ import org.adempiere.ad.modelvalidator.annotations.Interceptor;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
 import org.compiere.model.ModelValidator;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 
 /**
@@ -55,27 +61,30 @@ public class M_ReturnPickup
 			I_M_ReturnPickup.COLUMNNAME_Description);
 
 	private final IProductBL productBL = Services.get(IProductBL.class);
+	private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
+	private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	private final IProgramaticCalloutProvider programaticCalloutProvider = Services.get(IProgramaticCalloutProvider.class);
 	@NonNull private final ReturnPickupRepository returnPickupRepository;
 
 	@Init
 	public void registerCallouts()
 	{
-		Services.get(IProgramaticCalloutProvider.class).registerAnnotatedCallout(this);
+		programaticCalloutProvider.registerAnnotatedCallout(this);
 	}
 
 	@CalloutMethod(columnNames = I_M_ReturnPickup.COLUMNNAME_M_InOutLine_ID)
 	public void onShipmentLineChanged(@NonNull final I_M_ReturnPickup pickup)
 	{
-		final I_M_InOutLine shipmentLine = getShipmentLineOrNull(pickup);
+		final ShipmentLine shipmentLine = getShipmentLineOrNull(pickup);
 		if (shipmentLine == null)
 		{
 			return;
 		}
-		final I_M_InOut shipment = InterfaceWrapperHelper.load(shipmentLine.getM_InOut_ID(), I_M_InOut.class);
+		final I_M_InOut shipment = shipmentLine.getShipment();
 		pickup.setC_BPartner_ID(shipment.getC_BPartner_ID());
 		pickup.setC_BPartner_Location_ID(shipment.getC_BPartner_Location_ID());
-		pickup.setM_Product_ID(shipmentLine.getM_Product_ID());
-		pickup.setQty(shipmentLine.getMovementQty());
+		pickup.setM_Product_ID(shipmentLine.getLine().getM_Product_ID());
+		pickup.setQty(shipmentLine.getLine().getMovementQty());
 		setStockUom(pickup);
 	}
 
@@ -83,13 +92,8 @@ public class M_ReturnPickup
 	@CalloutMethod(columnNames = I_M_ReturnPickup.COLUMNNAME_C_BPartner_ID)
 	public void onPartnerChanged(@NonNull final I_M_ReturnPickup pickup)
 	{
-		final I_M_InOutLine shipmentLine = getShipmentLineOrNull(pickup);
-		if (shipmentLine == null)
-		{
-			return;
-		}
-		final I_M_InOut shipment = InterfaceWrapperHelper.load(shipmentLine.getM_InOut_ID(), I_M_InOut.class);
-		if (shipment.getC_BPartner_ID() != pickup.getC_BPartner_ID())
+		final ShipmentLine shipmentLine = getShipmentLineOrNull(pickup);
+		if (shipmentLine != null && shipmentLine.getShipment().getC_BPartner_ID() != pickup.getC_BPartner_ID())
 		{
 			pickup.setM_InOutLine_ID(-1);
 		}
@@ -118,8 +122,9 @@ public class M_ReturnPickup
 			throw new AdempiereException(ReturnPickupConstants.MSG_ReturnPickupQtyNotPositive).markAsUserValidationError();
 		}
 
-		final I_C_BPartner_Location location = InterfaceWrapperHelper.load(pickup.getC_BPartner_Location_ID(), I_C_BPartner_Location.class);
-		if (location == null || location.getC_BPartner_ID() != pickup.getC_BPartner_ID())
+		// the lookup is by the pickup's partner: a location of another partner is not found
+		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoIdOrNull(pickup.getC_BPartner_ID(), pickup.getC_BPartner_Location_ID());
+		if (locationId == null || bpartnerDAO.getBPartnerLocationByIdEvenInactive(locationId) == null)
 		{
 			throw new AdempiereException(ReturnPickupConstants.MSG_ReturnPickupLocationOfOtherPartner).markAsUserValidationError();
 		}
@@ -147,12 +152,12 @@ public class M_ReturnPickup
 	/** Without the window (no callout): the shipment line fills what is not entered. */
 	private void fillFromShipmentLineIfNotSet(@NonNull final I_M_ReturnPickup pickup)
 	{
-		final I_M_InOutLine shipmentLine = getShipmentLineOrNull(pickup);
+		final ShipmentLine shipmentLine = getShipmentLineOrNull(pickup);
 		if (shipmentLine == null)
 		{
 			return;
 		}
-		final I_M_InOut shipment = InterfaceWrapperHelper.load(shipmentLine.getM_InOut_ID(), I_M_InOut.class);
+		final I_M_InOut shipment = shipmentLine.getShipment();
 		if (pickup.getC_BPartner_ID() <= 0)
 		{
 			pickup.setC_BPartner_ID(shipment.getC_BPartner_ID());
@@ -163,11 +168,11 @@ public class M_ReturnPickup
 		}
 		if (pickup.getM_Product_ID() <= 0)
 		{
-			pickup.setM_Product_ID(shipmentLine.getM_Product_ID());
+			pickup.setM_Product_ID(shipmentLine.getLine().getM_Product_ID());
 		}
 		if (pickup.getQty() == null || pickup.getQty().signum() == 0)
 		{
-			pickup.setQty(shipmentLine.getMovementQty());
+			pickup.setQty(shipmentLine.getLine().getMovementQty());
 		}
 	}
 
@@ -180,8 +185,22 @@ public class M_ReturnPickup
 		}
 	}
 
-	private static I_M_InOutLine getShipmentLineOrNull(@NonNull final I_M_ReturnPickup pickup)
+	@Nullable
+	private ShipmentLine getShipmentLineOrNull(@NonNull final I_M_ReturnPickup pickup)
 	{
-		return pickup.getM_InOutLine_ID() > 0 ? InterfaceWrapperHelper.load(pickup.getM_InOutLine_ID(), I_M_InOutLine.class) : null;
+		final InOutLineId lineId = InOutLineId.ofRepoIdOrNull(pickup.getM_InOutLine_ID());
+		if (lineId == null)
+		{
+			return null;
+		}
+		final I_M_InOutLine line = inOutDAO.getLineByIdInTrx(lineId);
+		return new ShipmentLine(line, inOutDAO.getById(InOutId.ofRepoId(line.getM_InOut_ID())));
+	}
+
+	@Value
+	private static class ShipmentLine
+	{
+		@NonNull I_M_InOutLine line;
+		@NonNull I_M_InOut shipment;
 	}
 }

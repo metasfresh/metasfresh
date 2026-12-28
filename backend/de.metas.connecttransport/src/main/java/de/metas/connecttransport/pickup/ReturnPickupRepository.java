@@ -26,6 +26,7 @@ import java.util.stream.Stream;
  * The return pickups ({@code M_ReturnPickup}) with their Connect-Transport stop state.
  * <p>
  * Repository Tables: M_ReturnPickup (read, insert, update), CT_Send_Planning (read only)
+ * Repository Cluster: ReturnPickupRepository, CTSendRepository (writes CT_Send_Planning, the snapshot of a send)
  */
 @Repository
 public class ReturnPickupRepository
@@ -35,12 +36,7 @@ public class ReturnPickupRepository
 	@NonNull
 	public I_M_ReturnPickup getById(@NonNull final ReturnPickupId id)
 	{
-		final I_M_ReturnPickup pickup = InterfaceWrapperHelper.load(id, I_M_ReturnPickup.class);
-		if (pickup == null)
-		{
-			throw new AdempiereException("No return pickup found for " + id);
-		}
-		return pickup;
+		return InterfaceWrapperHelper.loadNotNull(id, I_M_ReturnPickup.class);
 	}
 
 	/** @return the pickups in the order of the given ids, loaded with one query */
@@ -53,11 +49,7 @@ public class ReturnPickupRepository
 		return ids.stream()
 				.map(id -> {
 					final I_M_ReturnPickup pickup = pickupsById.get(id.getRepoId());
-					if (pickup == null)
-					{
-						throw new AdempiereException("No return pickup found for " + id);
-					}
-					return pickup;
+					return pickup != null ? pickup : throwNotFound(id);
 				})
 				.collect(ImmutableList.toImmutableList());
 	}
@@ -76,7 +68,7 @@ public class ReturnPickupRepository
 				.firstOnly(I_M_ReturnPickup.class);
 		if (stored == null)
 		{
-			throw new AdempiereException("No return pickup found for " + id);
+			throwNotFound(id);
 		}
 		return ReturnPickupStatus.ofCode(stored.getReturnPickupStatus());
 	}
@@ -133,5 +125,10 @@ public class ReturnPickupRepository
 	public void save(@NonNull final I_M_ReturnPickup pickup)
 	{
 		InterfaceWrapperHelper.saveRecord(pickup);
+	}
+
+	private static I_M_ReturnPickup throwNotFound(@NonNull final ReturnPickupId id)
+	{
+		throw new AdempiereException("No return pickup found for " + id);
 	}
 }
