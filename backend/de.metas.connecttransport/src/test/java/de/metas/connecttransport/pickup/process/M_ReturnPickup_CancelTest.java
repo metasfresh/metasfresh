@@ -14,9 +14,12 @@ import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.i18n.AdMessageKey;
+import de.metas.process.IProcessPreconditionsContext;
+import de.metas.process.ProcessPreconditionsResolution;
 import de.metas.organization.OrgId;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.SpringContextHolder;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +66,7 @@ public class M_ReturnPickup_CancelTest
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		finalSends = Mockito.mock(CTFinalSends.class);
 		service = new ReturnPickupCancelService(repository, runLock, finalSends);
+		SpringContextHolder.registerJUnitBean(service);
 		today(RUN_DATE);
 	}
 
@@ -213,6 +217,25 @@ public class M_ReturnPickup_CancelTest
 
 		refresh(pickup);
 		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.PICKED_UP.getCode());
+	}
+
+	@Test
+	public void precondition_offeredForOpenAndSentOnly()
+	{
+		assertThat(preconditionFor(pickup(ReturnPickupStatus.OPEN)).isAccepted()).isTrue();
+		assertThat(preconditionFor(sent(true)).isAccepted()).isTrue();
+		assertThat(preconditionFor(pickup(ReturnPickupStatus.PICKED_UP)).isAccepted()).isFalse();
+		assertThat(preconditionFor(pickup(ReturnPickupStatus.RECEIVED)).isAccepted()).isFalse();
+		assertThat(preconditionFor(pickup(ReturnPickupStatus.CANCELLED)).isAccepted()).isFalse();
+	}
+
+	private static ProcessPreconditionsResolution preconditionFor(final I_M_ReturnPickup pickup)
+	{
+		final IProcessPreconditionsContext context = Mockito.mock(IProcessPreconditionsContext.class);
+		Mockito.when(context.isNoSelection()).thenReturn(false);
+		Mockito.when(context.isSingleSelection()).thenReturn(true);
+		Mockito.when(context.getSelectedModel(I_M_ReturnPickup.class)).thenReturn(pickup);
+		return new M_ReturnPickup_Cancel().checkPreconditionsApplicable(context);
 	}
 
 	private void assertRefused(final I_M_ReturnPickup pickup, final AdMessageKey expectedMessage)

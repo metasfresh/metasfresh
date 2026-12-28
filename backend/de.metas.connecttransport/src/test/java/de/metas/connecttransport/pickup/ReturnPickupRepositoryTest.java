@@ -164,10 +164,10 @@ class ReturnPickupRepositoryTest
 		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
 		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
 
-		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.OPEN)).as("it is sent by now").isFalse();
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.OPEN, null)).as("it is sent by now").isFalse();
 		assertThat(repository.getById(idOf(pickup)).getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
 
-		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT)).isTrue();
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT, null)).isTrue();
 		final I_M_ReturnPickup cancelled = repository.getById(idOf(pickup));
 		assertThat(cancelled.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.CANCELLED.getCode());
 		assertThat(cancelled.getCT_StopKey()).isNull();
@@ -246,7 +246,7 @@ class ReturnPickupRepositoryTest
 		assertThat(repository.markFinallySent(idOf(pickup), RUN)).isTrue();
 		assertThat(repository.getById(idOf(pickup)).isCT_FinalSent()).isTrue();
 
-		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT)).isTrue();
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT, null)).isTrue();
 		assertThat(repository.markFinallySent(idOf(pickup), RUN)).as("cancelled meanwhile").isFalse();
 	}
 

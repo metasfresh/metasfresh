@@ -24,7 +24,7 @@ import java.time.LocalDate;
  * <ul>
  * <li>open: always;</li>
  * <li>sent, before the final send of its run: the next file of its run leaves it out, so Connect-Transport deletes it;</li>
- * <li>sent with the final send of its run (pending or uploaded: Connect-Transport may have the file): only once its delivery date has passed (a sent
+ * <li>sent with the final send of its run (a final send that is pending or ends the run, {@link CTFinalSends#exists}: Connect-Transport may have the file): only once its delivery date has passed (a sent
  * pickup has no result of its run yet), so it is never stuck; if the goods are still at the customer, the back office enters a new pickup;</li>
  * <li>picked up, received or cancelled: never.</li>
  * </ul>
@@ -79,7 +79,7 @@ public class ReturnPickupCancelService
 
 	private void assertCancellable(@NonNull final I_M_ReturnPickup pickup, @NonNull final ReturnPickupStatus status, @Nullable final CTRun run)
 	{
-		if (status != ReturnPickupStatus.OPEN && status != ReturnPickupStatus.SENT)
+		if (!isCancellableStatus(status))
 		{
 			throw new AdempiereException(ReturnPickupConstants.MSG_ReturnPickupNotCancellable).markAsUserValidationError();
 		}

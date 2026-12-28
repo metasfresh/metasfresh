@@ -196,7 +196,7 @@ public class CTSendServicePickupTest
 		final CTSendResult first = service.send(due(false));
 		assertThat(pickupIdsInFile(first)).containsExactly(pickup.getM_ReturnPickup_ID());
 
-		assertThat(returnPickupRepository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT)).isTrue();
+		assertThat(returnPickupRepository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT, null)).isTrue();
 		services.newUploadResultService().markFileSuccess(sendOf(first));
 		final CTSendResult second = service.send(due(false));
 
