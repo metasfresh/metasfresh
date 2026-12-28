@@ -275,7 +275,7 @@ public class CTSendService
 				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()) && !planning.isCT_FinalSent()));
 		// the same for the pickups that went with a left-out delivery
 		sendRepository.deleteSnapshotLinesOfPickups(send, pickupIds);
-		// not if a later send of the run keyed it meanwhile; never a finally sent pickup
+		// not if a later send of the run keyed it meanwhile; a finally sent pickup only if this (final) send carried it
 		final CTRun run = toDueSend(send).getRun();
 		pickupIds.forEach(pickupId -> {
 			if (!returnPickupRepository.leaveRun(pickupId, run, ctSendId) && send.isCT_Final())
