@@ -7,6 +7,7 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
   ## and compares the stops of the final send with the file, per stop (tour, depot, delivery address, direction).
   ## The allowed differences (separator, empty skills, new order key and ERP references, order numbers, placeholders, e-mail, depot coordinates,
   ## the depot split of one key) are not differences. Pickup rows are skipped by the variant "without pickups".
+  ## The carrier's feedback files (spec 1.9 examples) are then put on the replayed run's delivery stops in Z_PLACE_ID order and posted as the poller does.
   ## Run day in all scenarios: Monday 2026-11-23, send start 06:30, cut-off 14:30, final send 14:40.
 
   Background:
@@ -52,3 +53,50 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
     Then the CT file of that final send matches CT upload file "replay-smoke-pickup.csv" with the allowed differences
       | StopCount |
       | 5         |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC69
+  Scenario: The carrier's planned tour and a delivered stop with its PDF are applied to the replayed run
+  _Given the 5-row file rebuilt, finally sent and its upload reported OK
+  _When the carrier's tour_assigned example file is put on the first two delivery stops of the run (Z_PLACE_ID order) and posted
+  _Then the run has the carrier's tour with its driver, and the two stops are planned on it with the position NR and their ETAs
+  _When the carrier's order_finished example file and its PDF are put on the first delivery stop and posted
+  _Then that stop is delivered with its result code and carries the PDF and the delivery note; the second stop stays planned
+    Given CT reference data is created from CT upload file "replay-smoke.csv" for run date "2026-11-23"
+    And the CT final send of run date "2026-11-23" is executed and reported uploaded
+
+    # the first delivery of the file is the 4th stop of the tour, the second one the 5th
+    When CT feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is applied to the stops of run date "2026-11-23"
+    And the shipment schedules of the CT feedback file stops are loaded:
+      | FileStop                     | M_ShipmentSchedule_ID |
+      | 20261201-N-1000102-D-0-12345 | replaySchedule1       |
+      | 20261201-N-1000101-D-0-12345 | replaySchedule2       |
+    And CT: the current planning of shipment schedule replaySchedule1 is loaded as replayPlanning1
+    And CT: the current planning of shipment schedule replaySchedule2 is loaded as replayPlanning2
+    Then CT: the Connect-Transport tours of the run of send "replayFinalN" are, in any order:
+      | TourRef              | DriverName | DriverEMail            | IsActive | IsFinished | TourStart |
+      | 2026_12_01_Nachttour | driver.one | driver.one@example.com | Y        | N          | null      |
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
+      | M_Delivery_Planning_ID | CT_Status | TourRef              | CT_StopSeqNo | CT_ETA_Arrived   | CT_ETA_Done      | CT_AssignedReceivedAt | IsCT_FinalSent |
+      | replayPlanning1        | P         | 2026_12_01_Nachttour | 4            | 2026-11-23T17:13 | 2026-11-23T17:18 | 2026-11-23T14:40      | Y              |
+      | replayPlanning2        | P         | 2026_12_01_Nachttour | 5            | 2026-11-23T17:28 | 2026-11-23T17:33 | 2026-11-23T14:40      | Y              |
+
+    # the result file of the carrier for one stop: code 202 (delivered, signed), with the PDF it names
+    When CT feedback file "1797537818022_order_finished_driver.one_example.com_Z_20261217-N-1000104-D-0-12345.csv" is applied to the stops of run date "2026-11-23"
+    And the shipment schedules of the CT feedback file stops are loaded:
+      | FileStop                     | M_ShipmentSchedule_ID |
+      | 20261217-N-1000104-D-0-12345 | replaySchedule1       |
+    And CT: the current planning of shipment schedule replaySchedule1 is loaded as replayPlanning1
+    And CT: the current planning of shipment schedule replaySchedule2 is loaded as replayPlanning2
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
+      | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | CT_ResultAt             | TourRef              | CT_StopSeqNo | IsCT_FinalSent |
+      | replayPlanning1        | D         | 202           | 2026-12-17T21:03:38.022 | 2026_12_01_Nachttour | 4            | Y              |
+      | replayPlanning2        | P         | 0             | null                    | 2026_12_01_Nachttour | 5            | Y              |
+    And CT: the attachments of the delivery planning replayPlanning1 are exactly, in any order:
+      | FileName                                  | Document | ContentContains                                |
+      | Z_{stop:replaySchedule1}.pdf              | pod      | %PDF-                                          |
+      | Zustellhinweis-{stop:replaySchedule1}.txt | note     | Lieferung für das Büro, Unterschrift vorhanden |
+    And CT: 0 notifications contain "for stop"

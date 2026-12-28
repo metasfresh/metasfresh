@@ -511,6 +511,18 @@ public class CT_Result_StepDef
 		return "Z_" + stopKey + ".pdf";
 	}
 
+	/** Posts the events of a feedback file to {@code POST /api/v2/connecttransport/events}, as the poller does. */
+	static void postEvents(@NonNull final ObjectNode eventsRequest) throws IOException
+	{
+		post(ENDPOINT_EVENTS, eventsRequest);
+	}
+
+	/** Posts a proof-of-delivery PDF to {@code POST /api/v2/connecttransport/pod}, as the poller does. */
+	static void postPod(@NonNull final String pdfFileName, final byte[] content) throws IOException
+	{
+		post(ENDPOINT_POD, new JsonCTPodRequest(pdfFileName, content));
+	}
+
 	private static void post(final String endpointPath, final Object payload) throws IOException
 	{
 		RESTUtil.performHTTPRequest(APIRequest.builder()

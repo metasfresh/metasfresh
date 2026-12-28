@@ -1,9 +1,15 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
@@ -18,15 +24,16 @@ import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDef;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDef;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
+import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileComparator;
+import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.CTUploadFile;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Item;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Row;
-import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser;
 import de.metas.cucumber.stepdefs.inventory.M_Inventory_StepDef;
 import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDef;
 import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
@@ -34,6 +41,7 @@ import de.metas.cucumber.stepdefs.order.C_Order_StepDef;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.pricing.M_PriceList_StepDef;
 import de.metas.cucumber.stepdefs.product.M_Product_StepDef;
+import de.metas.cucumber.stepdefs.shipmentschedule.M_ShipmentSchedule_StepDefData;
 import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDef;
 import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDef;
 import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
@@ -55,6 +63,7 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -65,6 +74,7 @@ import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_OrderLine;
+import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category;
 import org.compiere.model.I_M_Warehouse;
@@ -76,6 +86,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -114,6 +126,9 @@ public class CT_Replay_StepDef
 	private static final String DEFAULT_PRICE = "50.00";
 	/** send start 06:30, cut-off 14:30 + final send delay 10 min = final send at 14:40 */
 	private static final String FINAL_SEND_TIME = "T14:40";
+	private static final String COLUMN_FileStop = "FileStop";
+	/** {@code side} of an event of the import script: the {@code Z_} row of a stop, its delivery address */
+	private static final String SIDE_DELIVERY = "Z";
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
@@ -144,11 +159,15 @@ public class CT_Replay_StepDef
 	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
 	@NonNull private final M_Warehouse_StepDefData warehouseTable;
 	@NonNull private final M_Tour_StepDefData tourTable;
+	@NonNull private final M_ShipmentSchedule_StepDefData shipmentScheduleTable;
+	@NonNull private final CTDeliveryPlanningRepository deliveryPlanningRepository = SpringContextHolder.instance.getBean(CTDeliveryPlanningRepository.class);
 
 	/** The files whose pickup rows were left out when the data was built: the comparison leaves them out, too. */
 	private final Set<String> filesWithoutPickups = new HashSet<>();
 	/** The ids of the final sends of the last "final send" step. */
 	private List<Integer> finalSendIds = ImmutableList.of();
+	/** the delivery stops of the feedback files applied to the replayed run: the stop key in the file (without {@code A_} / {@code Z_}) and the run's stop it was put on */
+	private final Map<String, RekeyedStop> rekeyedStopsByFileStop = new HashMap<>();
 	/** the price list versions of the last rebuilt reference data, one per delivery country */
 	private List<String> priceListVersionIdentifiers = ImmutableList.of();
 
@@ -686,6 +705,132 @@ public class CT_Replay_StepDef
 		{
 			throw new AssertionError("The final send differs from CT upload file " + fileName + " in " + diffs.size() + " places:\n  " + String.join("\n  ", diffs));
 		}
+	}
+
+	// ------------------------------------------------------------------------------------------------------------
+	// feedback of the carrier on the replayed run
+	// ------------------------------------------------------------------------------------------------------------
+
+	/**
+	 * Applies a feedback file of the carrier (a spec 1.9 fixture, see {@link CTFeedbackFile}) to the delivery stops of the replayed run of the run date, as the
+	 * poller does: the file is converted by the poller's import script, its stops are re-keyed onto the run's delivery stops, the events are posted to the
+	 * events endpoint and then every proof-of-delivery PDF the file names for a re-keyed stop is posted (from the fixtures' PDFs, under the re-keyed name).
+	 * The n-th delivery stop of the file (in the order its {@code Z_} rows first appear) is put on the n-th delivery stop of the run's final sends in
+	 * {@code Z_PLACE_ID} order (customer no. and postcode; ties in stop key order); its {@code A_} rows go with it. Rows whose key is no delivery stop of
+	 * the file (depot rows) are posted unchanged. Fails when the file has more delivery stops than the run.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When CT feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is applied to the stops of run date "2026-11-23"
+	 * }</pre>
+	 */
+	@When("^CT feedback file \"([^\"]*)\" is applied to the stops of run date \"([^\"]*)\"$")
+	public void applyFeedbackFileToRunStops(@NonNull final String fileName, @NonNull final String runDateString) throws java.io.IOException
+	{
+		final LocalDate runDate = LocalDate.parse(runDateString);
+		final List<String> runStopKeys = getDeliveryStopKeysInPlaceIdOrder(runDate);
+
+		final ObjectNode request = CTFeedbackFile.toEventsRequest(fileName);
+		final List<String> fileStops = new ArrayList<>();
+		for (final JsonNode event : request.get("events"))
+		{
+			final String fileStop = event.path("orderKey").asText();
+			if (SIDE_DELIVERY.equals(event.path("side").asText()) && !fileStops.contains(fileStop))
+			{
+				fileStops.add(fileStop);
+			}
+		}
+		assertThat(fileStops).as("delivery stops of feedback file %s; delivery stops of run date %s: %s", fileName, runDate, runStopKeys)
+				.hasSizeLessThanOrEqualTo(runStopKeys.size());
+
+		final Map<String, String> stopKeyByFileStop = new HashMap<>();
+		for (int i = 0; i < fileStops.size(); i++)
+		{
+			stopKeyByFileStop.put(fileStops.get(i), runStopKeys.get(i));
+			rekeyedStopsByFileStop.put(fileStops.get(i), new RekeyedStop(runDate, runStopKeys.get(i)));
+		}
+
+		final Map<String, String> pdfFixtureByPdfFileName = new LinkedHashMap<>();
+		for (final JsonNode node : request.get("events"))
+		{
+			final ObjectNode event = (ObjectNode)node;
+			final String fileStop = event.path("orderKey").asText();
+			final String stopKey = stopKeyByFileStop.get(fileStop);
+			if (stopKey == null)
+			{
+				continue;
+			}
+			event.put("orderKey", stopKey);
+			final String pdfFixture = event.path("pdfFileName").asText("");
+			if (!pdfFixture.isEmpty())
+			{
+				final String pdfFileName = pdfFixture.replace(fileStop, stopKey);
+				event.put("pdfFileName", pdfFileName);
+				pdfFixtureByPdfFileName.put(pdfFileName, pdfFixture);
+			}
+		}
+
+		CT_Result_StepDef.postEvents(request);
+		for (final Map.Entry<String, String> pdf : pdfFixtureByPdfFileName.entrySet())
+		{
+			CT_Result_StepDef.postPod(pdf.getKey(), CTFeedbackFile.readPdf(pdf.getValue()));
+		}
+	}
+
+	/**
+	 * Registers the shipment schedule of the run's stop a delivery stop of an applied feedback file was put on (step
+	 * {@code CT feedback file ... is applied to the stops of run date ...}), so the steps of the feedback side can be used for it. The stop's first
+	 * delivery planning (by id) gives the shipment schedule.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>FileStop</b> — (required) the key of a delivery stop of an applied feedback file, without {@code A_} / {@code Z_}<br>
+	 *   <b>M_ShipmentSchedule_ID</b> — (required) identifier under which the shipment schedule is registered
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Given the shipment schedules of the CT feedback file stops are loaded:
+	 *   | FileStop                     | M_ShipmentSchedule_ID |
+	 *   | 20261201-N-1000102-D-0-12345 | replaySchedule1       |
+	 * }</pre>
+	 */
+	@Given("^the shipment schedules of the CT feedback file stops are loaded:$")
+	public void loadShipmentSchedulesOfFeedbackFileStops(@NonNull final DataTable dataTable)
+	{
+		final DataTableRows rows = DataTableRows.of(dataTable);
+		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID));
+		for (final DataTableRow row : rows.toList())
+		{
+			final String fileStop = row.getAsString(COLUMN_FileStop);
+			final RekeyedStop stop = rekeyedStopsByFileStop.get(fileStop);
+			assertThat(stop).as("stop %s of an applied feedback file; applied: %s", fileStop, rekeyedStopsByFileStop.keySet()).isNotNull();
+			final List<I_M_Delivery_Planning> plannings = deliveryPlanningRepository.getByStopKey(stop.getRunDate(), stop.getStopKey());
+			assertThat(plannings).as("delivery plannings of stop %s (file stop %s)", stop.getStopKey(), fileStop).isNotEmpty();
+			final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(plannings.get(0).getM_ShipmentSchedule_ID(), I_M_ShipmentSchedule.class);
+			shipmentScheduleTable.putOrReplace(row.getAsIdentifier(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID), schedule);
+		}
+	}
+
+	/** @return the keys of the delivery stops of the final sends of the run date, in {@code Z_PLACE_ID} order (customer no. and postcode), ties in stop key order */
+	private List<String> getDeliveryStopKeysInPlaceIdOrder(final LocalDate runDate)
+	{
+		final List<I_CT_Send> finalSends = retrieveFinalSends(runDate);
+		assertThat(finalSends).as("final sends of run date %s (step 'the CT final send of run date ... is executed and reported uploaded')", runDate).isNotEmpty();
+		return finalSends.stream()
+				.flatMap(send -> sendService.getStopsJson(CTSendId.ofRepoId(send.getCT_Send_ID())).stream())
+				.filter(stop -> CTDirection.DELIVERY.getCode().equals(stop.getDirection()))
+				.sorted(Comparator.comparing((JsonCTStop stop) -> stop.getCustomerNo() + "-" + Strings.nullToEmpty(stop.getPostal()))
+						.thenComparing(stop -> stop.getStopKey().getAsString()))
+				.map(stop -> stop.getStopKey().getAsString())
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	@Value
+	private static class RekeyedStop
+	{
+		@NonNull LocalDate runDate;
+		@NonNull String stopKey;
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
