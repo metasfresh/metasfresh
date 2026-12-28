@@ -23,32 +23,34 @@ package de.metas.tourplanning.api.impl;
  */
 
 
-import java.util.Date;
-
-import org.adempiere.ad.dao.ICompositeQueryFilter;
-import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.ad.dao.IQueryBuilder;
-import org.adempiere.ad.dao.IQueryFilter;
-import org.adempiere.ad.dao.IQueryOrderBy.Direction;
-import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
-
+import de.metas.organization.OrgId;
 import de.metas.shipping.model.I_M_ShipperTransportation;
 import de.metas.tourplanning.api.ITourInstanceDAO;
 import de.metas.tourplanning.api.ITourInstanceQueryParams;
 import de.metas.tourplanning.model.I_M_DeliveryDay;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
-import de.metas.util.Check;
-import de.metas.util.Services;
-import de.metas.organization.OrgId;
 import de.metas.tourplanning.model.TourId;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.util.Check;
+import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.ICompositeQueryFilter;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
+import org.adempiere.ad.dao.IQueryFilter;
+import org.adempiere.ad.dao.IQueryOrderBy.Direction;
+import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.TimeUtil;
 
 import java.time.LocalDate;
+import java.util.Date;
 
+/**
+ * Repository Tables: M_Tour_Instance (read, create), M_DeliveryDay (read)
+ * Repository Cluster: TourInstanceDAO, TourDAO, CTTourInstanceRepository
+ */
 public class TourInstanceDAO implements ITourInstanceDAO
 {
 	private IQueryFilter<I_M_Tour_Instance> createTourInstanceMatcher(final ITourInstanceQueryParams params)

@@ -9,6 +9,7 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.cache.annotation.CacheCtx;
 import de.metas.cache.annotation.CacheTrx;
 import de.metas.calendar.ICalendarBL;
+import de.metas.organization.OrgId;
 import de.metas.tourplanning.api.ITourDAO;
 import de.metas.tourplanning.api.ITourVersionRange;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -25,9 +26,7 @@ import de.metas.util.time.generator.DateSequenceGenerator;
 import de.metas.util.time.generator.Frequency;
 import de.metas.util.time.generator.FrequencyType;
 import de.metas.util.time.generator.IDateShifter;
-import de.metas.organization.OrgId;
 import lombok.NonNull;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
@@ -36,6 +35,7 @@ import org.adempiere.ad.dao.impl.CompareQueryFilter.Operator;
 import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.proxy.Cached;
 import org.compiere.util.TimeUtil;
 
@@ -58,7 +58,9 @@ import static org.adempiere.model.InterfaceWrapperHelper.load;
 
 /**
  * @author cg
- *
+ * <p>
+ * Repository Tables: M_Tour (read, create), M_TourVersion (read), M_TourVersionLine (read)
+ * Repository Cluster: TourDAO, TourInstanceDAO, CTTourInstanceRepository
  */
 public class TourDAO implements ITourDAO
 {
