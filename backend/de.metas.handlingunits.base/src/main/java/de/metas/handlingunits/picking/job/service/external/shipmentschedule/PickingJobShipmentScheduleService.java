@@ -170,6 +170,12 @@ public class PickingJobShipmentScheduleService
 		return packagingDAO.stream(query);
 	}
 
+	/** @see IPackagingDAO#assertReleasedForPicking(Set) */
+	public void assertReleasedForPicking(@NonNull final Set<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		packagingDAO.assertReleasedForPicking(shipmentScheduleIds);
+	}
+
 	public Quantity getQtyRemainingToScheduleForPicking(@NonNull final I_M_ShipmentSchedule shipmentScheduleRecord)
 	{
 		return huShipmentScheduleBL.getQtyRemainingToScheduleForPicking(shipmentScheduleRecord);

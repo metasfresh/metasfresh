@@ -36,9 +36,9 @@ public class CTReEntryService
 	@NonNull private final CTRunTours runTours;
 
 	/**
-	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
-	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
-	 * carries it.
+	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty, {@code CT_PickingReleasedAt} (a manual release for picking) too, and
+	 * {@code CT_Status = O}; for every reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no
+	 * later send of that run (hourly, final, re-upload) carries it.
 	 * Per schedule: {@code IsDeliveryDataLocked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
 	 * <p>
 	 * Takes the locks of the runs the plannings are keyed for ({@link CTRunLock}) before it writes anything.
@@ -82,6 +82,7 @@ public class CTReEntryService
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
+		CTRunTours.leaveRun(planning);
 		CTRunTours.leaveTour(planning, leftTourIds); // the tour belongs to the run the planning leaves
 		planningRepository.save(planning);
 	}

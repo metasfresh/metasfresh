@@ -149,6 +149,24 @@ public class CTReEntryServiceTest
 		}
 	}
 
+	/**
+	 * A re-entered stop is a new stop of a new run: the picking gate applies to it again, so a manual release for picking given for the run it
+	 * left goes with that run.
+	 */
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_clearsTheManualReleaseForPicking_perReason(final CTReEntryReason reason)
+	{
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
+		planning.setCT_PickingReleasedAt(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atTime(21, 0)));
+		saveRecord(planning);
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
+
+		refresh(planning);
+		assertThat(planning.getCT_PickingReleasedAt()).isNull();
+	}
+
 	@ParameterizedTest
 	@EnumSource(CTReEntryReason.class)
 	public void reset_schedule_unlockedExceptNightly(final CTReEntryReason reason)

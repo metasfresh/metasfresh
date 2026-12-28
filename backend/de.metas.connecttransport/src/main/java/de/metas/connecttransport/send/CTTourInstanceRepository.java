@@ -43,7 +43,7 @@ import java.util.Optional;
  * ({@code CTTourInstanceIsolationTest}).
  * <p>
  * Repository Tables: M_Tour_Instance (read, create, update, row lock), M_Tour (read, row lock), CT_Send (read: the run of an instance)
- * Repository Cluster: CTTourInstanceRepository, CTSendRepository
+ * Repository Cluster: CTTourInstanceRepository, CTSendRepository, CTPickingGateRepository
  */
 @Repository
 public class CTTourInstanceRepository

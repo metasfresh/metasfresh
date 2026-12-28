@@ -693,6 +693,10 @@ public class CTSendService
 				{
 					planning.setCT_Status(null);
 					CTRunTours.leaveTour(planning, leftTourIds);
+					if (!runDate.equals(planning.getCT_RunDate()))
+					{
+						CTRunTours.leaveRun(planning);
+					}
 				}
 
 				planning.setCT_StopKey(stop.getKey().getAsString());
@@ -724,7 +728,7 @@ public class CTSendService
 				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status())));
 	}
 
-	/** The plannings leave the run: they lose all their CT stop fields and their tour; a tour left without a stop is deactivated. */
+	/** The plannings leave the run: they lose all their CT stop fields, their tour and their manual release for picking; a tour left without a stop is deactivated. */
 	private void clearStops(@NonNull final Stream<I_M_Delivery_Planning> plannings)
 	{
 		final Set<CTTourId> leftTourIds = new HashSet<>();
@@ -736,6 +740,7 @@ public class CTSendService
 			planning.setCT_Send_ID(CTSendId.toRepoId(null));
 			planning.setCT_Status(null);
 			CTRunTours.leaveTour(planning, leftTourIds);
+			CTRunTours.leaveRun(planning);
 			planningRepository.save(planning);
 		});
 		runTours.deactivateToursWithoutStopInRun(leftTourIds);

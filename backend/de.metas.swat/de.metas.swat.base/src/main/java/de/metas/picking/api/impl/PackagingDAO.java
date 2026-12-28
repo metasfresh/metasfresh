@@ -24,6 +24,7 @@ import de.metas.picking.api.IPackagingDAO;
 import de.metas.picking.api.Packageable;
 import de.metas.picking.api.Packageable.PackageableBuilder;
 import de.metas.picking.api.PackageableQuery;
+import de.metas.picking.api.PickingGates;
 import de.metas.product.ProductId;
 import de.metas.product.ProductValueAndName;
 import de.metas.product.ResolvedScannedProductCode;
@@ -56,6 +57,7 @@ import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public class PackagingDAO implements IPackagingDAO
@@ -239,6 +241,13 @@ public class PackagingDAO implements IPackagingDAO
 			queryBuilder.addCompareFilter(I_M_Packageable_V.COLUMNNAME_QtyToDeliver, CompareQueryFilter.Operator.GREATER, BigDecimal.ZERO);
 		}
 
+		//
+		// Released for picking: whatever a picking gate holds back is not offered
+		if (query.isOnlyReleasedForPicking())
+		{
+			PickingGates.get().addReleasedFilters(queryBuilder);
+		}
+
 		// Filter: Handover Location
 		if (!query.getHandoverLocationIds().isEmpty())
 		{
@@ -302,6 +311,16 @@ public class PackagingDAO implements IPackagingDAO
 			default:
 				throw new AdempiereException("Unknown ORDER BY: " + orderBy);
 		}
+	}
+
+	@Override
+	public void assertReleasedForPicking(@NonNull final Set<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		if (shipmentScheduleIds.isEmpty())
+		{
+			return;
+		}
+		PickingGates.get().assertReleasedForPicking(shipmentScheduleIds);
 	}
 
 	@Override

@@ -101,6 +101,11 @@ public class PackageableQuery
 	 */
 	@Builder.Default boolean excludeNothingToPick = false; // false by default to be backward-compatible
 
+	/**
+	 * Excludes records that a {@link PickingGate} holds back from picking.
+	 */
+	@Builder.Default boolean onlyReleasedForPicking = false; // false by default to be backward-compatible
+
 	@Nullable Set<ShipmentScheduleId> onlyShipmentScheduleIds;
 	@Nullable Set<ShipmentScheduleId> excludeShipmentScheduleIds;
 

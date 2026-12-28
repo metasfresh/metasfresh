@@ -19,7 +19,7 @@ import java.util.Set;
  * The tours of a tour instance as reported by Connect-Transport ({@code CT_Tour}).
  * <p>
  * Repository Tables: CT_Tour (read, create, update)
- * Repository Cluster: CTTourRepository
+ * Repository Cluster: CTTourRepository, CTPickingGateRepository
  */
 @Repository
 public class CTTourRepository

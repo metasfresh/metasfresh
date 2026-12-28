@@ -341,6 +341,29 @@ export const Backend = {
         return responseBody;
     }),
 
+    /**
+     * Runs a back-office process (AD_Process, by its value) on one record, e.g. releasing a sales order for picking.
+     * The process runs directly: its precondition, its dialog and the role's access to it are not checked.
+     *
+     * @param {Object} args
+     * @param {string} args.processValue - AD_Process.Value
+     * @param {string} args.tableName - the table of the record, e.g. 'C_Order'
+     * @param {string|number} args.recordId - the record the process runs on
+     * @param {Object<string,string>} [args.params] - process parameters by AD_Process_Para.ColumnName
+     */
+    runProcess: async ({ processValue, tableName, recordId, params = {} }) => await test.step(`Backend: run process ${processValue} on ${tableName} ${recordId}`, async () => {
+        const backendBaseUrl = await getBackendBaseUrl();
+        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/runProcess`, {
+            data: { processValue, tableName, recordId: Number(recordId), params },
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        if (!response.ok()) {
+            throw new Error(`Process ${processValue} failed (HTTP ${response.status()}): ${await response.text()}`);
+        }
+    }),
+
     // Returns the operator's CURRENT active workplace (system of record) — shape:
     // { workplaceRequired, assignedWorkplace: { ...id/name/caption... } }.
     // Used to prove the operator's active workplace, as opposed to a workstation SCREEN's

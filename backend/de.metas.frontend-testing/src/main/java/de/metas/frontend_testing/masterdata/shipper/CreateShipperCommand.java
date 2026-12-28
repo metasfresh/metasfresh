@@ -32,9 +32,13 @@ public class CreateShipperCommand
 		shipper.setIsCreateDeliveryPlanning(request.isCreateDeliveryPlanning());
 		shipper.setPickupTimeFrom(Timestamp.valueOf("2025-01-01 08:00:00"));
 		shipper.setPickupTimeTo(Timestamp.valueOf("2025-01-01 18:00:00"));
-		// No ShipperGateway is set here: CarrierAdviseCommand.callAdvisor branches on the gateway;
+		// No ShipperGateway unless the request names one: CarrierAdviseCommand.callAdvisor branches on the gateway;
 		// without one, it takes the local else-branch and synthesizes the advise (carrier product = shipper name).
 		// The IsApiCarrierAdvise flag governs the picking-side advise button, not this local resolution.
+		if (request.getShipperGateway() != null)
+		{
+			shipper.setShipperGateway(request.getShipperGateway());
+		}
 		InterfaceWrapperHelper.save(shipper);
 
 		final ShipperId shipperId = ShipperId.ofRepoId(shipper.getM_Shipper_ID());

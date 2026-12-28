@@ -139,6 +139,7 @@ public class CTSendServiceTest
 	private CTUploadResultService uploadResults;
 	private CTSendRepository sendRepository;
 	private DeliveryPlanningService deliveryPlanningService;
+	private CTPlanningEnsurer planningEnsurer;
 
 	private String stubbedInvoiceEmail;
 	private final List<Set<BPartnerId>> invoiceEmailLookups = new ArrayList<>();
@@ -172,7 +173,7 @@ public class CTSendServiceTest
 				Mockito.mock(MeansOfTransportationService.class),
 				new ShipperTransportationDocSubTypeGuard());
 
-		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
+		planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository()), planningEnsurer, CTMasterDataLoader.newInstanceForUnitTesting());
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
@@ -503,6 +504,67 @@ public class CTSendServiceTest
 		assertThat(TimeUtil.asLocalDate(resent.getCT_RunDate())).isEqualTo(TUE);
 		assertThat(resent.getCT_StopKey()).startsWith("20261124-N-");
 		assertThat(resent.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+	}
+
+	/** A stop a send moves to another run is a new stop of a new run: the picking gate applies again, so the manual release for picking goes. */
+	@Test
+	public void reSentForNextRun_losesTheManualReleaseForPicking()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		releaseForPicking(s);
+
+		s.deliveryDate(TUE);
+		service.send(due(TUE, WED, CTTourType.NIGHT, false));
+
+		assertThat(currentPlanning(s).getCT_PickingReleasedAt()).isNull();
+	}
+
+	/** A stop a send drops leaves its run: keyed again later, it is a new stop of a new run, so the manual release for picking goes with the drop. */
+	@Test
+	public void droppedThenKeyedAgain_losesTheManualReleaseForPicking()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		releaseForPicking(s);
+		s.closed(true);
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		s.closed(false);
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertThat(currentPlanning(s).getCT_StopKey()).isNotNull();
+		assertThat(currentPlanning(s).getCT_PickingReleasedAt()).isNull();
+	}
+
+	/** The same stop sent again in its run, and a planning released before its first send, keep the manual release for picking. */
+	@Test
+	public void manualReleaseForPicking_isKept_onFirstSendAndOnResendOfTheSameRun()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		releaseForPicking(s);
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		assertThat(currentPlanning(s).getCT_PickingReleasedAt()).as("same run").isNotNull();
+
+		final ScheduleBuilder releasedBeforeSend = schedule();
+		// as the manual release does before any send: it creates the planning
+		final I_M_Delivery_Planning unkeyed = planningEnsurer.ensureCurrentPlannings(ImmutableList.of(releasedBeforeSend.id())).get(releasedBeforeSend.id());
+		assertThat(unkeyed.getCT_StopKey()).isNull();
+		unkeyed.setCT_PickingReleasedAt(RELEASED_AT);
+		saveRecord(unkeyed);
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		assertThat(currentPlanning(releasedBeforeSend).getCT_StopKey()).isNotNull();
+		assertThat(currentPlanning(releasedBeforeSend).getCT_PickingReleasedAt()).as("released before its first send").isNotNull();
+	}
+
+	private static final Timestamp RELEASED_AT = Timestamp.valueOf(MON.atTime(21, 0));
+
+	private void releaseForPicking(final ScheduleBuilder s)
+	{
+		final I_M_Delivery_Planning planning = currentPlanning(s);
+		planning.setCT_PickingReleasedAt(RELEASED_AT);
+		saveRecord(planning);
 	}
 
 	@Test

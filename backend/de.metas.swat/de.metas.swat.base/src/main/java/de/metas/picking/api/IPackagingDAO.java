@@ -33,6 +33,7 @@ import de.metas.util.ISingletonService;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -55,4 +56,9 @@ public interface IPackagingDAO extends ISingletonService
 	Packageable getByShipmentScheduleId(ShipmentScheduleId shipmentScheduleId);
 
 	List<Packageable> getByShipmentScheduleIds(Collection<ShipmentScheduleId> shipmentScheduleIds);
+
+	/**
+	 * @throws org.adempiere.exceptions.AdempiereException if a {@link PickingGate} holds back one of the given schedules
+	 */
+	void assertReleasedForPicking(Set<ShipmentScheduleId> shipmentScheduleIds);
 }

@@ -1,5 +1,6 @@
 package de.metas.ui.web.pickingV2.packageable;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.BPartnerId;
@@ -114,13 +115,15 @@ final class PackageableRowsRepository
 				.collect(ImmutableList.toImmutableList());
 	}
 
-	private static PackageableQuery createPackageableQuery(final DocumentFilterList filters, @Nullable final Set<ShipmentScheduleId> onlyShipmentScheduleIds)
+	@VisibleForTesting
+	static PackageableQuery createPackageableQuery(final DocumentFilterList filters, @Nullable final Set<ShipmentScheduleId> onlyShipmentScheduleIds)
 	{
 		final PackageableViewFilterVO filterVO = PackageableViewFilters.extractPackageableViewFilterVO(filters);
 
 		final ZonedDateTime zonedDateTime = asZonedDateTime();
 		final PackageableQuery.PackageableQueryBuilder builder = PackageableQuery.builder()
 				.onlyFromSalesOrder(true)
+				.onlyReleasedForPicking(true)
 				.onlyShipmentScheduleIds(onlyShipmentScheduleIds)
 				.salesOrderId(filterVO.getSalesOrderId())
 				.warehouseId(filterVO.getWarehouseId())
