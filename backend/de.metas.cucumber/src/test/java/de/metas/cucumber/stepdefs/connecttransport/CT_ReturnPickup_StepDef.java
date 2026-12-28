@@ -2,25 +2,33 @@ package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
+import de.metas.connecttransport.pickup.ReturnPickupCancelService;
+import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
+import de.metas.cucumber.stepdefs.StepDefUtil;
+import de.metas.i18n.AdMessageKey;
 import de.metas.util.StringUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
+import org.compiere.SpringContextHolder;
 
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Step definitions of the return pickups ({@code M_ReturnPickup}) that Connect-Transport collects together with a delivery to the same address.
@@ -43,6 +51,7 @@ public class CT_ReturnPickup_StepDef
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
 	@NonNull private final M_Product_StepDefData productTable;
+	@NonNull private final ReturnPickupCancelService cancelService = SpringContextHolder.instance.getBean(ReturnPickupCancelService.class);
 
 	/**
 	 * Creates open return pickups as the dispatcher enters them in the window "Rückholung" without an original shipment line;
@@ -78,6 +87,50 @@ public class CT_ReturnPickup_StepDef
 		pickup.setQty(row.getAsBigDecimal(I_M_ReturnPickup.COLUMNNAME_Qty));
 		InterfaceWrapperHelper.saveRecord(pickup);
 		row.getAsIdentifier().put(returnPickupTable, pickup);
+	}
+
+	/**
+	 * Cancels the return pickup as the process "Stornieren" of the window "Rückholung" does.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When CT: the return pickup pickup1 is cancelled
+	 * }</pre>
+	 */
+	@When("^CT: the return pickup (\\S+) is cancelled$")
+	public void cancel(@NonNull final String pickupIdentifier)
+	{
+		cancelService.cancel(idOf(pickupIdentifier));
+	}
+
+	/**
+	 * Asserts that cancelling the return pickup is refused with the given AD_Message key and changes nothing.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: cancelling the return pickup pickup2 is refused with de.metas.connecttransport.ReturnPickupFinallySent
+	 * }</pre>
+	 */
+	@Then("^CT: cancelling the return pickup (\\S+) is refused with (\\S+)$")
+	public void cancelRefused(@NonNull final String pickupIdentifier, @NonNull final String messageKey)
+	{
+		final I_M_ReturnPickup before = returnPickupTable.get(pickupIdentifier);
+		InterfaceWrapperHelper.refresh(before);
+		final String statusBefore = before.getReturnPickupStatus();
+
+		StepDefUtil.assertThrowsWithAdMessage(() -> cancelService.cancel(idOf(pickupIdentifier)), AdMessageKey.of(messageKey));
+
+		InterfaceWrapperHelper.refresh(before);
+		assertThat(before.getReturnPickupStatus()).as("status of %s", pickupIdentifier).isEqualTo(statusBefore);
+	}
+
+	private ReturnPickupId idOf(@NonNull final String pickupIdentifier)
+	{
+		return ReturnPickupId.ofRepoId(returnPickupTable.get(pickupIdentifier).getM_ReturnPickup_ID());
 	}
 
 	/**

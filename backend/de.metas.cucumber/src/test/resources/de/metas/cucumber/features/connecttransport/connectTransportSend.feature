@@ -1897,3 +1897,78 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     Then CT: validate M_ReturnPickup:
       | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey                          | IsCT_FinalSent |
       | pickup1           | S                  | 20261123-N-pickupLocation-P-0-55500 | Y              |
+
+  @Id:S34380_TC68
+  Scenario: Cancelling a return pickup: an open one at once, a sent one leaves the next file, a finally sent one only after its delivery date without a result
+  _Given an open return pickup at an address without a delivery, and a return pickup with a delivery to its address in the 07:30 file
+  _When both are cancelled, the 08:30 slot is due, then a new pickup goes with the final send and is cancelled before and after its delivery date
+  _Then the cancelled pickups are X and leave the next file; the finally sent one is refused before its delivery date and cancelled after it
+    Given metasfresh contains C_BPartner_Locations:
+      | Identifier     | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1   | Postal | City       | Latitude  | Longitude |
+      | pickupLocation | customer                 | 4000000000068 | false               | false               | Rueckweg 7 | 22222  | Rueckstadt | 50.110922 | 8.682127  |
+    And metasfresh contains M_TourVersionLines:
+      | M_TourVersion_ID   | C_BPartner_Location_ID | IsToBeFetched | SeqNo |
+      | customerNightTourV | pickupLocation         | N             | 20    |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | pickupLocation                        | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    And CT: metasfresh contains M_ReturnPickups:
+      | Identifier | C_BPartner_ID | C_BPartner_Location_ID | M_Product_ID | Qty |
+      | pickupOpen | customer      | location               | tyreB        | 1   |
+      | pickup1    | customer      | pickupLocation         | tyreA        | 2   |
+
+    When CT: the return pickup pickupOpen is cancelled
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey |
+      | pickupOpen        | X                  | null       |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | firstN     | N           | N          | P             | 2            |
+      | firstT     | T           | N          | P             | 0            |
+
+    # sent, not finally: cancelled, and the next file of the run leaves it out (CT deletes it)
+    When CT: the return pickup pickup1 is cancelled
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey |
+      | pickup1           | X                  | null       |
+    When the CT upload of send "firstN" is reported OK
+    And CT: the scheduler ticks at 2026-11-23T08:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | secondN    | N           | N          | P             | 1            |
+      | secondT    | T           | N          | P             | 0            |
+    And CT: the upload file of send "secondN" has stops:
+      | stopKey                             | direction | M_ReturnPickup_ID | C_Order_ID |
+      | 20261123-N-pickupLocation-D-0-55500 | D         | null              | order1     |
+
+    # finally sent: refused until its delivery date (24.11.) has passed without a result
+    Given CT: metasfresh contains M_ReturnPickups:
+      | Identifier | C_BPartner_ID | C_BPartner_Location_ID | M_Product_ID | Qty |
+      | pickup2    | customer      | pickupLocation         | tyreA        | 3   |
+    When the CT upload of send "secondN" is reported OK
+    And CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 2            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | IsCT_FinalSent |
+      | pickup2           | S                  | Y              |
+    And CT: cancelling the return pickup pickup2 is refused with de.metas.connecttransport.ReturnPickupFinallySent
+    When metasfresh has date and time 2026-11-24T18:00:00+01:00[Europe/Berlin]
+    Then CT: cancelling the return pickup pickup2 is refused with de.metas.connecttransport.ReturnPickupFinallySent
+    When metasfresh has date and time 2026-11-25T08:00:00+01:00[Europe/Berlin]
+    And CT: the return pickup pickup2 is cancelled
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey |
+      | pickup2           | X                  | null       |
