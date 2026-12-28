@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.label.CTTourLabelService;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.notify.CTLateChange;
@@ -41,6 +42,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
@@ -53,6 +55,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -116,6 +119,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final CTShipmentAttachmentService shipmentAttachmentService;
 	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTSendRepository sendRepository;
+	@NonNull private final CTTourLabelService tourLabelService;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
@@ -572,6 +576,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 		final int stopSeqNo = event.getStopPosition();
 
+		final List<CTTourLabelService.TourAssignment> labelAssignments = new ArrayList<>();
 		trxManager.runInNewTrx(() -> {
 			final List<I_M_Delivery_Planning> plannings = runLock.readStopPlanningsUnderRunLocks(keyParts.getRunDate(), stopKey);
 			if (plannings.isEmpty())
@@ -619,10 +624,12 @@ public class CTEventApplierImpl implements CTEventApplier
 			for (final I_M_Delivery_Planning planning : toAssign)
 			{
 				final CTTourId oldTourId = CTTourId.ofRepoIdOrNull(planning.getCT_Tour_ID());
+				final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning);
 				if (!assignStop(planning, assignment))
 				{
 					continue;
 				}
+				labelAssignments.add(CTTourLabelService.TourAssignment.of(planning, before));
 				if (oldTourId != null && !oldTourId.equals(tourId))
 				{
 					leftTourIds.add(oldTourId);
@@ -632,6 +639,24 @@ public class CTEventApplierImpl implements CTEventApplier
 			notifyRepointedAfterPickingStarted(repointed.build(), stopKey, tourRef);
 			reEntryService.deactivateToursWithoutStopInRun(leftTourIds);
 		});
+		onTourAssignedForLabels(labelAssignments, stopKey);
+	}
+
+	/** After the commit of an assignment: the tour labels of the stop. Never throws: the assignment itself is applied. */
+	private void onTourAssignedForLabels(final List<CTTourLabelService.TourAssignment> assignments, final String stopKey)
+	{
+		if (assignments.isEmpty())
+		{
+			return;
+		}
+		try
+		{
+			tourLabelService.onTourAssigned(ImmutableList.copyOf(assignments));
+		}
+		catch (final Exception ex)
+		{
+			reportIssue("tour labels of stop " + stopKey + " after its tour assignment: " + AdempiereException.extractMessage(ex));
+		}
 	}
 
 	/** Where a {@code tour_assigned} puts the stop: its tour, its position and its ETAs */

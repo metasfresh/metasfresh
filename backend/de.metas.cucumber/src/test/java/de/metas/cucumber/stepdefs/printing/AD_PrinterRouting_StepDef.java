@@ -22,6 +22,9 @@
 
 package de.metas.cucumber.stepdefs.printing;
 
+import de.metas.printing.model.I_C_Print_Job_Detail;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
 import de.metas.adempiere.model.I_AD_PrinterRouting;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
@@ -100,8 +103,9 @@ public class AD_PrinterRouting_StepDef
 	 * rather than a trailing Gherkin step, since Cucumber skips remaining steps once one fails, i.e. on exactly
 	 * the runs that need the cleanup. A no-op for every scenario that never called that step.
 	 * <p>
-	 * Unlike the sibling step-defs, every row here was INSERTED by this scenario, not mutated -- so cleanup is
-	 * a plain delete, no prior value to restore.
+	 * Every row here was INSERTED by this scenario, not mutated -- so there is no prior value to restore. A routing that
+	 * reached a print job is still referenced by its {@code C_Print_Job_Detail}, so it cannot be deleted: such a routing is
+	 * deactivated instead (the routing lookup only reads active routings).
 	 */
 	@After
 	public void deleteCreatedPrinterRoutingsAfterScenario()
@@ -114,7 +118,23 @@ public class AD_PrinterRouting_StepDef
 
 		for (final I_AD_PrinterRouting routing : createdRoutings)
 		{
-			InterfaceWrapperHelper.delete(routing);
+			if (isUsedByPrintJob(routing))
+			{
+				routing.setIsActive(false);
+				InterfaceWrapperHelper.save(routing);
+			}
+			else
+			{
+				InterfaceWrapperHelper.delete(routing);
+			}
 		}
+	}
+
+	private static boolean isUsedByPrintJob(@NonNull final I_AD_PrinterRouting routing)
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_C_Print_Job_Detail.class)
+				.addEqualsFilter(I_C_Print_Job_Detail.COLUMNNAME_AD_PrinterRouting_ID, routing.getAD_PrinterRouting_ID())
+				.create()
+				.anyMatch();
 	}
 }

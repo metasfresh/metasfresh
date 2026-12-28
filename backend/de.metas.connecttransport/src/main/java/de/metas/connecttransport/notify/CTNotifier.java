@@ -80,6 +80,9 @@ public class CTNotifier
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
 	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
 	public static final AdMessageKey MSG_ShipperWithoutOrderCutOffTime = AdMessageKey.of("de.metas.connecttransport.ShipperWithoutOrderCutOffTime");
+	public static final AdMessageKey MSG_TourLabelsWaitForTourAssignment = AdMessageKey.of("de.metas.connecttransport.TourLabelsWaitForTourAssignment");
+	public static final AdMessageKey MSG_TourLabelsOutdated = AdMessageKey.of("de.metas.connecttransport.TourLabelsOutdated");
+	public static final AdMessageKey MSG_TourLabelPrintFailed = AdMessageKey.of("de.metas.connecttransport.TourLabelPrintFailed");
 
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
@@ -417,6 +420,36 @@ public class CTNotifier
 		report("Connect-Transport order " + orderNo + " " + reason.getIssueText() + " after picking started: " + detail,
 				userNotice(reason.getMessage(), orderNo, detail)
 						.withSeverity(NotificationSeverity.Warning));
+	}
+
+	/** Picking started for an order whose stop has no tour assignment of Connect-Transport yet: its tour labels print when the assignment arrives. */
+	public void notifyLabelsWaitForTourAssignment(@NonNull final String orderNo)
+	{
+		log.info("Connect-Transport: picking of order {} started before its tour assignment; the tour labels print when it arrives", orderNo);
+		notifyRoleUsers("tour labels of order " + orderNo + " wait for the tour assignment",
+				userNotice(MSG_TourLabelsWaitForTourAssignment, orderNo)
+						.withSeverity(NotificationSeverity.Warning));
+	}
+
+	/**
+	 * Connect-Transport moved a stop whose tour labels were printed, or gave a stop whose printed labels were due again (tour cancelled after the
+	 * picking) a new tour: the labels show the old tour or stop number and must be reprinted.
+	 */
+	public void notifyLabelsOutdated(@NonNull final String orderNo, @NonNull final String tourRef, final int stopNo)
+	{
+		log.info("Connect-Transport: tour labels of order {} outdated, now tour {} stop {}", orderNo, tourRef, stopNo);
+		notifyRoleUsers("tour labels of order " + orderNo + " outdated: now tour " + tourRef + ", stop " + stopNo,
+				userNotice(MSG_TourLabelsOutdated, orderNo, tourRef, String.valueOf(stopNo))
+						.withSeverity(NotificationSeverity.Warning));
+	}
+
+	/**
+	 * The automatic print of tour labels of a stop failed. The labels printed before the failure stay printed, the others stay due; the notice goes
+	 * to every order of the stop, also one whose labels were printed before the failure.
+	 */
+	public void notifyLabelPrintFailed(@NonNull final String orderNo, @NonNull final String errorText)
+	{
+		report("Connect-Transport tour labels of order " + orderNo + " not printed: " + errorText, MSG_TourLabelPrintFailed, orderNo, errorText);
 	}
 
 	public void notifyImportError(@NonNull final String text)

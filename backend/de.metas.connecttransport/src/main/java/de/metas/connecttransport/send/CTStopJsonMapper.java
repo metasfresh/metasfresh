@@ -332,7 +332,7 @@ public class CTStopJsonMapper
 	}
 
 	/** {@code Z_NAME} of a delivery, {@code A_NAME} of a pickup: the business partner name of the location, else the partner's name. */
-	private static String getCustomerName(@NonNull final I_C_BPartner_Location location, @NonNull final I_C_BPartner bpartner)
+	public static String getCustomerName(@NonNull final I_C_BPartner_Location location, @NonNull final I_C_BPartner bpartner)
 	{
 		return CoalesceUtil.coalesceNotNull(StringUtils.trimBlankToNull(location.getBPartnerName()), bpartner.getName());
 	}
@@ -360,8 +360,7 @@ public class CTStopJsonMapper
 		{
 			final I_C_OrderLine orderLine = masterData.getOrderLines().get(OrderLineId.ofRepoId(schedule.getC_OrderLine_ID()));
 			priceActual = orderLine.getPriceActual();
-			// REST-API custom column (IsRestAPICustomColumn = Y), filled from C_OLCand by name and not in the core generated model: read by name
-			endCustomerReference = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, COLUMNNAME_C_OrderLine_EndCustomerReference));
+			endCustomerReference = getEndCustomerReference(orderLine);
 		}
 
 		return JsonCTStopItem.builder()
@@ -380,6 +379,14 @@ public class CTStopJsonMapper
 				.build();
 	}
 
+
+	/** {@code C_OrderLine.EndCustomerReference} (the commission text), or {@code null} if blank */
+	@Nullable
+	public static String getEndCustomerReference(@NonNull final I_C_OrderLine orderLine)
+	{
+		// REST-API custom column (IsRestAPICustomColumn = Y), filled from C_OLCand by name and not in the core generated model: read by name
+		return StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, COLUMNNAME_C_OrderLine_EndCustomerReference));
+	}
 
 	@Nullable
 	private static String formatTime(@Nullable final Timestamp time)

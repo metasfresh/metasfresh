@@ -40,10 +40,12 @@ import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -237,27 +239,48 @@ public class CTSendService
 		return stopCount;
 	}
 
-	/** @return the stops of the given send that go into its file; the schedules left out are removed from the send's snapshot */
+	/**
+	 * @return the stops of the given send that go into its file.
+	 * <p>
+	 * Builds the stops of the send's file and brings its snapshot in line with them, in one new transaction under the run's lock: the left-out
+	 * plannings are removed ({@link #removeFromSnapshot}), the others get the quantity of the file as built (the schedules are read again at
+	 * the export, the quantity the send stored may have changed since). The snapshot's quantity is what the tour labels count.
+	 */
 	private List<CTStop> buildStopsOfFile(@NonNull final CTSendId sendIdOfFile)
 	{
 		final SendStops sendStops = buildStops(sendIdOfFile);
-		if (!sendStops.getLeftOutScheduleIds().isEmpty())
-		{
-			trxManager.runInNewTrx(() -> removeFromSnapshot(sendIdOfFile, sendStops.getLeftOutScheduleIds(), sendStops.getStops().size()));
-		}
+		// own transaction on purpose: called from the export, outside any transaction of the send
+		trxManager.runInNewTrx(() -> {
+			final I_CT_Send send = sendRepository.getById(sendIdOfFile);
+			runLock.lockRunOf(send);
+			sendRepository.refresh(send);
+			if (!sendStops.getLeftOutScheduleIds().isEmpty())
+			{
+				removeFromSnapshot(send, sendStops.getLeftOutScheduleIds(), sendStops.getStops().size());
+			}
+			final ImmutableMap<ShipmentScheduleId, BigDecimal> qtysByScheduleId = sendStops.getStops().stream()
+					.flatMap(stop -> stop.getItems().stream())
+					.collect(ImmutableMap.toImmutableMap(CTStopItem::getShipmentScheduleId, CTStopItem::getQty));
+			final Map<DeliveryPlanningId, BigDecimal> qtysByPlanningId = new HashMap<>();
+			planningRepository.getPlanningsOfFile(send).forEach(planning -> {
+				final BigDecimal qty = qtysByScheduleId.get(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()));
+				if (qty != null)
+				{
+					qtysByPlanningId.put(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()), qty);
+				}
+			});
+			sendRepository.updateSnapshotQtys(send, qtysByPlanningId);
+		});
 		return sendStops.getStops();
 	}
 
 	/**
-	 * Under the run's lock: removes the left-out plannings from the send's snapshot, sets the send's stop count to the stops in its file, and
+	 * Under the run's lock (taken by the caller): removes the left-out plannings from the send's snapshot, sets the send's stop count to the stops in its file, and
 	 * takes the left-out plannings this send keyed off the run (as {@link #clearDroppedStops} does for the next send), so no stop key of the run
 	 * stays on them after a final send. If the send has no stop left, its run is not in the file: the orders CT keeps are notified.
 	 */
-	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds, final int stopCountInFile)
+	private void removeFromSnapshot(final I_CT_Send send, final Set<ShipmentScheduleId> scheduleIds, final int stopCountInFile)
 	{
-		final I_CT_Send send = sendRepository.getById(ctSendId);
-		runLock.lockRunOf(send);
-		sendRepository.refresh(send);
 		final ImmutableList<I_M_Delivery_Planning> leftOut = planningRepository.getPlanningsOfFile(send).stream()
 				.filter(planning -> scheduleIds.contains(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())))
 				.collect(ImmutableList.toImmutableList());
@@ -510,12 +533,12 @@ public class CTSendService
 			notifyOrdersRemainingInCT(send, dueSend);
 		}
 
-		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = writeStops(stops, dueSend, sendId);
-		final Set<DeliveryPlanningId> keyedPlanningIds = stopKeysByPlanningId.keySet();
+		final Map<DeliveryPlanningId, CTSendRepository.SnapshotLine> snapshotLinesByPlanningId = writeStops(stops, dueSend, sendId);
+		final Set<DeliveryPlanningId> keyedPlanningIds = snapshotLinesByPlanningId.keySet();
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
-		sendRepository.saveSnapshot(send, stopKeysByPlanningId);
+		sendRepository.saveSnapshot(send, snapshotLinesByPlanningId);
 
 		if (fileSendId == null)
 		{
@@ -665,11 +688,14 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ stop lifecycle
 
-	/** @return the stop key the send issued, per planning that carries it after this send */
-	private Map<DeliveryPlanningId, CTStopKey> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
+	/**
+	 * @return per planning that carries a stop key after this send: the key the send issued and the planning's quantity in the send's stops (the
+	 * file built at the export sets the quantity again, see {@link #buildStopsOfFile})
+	 */
+	private Map<DeliveryPlanningId, CTSendRepository.SnapshotLine> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
-		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = new LinkedHashMap<>();
+		final Map<DeliveryPlanningId, CTSendRepository.SnapshotLine> snapshotLinesByPlanningId = new LinkedHashMap<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
 		final ImmutableList<ShipmentScheduleId> scheduleIds = getScheduleIds(stops);
@@ -710,11 +736,11 @@ public class CTSendService
 					planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 				}
 				planningRepository.save(planning);
-				stopKeysByPlanningId.put(planningId, stop.getKey());
+				snapshotLinesByPlanningId.put(planningId, new CTSendRepository.SnapshotLine(stop.getKey(), item.getQty()));
 			}
 		}
 		runTours.deactivateToursWithoutStopInRun(leftTourIds);
-		return stopKeysByPlanningId;
+		return snapshotLinesByPlanningId;
 	}
 
 	/**

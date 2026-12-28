@@ -7,7 +7,10 @@ import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.Value;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Iterables;
 import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
@@ -18,10 +21,13 @@ import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -29,7 +35,7 @@ import java.util.Optional;
  * A Connect-Transport send ({@code CT_Send}) and its snapshot ({@code CT_Send_Planning}): the delivery plannings of its file
  * (read through {@link CTDeliveryPlanningRepository#getPlanningsOfFile}). The sends of one upload file are linked by {@code CT_FileSend_ID}.
  * <p>
- * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
+ * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, update, delete)
  * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file),
  * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance)
  */
@@ -119,19 +125,82 @@ public class CTSendRepository
 				.anyMatch();
 	}
 
-	/** Writes the snapshot of the send: one {@code CT_Send_Planning} per given planning. */
-	public void saveSnapshot(@NonNull final I_CT_Send send, @NonNull final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId)
+	/** Writes the snapshot of the send: one {@code CT_Send_Planning} per given planning, with its stop key and quantity in the send's file. */
+	public void saveSnapshot(@NonNull final I_CT_Send send, @NonNull final Map<DeliveryPlanningId, SnapshotLine> linesByPlanningId)
 	{
-		for (final Map.Entry<DeliveryPlanningId, CTStopKey> entry : stopKeysByPlanningId.entrySet())
+		for (final Map.Entry<DeliveryPlanningId, SnapshotLine> entry : linesByPlanningId.entrySet())
 		{
 			final DeliveryPlanningId planningId = entry.getKey();
 			final I_CT_Send_Planning snapshotLine = InterfaceWrapperHelper.newInstance(I_CT_Send_Planning.class);
 			snapshotLine.setAD_Org_ID(send.getAD_Org_ID());
 			snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
 			snapshotLine.setM_Delivery_Planning_ID(planningId.getRepoId());
-			snapshotLine.setCT_StopKey(entry.getValue().getAsString());
+			snapshotLine.setCT_StopKey(entry.getValue().getStopKey().getAsString());
+			snapshotLine.setQty(entry.getValue().getQty());
 			InterfaceWrapperHelper.saveRecord(snapshotLine);
 		}
+	}
+
+	/** A planning in the file of a send: its stop and the quantity sent */
+	@Value
+	public static class SnapshotLine
+	{
+		@NonNull CTStopKey stopKey;
+		@NonNull BigDecimal qty;
+	}
+
+	/**
+	 * @return for each given planning that has one, the quantity of its newest snapshot line of its current stop (the stop key of the planning,
+	 * case-insensitive): the newest send that carried the stop, whatever its upload status; a line written before the quantity was kept has none
+	 */
+	public ImmutableMap<DeliveryPlanningId, Optional<BigDecimal>> getQtysSentForCurrentStops(@NonNull final Collection<I_M_Delivery_Planning> plannings)
+	{
+		final Map<Integer, String> stopKeyByPlanningId = new HashMap<>();
+		plannings.stream()
+				.filter(planning -> planning.getCT_StopKey() != null)
+				.forEach(planning -> stopKeyByPlanningId.put(planning.getM_Delivery_Planning_ID(), planning.getCT_StopKey()));
+		if (stopKeyByPlanningId.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+
+		final Map<DeliveryPlanningId, Optional<BigDecimal>> result = new HashMap<>();
+		for (final List<Integer> chunk : Iterables.partition(stopKeyByPlanningId.keySet(), CTMasterDataLoader.MAX_IDS_PER_QUERY))
+		{
+			queryBL.createQueryBuilder(I_CT_Send_Planning.class)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, chunk)
+					.orderByDescending(I_CT_Send_Planning.COLUMNNAME_CT_Send_Planning_ID)
+					.create()
+					.stream(I_CT_Send_Planning.class)
+					// newest first: the first line of the planning's current stop wins
+					.filter(line -> line.getCT_StopKey() != null && line.getCT_StopKey().equalsIgnoreCase(stopKeyByPlanningId.get(line.getM_Delivery_Planning_ID())))
+					.forEach(line -> result.putIfAbsent(DeliveryPlanningId.ofRepoId(line.getM_Delivery_Planning_ID()),
+							InterfaceWrapperHelper.isNull(line, I_CT_Send_Planning.COLUMNNAME_Qty) ? Optional.empty() : Optional.of(line.getQty())));
+		}
+		return ImmutableMap.copyOf(result);
+	}
+
+	/** Sets the quantity of the send's snapshot lines of the given plannings (the other lines stay). */
+	public void updateSnapshotQtys(@NonNull final I_CT_Send send, @NonNull final Map<DeliveryPlanningId, BigDecimal> qtysByPlanningId)
+	{
+		if (qtysByPlanningId.isEmpty())
+		{
+			return;
+		}
+		queryBL.createQueryBuilder(I_CT_Send_Planning.class, send)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
+				.addInArrayFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, qtysByPlanningId.keySet())
+				.create()
+				.list(I_CT_Send_Planning.class)
+				.forEach(line -> {
+					final BigDecimal qty = qtysByPlanningId.get(DeliveryPlanningId.ofRepoId(line.getM_Delivery_Planning_ID()));
+					if (InterfaceWrapperHelper.isNull(line, I_CT_Send_Planning.COLUMNNAME_Qty) || qty.compareTo(line.getQty()) != 0)
+					{
+						line.setQty(qty);
+						InterfaceWrapperHelper.saveRecord(line);
+					}
+				});
 	}
 
 	/** Deletes the snapshot rows of the given plannings in the given send. */
