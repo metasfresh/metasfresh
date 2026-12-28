@@ -203,7 +203,6 @@ public class CTTourLabelService
 		}
 	}
 
-
 	/** The "labels outdated - reprint" notice for the given plannings with labels due again after a done picking, once per order */
 	private void notifyDueAgainLabels(@NonNull final List<I_M_Delivery_Planning> dueAgain)
 	{
@@ -399,8 +398,9 @@ public class CTTourLabelService
 	}
 
 	/**
-	 * The pieces of each planning: one piece per unit of the quantity the last file that carried the planning's stop sent for it (the send's
-	 * snapshot, {@code CT_Send_Planning.Qty}); a fraction counts as one piece. Not the live quantity to deliver, which drops as the goods are picked,
+	 * The pieces of each planning: one piece per unit of the quantity of the newest send that carried the planning's stop (its snapshot,
+	 * {@code CT_Send_Planning.Qty}, set from the file as built at the export); a fraction counts as one piece. That send's upload may have failed
+	 * (it is retried with the same snapshot) or been rejected (Connect-Transport keeps the file before). Not the live quantity to deliver, which drops as the goods are picked,
 	 * and not the ordered quantity. A snapshot line written before that quantity was kept has none: then the planning's quantity counts. A planning
 	 * that is not its schedule's current planning (the remainder of a partial delivery got a new one, with labels of its own) or that
 	 * Connect-Transport reported delivered has no pieces. Connect-Transport's goods are counted in pieces (tyres, rims).
@@ -444,6 +444,7 @@ public class CTTourLabelService
 
 		boolean contains(final int pieceNo) {return pieceNo >= 1 && pieceNo <= count;}
 	}
+
 	/**
 	 * The label ID: the next number of the system's document sequence {@code DocumentNo_CT_TourLabel} (prefix {@code T}). One sequence for all
 	 * tenants, as the label IDs are unique system-wide (unique index); a tenant's own sequence of that name would be created without prefix.
@@ -670,7 +671,9 @@ public class CTTourLabelService
 	{
 		final Set<StopKey> stops = groupByStop(plannings).keySet();
 		final Map<Integer, I_M_Delivery_Planning> result = new LinkedHashMap<>();
-		planningRepository.getKeyedByRunDates(stops.stream().map(StopKey::getRunDate).collect(ImmutableSet.toImmutableSet()))
+		planningRepository.getByRunDatesAndStopKeys(
+						stops.stream().map(StopKey::getRunDate).collect(ImmutableSet.toImmutableSet()),
+						stops.stream().map(StopKey::getStopKey).collect(ImmutableSet.toImmutableSet()))
 				.stream()
 				.filter(planning -> planning.getCT_RunDate() != null && stops.contains(StopKey.of(planning)))
 				.forEach(planning -> result.put(planning.getM_Delivery_Planning_ID(), planning));

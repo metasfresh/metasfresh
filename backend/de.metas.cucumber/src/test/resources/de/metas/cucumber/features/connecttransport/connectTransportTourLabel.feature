@@ -129,6 +129,10 @@ Feature: Connect-Transport tour labels - one label per piece, printed at the lat
     And pick lines
       | PickingLine.byProduct | PickFromHU | QtyPicked |
       | tyreA                 | huTyreA    | 4         |
+    # the recompute after the pick: nothing is left to deliver, the 4 pieces are on the pick list
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID.Identifier | QtyToDeliver | QtyPickList |
+      | schedule1                        | 0            | 4           |
     Then after not more than 60s, CT: no tour label print is pending
     And CT: the sales order order1 has no printed tour labels
 

@@ -17,6 +17,8 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ICompositeQueryFilter;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryFilter;
+import org.adempiere.ad.dao.impl.EqualsQueryFilter;
 import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.IQuery;
@@ -83,20 +85,27 @@ public class CTDeliveryPlanningRepository
 	}
 
 	/**
-	 * @return the active plannings with a stop key on one of the run dates, by planning: one query for the stops of several plannings (the caller
-	 * keeps the stops it asked for, comparing the keys case-insensitively like {@link #getByStopKey})
+	 * @return the active plannings with one of the run dates and one of the stop keys (case-insensitive, like {@link #getByStopKey}), by planning:
+	 * one query for the stops of several plannings; the caller keeps the run date / stop key pairs it asked for
 	 */
 	@NonNull
-	public List<I_M_Delivery_Planning> getKeyedByRunDates(@NonNull final Collection<LocalDate> runDates)
+	public List<I_M_Delivery_Planning> getByRunDatesAndStopKeys(@NonNull final Collection<LocalDate> runDates, @NonNull final Collection<String> stopKeys)
 	{
-		if (runDates.isEmpty())
+		if (runDates.isEmpty() || stopKeys.isEmpty())
 		{
 			return ImmutableList.of();
 		}
+		final ICompositeQueryFilter<I_M_Delivery_Planning> oneOfTheStopKeys = queryBL.createCompositeQueryFilter(I_M_Delivery_Planning.class)
+				.setJoinOr()
+				.addFilters(stopKeys.stream()
+						.map(String::toUpperCase)
+						.distinct()
+						.<IQueryFilter<I_M_Delivery_Planning>>map(stopKey -> new EqualsQueryFilter<>(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance))
+						.collect(ImmutableList.toImmutableList()));
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, runDates.stream().map(TimeUtil::asTimestamp).collect(ImmutableSet.toImmutableSet()))
-				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.filter(oneOfTheStopKeys)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
 				.list(I_M_Delivery_Planning.class);

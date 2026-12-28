@@ -151,7 +151,7 @@ public class CTSendRepository
 
 	/**
 	 * @return for each given planning that has one, the quantity of its newest snapshot line of its current stop (the stop key of the planning,
-	 * case-insensitive): what the last file that carried the stop said; a line written before the quantity was kept has none
+	 * case-insensitive): the newest send that carried the stop, whatever its upload status; a line written before the quantity was kept has none
 	 */
 	public ImmutableMap<DeliveryPlanningId, Optional<BigDecimal>> getQtysSentForCurrentStops(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
@@ -179,6 +179,28 @@ public class CTSendRepository
 							InterfaceWrapperHelper.isNull(line, I_CT_Send_Planning.COLUMNNAME_Qty) ? Optional.empty() : Optional.of(line.getQty())));
 		}
 		return ImmutableMap.copyOf(result);
+	}
+
+	/** Sets the quantity of the send's snapshot lines of the given plannings (the other lines stay). */
+	public void updateSnapshotQtys(@NonNull final I_CT_Send send, @NonNull final Map<DeliveryPlanningId, BigDecimal> qtysByPlanningId)
+	{
+		if (qtysByPlanningId.isEmpty())
+		{
+			return;
+		}
+		queryBL.createQueryBuilder(I_CT_Send_Planning.class, send)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
+				.addInArrayFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, qtysByPlanningId.keySet())
+				.create()
+				.list(I_CT_Send_Planning.class)
+				.forEach(line -> {
+					final BigDecimal qty = qtysByPlanningId.get(DeliveryPlanningId.ofRepoId(line.getM_Delivery_Planning_ID()));
+					if (InterfaceWrapperHelper.isNull(line, I_CT_Send_Planning.COLUMNNAME_Qty) || qty.compareTo(line.getQty()) != 0)
+					{
+						line.setQty(qty);
+						InterfaceWrapperHelper.saveRecord(line);
+					}
+				});
 	}
 
 	/** Deletes the snapshot rows of the given plannings in the given send. */

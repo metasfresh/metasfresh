@@ -136,6 +136,18 @@ public class CTTourLabelReportTest
 		assertThat(service.ensureLabels(ImmutableList.of(planning))).as("the delivered planning is no current one").isEmpty();
 	}
 
+	/** a snapshot line from before the quantity was kept: the planning's quantity counts */
+	@Test
+	public void snapshotWithoutQty_planningQtyCounts()
+	{
+		final I_M_Delivery_Planning planning = planning("SO-1", 10, "P-100", "Winterreifen", "3", null);
+		CTTourLabelTestData.sent(planning, null);
+
+		final List<CTTourLabelData> data = service.getPrintData(service.ensureLabels(ImmutableList.of(planning)), PRINT_TIME);
+
+		assertThat(data).extracting(d -> d.getQty().toPlainString()).containsExactly("3", "3", "3");
+	}
+
 	/** the position counts products within the stop: one product on two orders is one position */
 	@Test
 	public void sameProductOnTwoOrders_onePosition()

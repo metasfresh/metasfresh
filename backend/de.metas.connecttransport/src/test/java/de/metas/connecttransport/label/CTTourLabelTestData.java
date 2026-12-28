@@ -160,8 +160,8 @@ final class CTTourLabelTestData
 		return planning;
 	}
 
-	/** a send carried the planning's stop with the given quantity (its snapshot line, as the send writes it) */
-	static void sent(@NonNull final I_M_Delivery_Planning planning, @NonNull final String qty)
+	/** a send carried the planning's stop with the given quantity (its snapshot line, as the send writes it); {@code null}: no quantity kept */
+	static void sent(@NonNull final I_M_Delivery_Planning planning, @Nullable final String qty)
 	{
 		final I_CT_Send send = newInstance(I_CT_Send.class);
 		saveRecord(send);
@@ -169,7 +169,10 @@ final class CTTourLabelTestData
 		snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
 		snapshotLine.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
 		snapshotLine.setCT_StopKey(planning.getCT_StopKey());
-		snapshotLine.setQty(new BigDecimal(qty));
+		if (qty != null) // null: a snapshot line written before the quantity was kept
+		{
+			snapshotLine.setQty(new BigDecimal(qty));
+		}
 		saveRecord(snapshotLine);
 	}
 
