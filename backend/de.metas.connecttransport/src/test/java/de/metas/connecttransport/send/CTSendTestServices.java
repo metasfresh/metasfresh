@@ -3,6 +3,7 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableMap;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import lombok.Builder;
 import lombok.NonNull;
@@ -50,6 +51,7 @@ public class CTSendTestServices
 				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
 				new CTStopBuilder(),
 				new CTUploadLock(),
-				uploadResults);
+				uploadResults,
+				new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository()));
 	}
 }

@@ -1,9 +1,9 @@
 package de.metas.connecttransport.reentry;
 
-import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTRunTours;
 import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -12,7 +12,6 @@ import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
@@ -27,14 +26,23 @@ import java.util.function.Function;
  * send picks their schedules up again.
  */
 @Service
-@RequiredArgsConstructor
 public class CTReEntryService
 {
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
-	@NonNull private final CTTourRepository tourRepository;
+	@NonNull private final CTRunTours runTours;
+
+	public CTReEntryService(
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final CTTourRepository tourRepository)
+	{
+		this.runLock = runLock;
+		this.planningRepository = planningRepository;
+		this.runTours = new CTRunTours(planningRepository, tourRepository);
+	}
 
 	/**
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
@@ -58,25 +66,20 @@ public class CTReEntryService
 		final Set<CTTourId> leftTourIds = new HashSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			final CTTourId ctTourId = CTTourId.ofRepoIdOrNull(planning.getCT_Tour_ID());
-			if (ctTourId != null)
-			{
-				leftTourIds.add(ctTourId);
-			}
-			resetPlanning(planning, reason);
+			resetPlanning(planning, reason, leftTourIds);
 			releaseScheduleLock(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
 		deactivateToursWithoutStopInRun(leftTourIds);
 	}
 
-	/** A tour without a stop left in a run is deactivated: one query for the tours that still have one. */
+	/** See {@link CTRunTours#deactivateToursWithoutStopInRun} */
 	public void deactivateToursWithoutStopInRun(@NonNull final Set<CTTourId> ctTourIds)
 	{
-		final Set<CTTourId> stillUsed = planningRepository.getTourIdsInRun(ctTourIds);
-		tourRepository.deactivateAll(ctTourIds.stream().filter(ctTourId -> !stillUsed.contains(ctTourId)).collect(ImmutableSet.toImmutableSet()));
+		runTours.deactivateToursWithoutStopInRun(ctTourIds);
 	}
 
-	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)
+	/** @param leftTourIds gets the tour the planning left, if it was on one */
+	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason, final Set<CTTourId> leftTourIds)
 	{
 		if (reason.isLeavingRun())
 		{
@@ -88,12 +91,7 @@ public class CTReEntryService
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
-		// the tour belongs to the run the planning leaves; the next tour_assigned sets the one of its new run. The result of that run stays.
-		planning.setCT_Tour_ID(-1);
-		planning.setCT_StopSeqNo(0);
-		planning.setCT_ETA_Arrived(null);
-		planning.setCT_ETA_Done(null);
-		planning.setCT_AssignedReceivedAt(null);
+		CTRunTours.leaveTour(planning, leftTourIds); // the tour belongs to the run the planning leaves
 		planningRepository.save(planning);
 	}
 
