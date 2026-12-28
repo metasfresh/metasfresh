@@ -3,6 +3,7 @@ package de.metas.connecttransport.lock.process;
 import de.metas.comments.CommentsRepository;
 import de.metas.connecttransport.lock.CTLockService;
 import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.result.CTEventApplier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTRunLock;
@@ -49,7 +50,8 @@ public class C_Order_CT_ReleaseLockTest
 				Mockito.mock(CTReEntryService.class),
 				Mockito.mock(CommentsRepository.class),
 				Mockito.mock(CTRunLock.class),
-				new CTDeliveryPlanningRepository()));
+				new CTDeliveryPlanningRepository(),
+				Mockito.mock(CTEventApplier.class)));
 
 		order = newInstance(I_C_Order.class);
 		order.setIsSOTrx(true);

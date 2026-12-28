@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.util.Services;
@@ -12,6 +13,7 @@ import org.compiere.model.IQuery;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +64,20 @@ public class CTPendingResultRepository
 				.orderBy(I_CT_PendingResult.COLUMNNAME_CT_PendingResult_ID)
 				.create()
 				.list(I_CT_PendingResult.class);
+	}
+
+	/** @return those of the stops that have an open result, their keys as stored (upper case): one query */
+	@NonNull
+	public ImmutableSet<String> getStopKeysWithOpen(@NonNull final Collection<String> stopKeys)
+	{
+		if (stopKeys.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+		return ImmutableSet.copyOf(queryOpen()
+				.addInArrayFilter(I_CT_PendingResult.COLUMNNAME_CT_StopKey, stopKeys.stream().map(CTPendingResultRepository::normalize).collect(ImmutableSet.toImmutableSet()))
+				.create()
+				.listDistinct(I_CT_PendingResult.COLUMNNAME_CT_StopKey, String.class));
 	}
 
 	/** @return the open results whose event named this PDF file */

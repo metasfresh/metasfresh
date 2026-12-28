@@ -5,7 +5,10 @@ import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_CT_PendingResult;
+import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.result.CTResultTestServices;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTPlanningStatus;
@@ -79,6 +82,9 @@ public class CTLockServiceTest
 	private CTRunLock runLock;
 
 	private static final LocalDate MON = LocalDate.of(2026, 12, 7);
+	/** a key in the format metasfresh sends, of the night run of {@link #MON} */
+	private static final String OWN_KEY = "20261207-N-1000101-D-0-1";
+	private static final long T_FINISHED = 1796152215069L;
 
 	private I_C_Order order;
 	private I_M_Tour nightTour;
@@ -111,7 +117,15 @@ public class CTLockServiceTest
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()), commentsRepository, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
+		service = new CTLockService(
+				planningEnsurer,
+				deliveryPlanningService,
+				new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()),
+				commentsRepository,
+				runLock,
+				new CTDeliveryPlanningRepository(),
+				CTResultTestServices.newApplier(runLock, new CTDeliveryPlanningRepository(), Mockito.mock(CTNotifier.class)),
+				DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -153,6 +167,76 @@ public class CTLockServiceTest
 				+ " - Connect-Transport, "
 				+ TranslatableStrings.dateAndTime(ZonedDateTime.of(2026, 12, 7, 9, 30, 0, 0, ZoneId.of("Europe/Berlin"))).getDefaultValue()
 				+ ", customer called");
+	}
+
+	// ---------------------------------------------------------------- a finish that waits for its PDF
+
+	/**
+	 * Connect-Transport reported the stop delivered, its PDF has not arrived: the stop is delivered, so the release treats it as case (ii): the waiting
+	 * finish is applied, the delivered planning keeps its stop, and only the open remainder is released.
+	 */
+	@Test
+	public void aStopWhoseFinishWaitsForItsPdf_isDelivered_onlyTheRemainderIsReleased()
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(4, 2, true);
+		final I_M_Delivery_Planning planning = newPlanningWithOwnKey(schedule);
+		final I_CT_PendingResult waiting = CTResultTestServices.waitingFinish(OWN_KEY, T_FINISHED);
+
+		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "remainder");
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).as("not re-entered").isEqualTo(OWN_KEY);
+		assertThat(planning.getCT_Status()).isEqualTo(CTPlanningStatus.DELIVERED.getCode());
+		assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
+		refresh(waiting);
+		assertThat(waiting.isProcessed()).isTrue();
+		final List<I_M_Delivery_Planning> all = plannings(schedule);
+		assertThat(all).hasSize(2);
+		assertThat(all.get(1).getPlannedLoadedQuantity()).isEqualByComparingTo("2");
+		refresh(schedule);
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
+	}
+
+	/** A stop whose finish waits for its PDF and that has nothing shipped is refused as any delivered stop with nothing shipped (case (iii)). */
+	@Test
+	public void aStopWhoseFinishWaitsForItsPdf_nothingShipped_refused()
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true);
+		final I_M_Delivery_Planning planning = newPlanningWithOwnKey(schedule);
+		CTResultTestServices.waitingFinish(OWN_KEY, T_FINISHED);
+
+		assertThatThrownBy(() -> service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "customer called"))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTLockService.MSG_DeliveredCompleteShipmentFirst.toAD_Message());
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).as("not re-entered").isEqualTo(OWN_KEY);
+		refresh(schedule);
+		assertThat(schedule.isDeliveryDataLocked()).isTrue();
+		Mockito.verifyZeroInteractions(commentsRepository);
+	}
+
+	/** A waiting finish that cannot be read may be a delivered stop: the release is refused, nothing is released, the finish stays open and is reported. */
+	@Test
+	public void aStopWhoseWaitingFinishCannotBeRead_refused()
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true);
+		final I_M_Delivery_Planning planning = newPlanningWithOwnKey(schedule);
+		final I_CT_PendingResult broken = CTResultTestServices.unreadableWaitingFinish(OWN_KEY, T_FINISHED);
+
+		assertThatThrownBy(() -> service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "customer called"))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("SO-1");
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).as("not re-entered").isEqualTo(OWN_KEY);
+		assertThat(planning.getCT_Status()).isEqualTo(CTPlanningStatus.PLANNED.getCode());
+		refresh(schedule);
+		assertThat(schedule.isDeliveryDataLocked()).isTrue();
+		refresh(broken);
+		assertThat(broken.isProcessed()).isFalse();
+		assertThat(CTResultTestServices.issues()).hasSize(1);
+		Mockito.verifyZeroInteractions(commentsRepository);
 	}
 
 	// ---------------------------------------------------------------- (ii)
@@ -441,6 +525,16 @@ public class CTLockServiceTest
 		planning.setTransportDirection(TransportDirection.Outgoing.getCode());
 		planning.setCT_StopKey("KEY-1");
 		planning.setCT_Status(ctStatus.getCode());
+		saveRecord(planning);
+		return planning;
+	}
+
+	/** A planning of status {@code P}, keyed as metasfresh keys a stop ({@link #OWN_KEY}, run date {@link #MON}) */
+	private static I_M_Delivery_Planning newPlanningWithOwnKey(final I_M_ShipmentSchedule schedule)
+	{
+		final I_M_Delivery_Planning planning = newPlanning(schedule, CTPlanningStatus.PLANNED);
+		planning.setCT_StopKey(OWN_KEY);
+		planning.setCT_RunDate(TimeUtil.asTimestamp(MON));
 		saveRecord(planning);
 		return planning;
 	}
