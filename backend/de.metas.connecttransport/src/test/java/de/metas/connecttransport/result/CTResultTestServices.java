@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.send.CTRunTours;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -42,7 +43,7 @@ public class CTResultTestServices
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
 		return new CTEventApplierImpl(
 				planningRepository,
-				new CTReEntryService(runLock, planningRepository, new CTTourRepository()),
+				new CTReEntryService(runLock, planningRepository, new CTRunTours(planningRepository, new CTTourRepository())),
 				runLock,
 				notifier,
 				new CTTourRepository(),

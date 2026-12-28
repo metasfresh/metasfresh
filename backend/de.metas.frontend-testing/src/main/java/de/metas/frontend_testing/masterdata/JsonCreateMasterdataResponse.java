@@ -11,6 +11,7 @@ import de.metas.frontend_testing.masterdata.hu.JsonCreateHUResponse;
 import de.metas.frontend_testing.masterdata.hu.JsonPackingInstructionsResponse;
 import de.metas.frontend_testing.masterdata.hu_package.JsonPackageResponse;
 import de.metas.frontend_testing.masterdata.huQRCodes.JsonGenerateHUQRCodeResponse;
+import de.metas.frontend_testing.masterdata.ct_tour.JsonCTTourResponse;
 import de.metas.frontend_testing.masterdata.inventory.JsonInventoryResponse;
 import de.metas.frontend_testing.masterdata.mailbox.JsonMailboxResponse;
 import de.metas.frontend_testing.masterdata.mobile_configuration.JsonMobileConfigResponse;
@@ -85,4 +86,5 @@ public class JsonCreateMasterdataResponse
 	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, JsonDDOrderResponse> distributionOrdersFromCandidates;
 	@NonNull Map<String, JsonPPOrderResponse> manufacturingOrders;
 	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, JsonInventoryResponse> inventories;
+	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, JsonCTTourResponse> ctTours;
 }

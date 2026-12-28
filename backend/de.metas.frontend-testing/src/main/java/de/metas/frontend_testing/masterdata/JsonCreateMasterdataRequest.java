@@ -7,6 +7,7 @@ import de.metas.frontend_testing.masterdata.bpartner.JsonCreateBPartnerRequest;
 import de.metas.frontend_testing.masterdata.orgseller.JsonOrgSellerRequest;
 import de.metas.frontend_testing.masterdata.compensation_group.JsonCalibrationRuleRequest;
 import de.metas.frontend_testing.masterdata.compensation_group.JsonCompensationGroupSchemaRequest;
+import de.metas.frontend_testing.masterdata.ct_tour.JsonCTTourRequest;
 import de.metas.frontend_testing.masterdata.custom_qrcode_format.JsonCustomQRCodeFormatRequest;
 import de.metas.frontend_testing.masterdata.dd_order.JsonDDOrderFromCandidatesRequest;
 import de.metas.frontend_testing.masterdata.dd_order.JsonDDOrderRequest;
@@ -177,4 +178,10 @@ public class JsonCreateMasterdataRequest
 	@Nullable Map<String, JsonDDOrderFromCandidatesRequest> distributionOrdersFromCandidates;
 	@Nullable List<JsonCustomQRCodeFormatRequest> customQRCodeFormats;
 	@Nullable Map<String, JsonInventoryRequest> inventories;
+
+	/**
+	 * Connect-Transport tours with their stops, created AFTER {@code salesOrders}, whose delivery plannings are the stops. See
+	 * {@link de.metas.frontend_testing.masterdata.ct_tour.CreateCTTourCommand}.
+	 */
+	@Nullable Map<String, JsonCTTourRequest> ctTours;
 }

@@ -1,7 +1,8 @@
 -- Connect-Transport (CT): windows "Connect-Transport Tour" and "Connect-Transport waiting results".
 --
 -- Window 1 "Connect-Transport Tour" / "Connect-Transport tour": header tab over CT_Tour (read-only, filled by the feedback import) with a
--- read-only grid sub-tab "Stopps" / "Stops" over M_Delivery_Planning, bound to the tour by Parent_Column_ID = M_Delivery_Planning.CT_Tour_ID.
+-- read-only grid sub-tab "Stopps" / "Stops" over M_Delivery_Planning, bound to the tour by its link column AD_Tab.AD_Column_ID = M_Delivery_Planning.CT_Tour_ID
+-- (Parent_Column_ID stays NULL: the parent side is the key CT_Tour_ID). The link column needs a field on the tab, so the tab has a hidden field CT_Tour_ID.
 -- Window 2 "Connect-Transport wartende Ergebnisse" / "Connect-Transport waiting results": one read-only tab over CT_PendingResult
 -- (stop key, event time, received at, PDF file name, processed, active); the quick filter Processed defaults to No. EventPayload is not shown.
 -- Both tabs are read-only and allow no new record, so a pending result cannot be deactivated or deleted from the window.
@@ -15,7 +16,7 @@
 --   AD_Element 585762 (window 1 / menu), 585763 (tab Stopps), 585764 (window 2 / tab / menu)
 --   AD_Window 542205, 542206; AD_Tab 549670, 549671, 549672; AD_UI_Section 548141, 548142, 548143
 --   AD_UI_Column 549932, 549933, 549934, 549935, 549936; AD_UI_ElementGroup 556075, 556076, 556077, 556078, 556079, 556080, 556081
---   AD_Menu 542376, 542377; AD_Field and AD_UI_Element: one ID each, see the INSERTs
+--   AD_Menu 542376, 542377; AD_Field and AD_UI_Element: one ID each, see the INSERTs (AD_Field 789614: the hidden link field CT_Tour_ID of tab Stopps)
 -- Reused: the AD_Elements of the table columns.
 
 -- ============================================================================
@@ -158,8 +159,8 @@ DELETE FROM AD_Element_Link WHERE AD_Tab_ID = 549670
 -- ============================================================================
 -- AD_Tab 549671: Stopps (read-only, no new records)
 -- ============================================================================
-INSERT INTO AD_Tab (AD_Client_ID, AD_Element_ID, AD_Org_ID, AD_Tab_ID, AD_Table_ID, AD_Window_ID, AllowQuickInput, Created, CreatedBy, EntityType, HasTree, ImportFields, InternalName, IsActive, IsAdvancedTab, IsCheckParentsChanged, IsGenericZoomTarget, IsGridModeOnly, IsInfoTab, IsInsertRecord, IsQueryOnLoad, IsReadOnly, IsRefreshAllOnActivate, IsRefreshViewOnChangeEvents, IsSearchActive, IsSearchCollapsed, IsSingleRow, IsSortTab, IsTranslationTab, MaxQueryRecords, Name, Processing, SeqNo, TabLevel, Parent_Column_ID, Updated, UpdatedBy)
-VALUES (0, 585763, 0, 549671 /*From ID Server*/, 542259, 542205, 'N', TO_TIMESTAMP('2026-12-22 15:00:21', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'N', 'N', 'CT_Tour_Stops', 'Y', 'N', 'Y', 'N', 'N', 'N', 'N', 'Y', 'Y', 'N', 'N', 'Y', 'Y', 'N', 'N', 'N', 0, 'Stopps', 'N', 20, 1, 594026, TO_TIMESTAMP('2026-12-22 15:00:22', 'YYYY-MM-DD HH24:MI:SS'), 100)
+INSERT INTO AD_Tab (AD_Client_ID, AD_Column_ID, AD_Element_ID, AD_Org_ID, AD_Tab_ID, AD_Table_ID, AD_Window_ID, AllowQuickInput, Created, CreatedBy, EntityType, HasTree, ImportFields, InternalName, IsActive, IsAdvancedTab, IsCheckParentsChanged, IsGenericZoomTarget, IsGridModeOnly, IsInfoTab, IsInsertRecord, IsQueryOnLoad, IsReadOnly, IsRefreshAllOnActivate, IsRefreshViewOnChangeEvents, IsSearchActive, IsSearchCollapsed, IsSingleRow, IsSortTab, IsTranslationTab, MaxQueryRecords, Name, Processing, SeqNo, TabLevel, Parent_Column_ID, Updated, UpdatedBy)
+VALUES (0, 594026, 585763, 0, 549671 /*From ID Server*/, 542259, 542205, 'N', TO_TIMESTAMP('2026-12-22 15:00:21', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'N', 'N', 'CT_Tour_Stops', 'Y', 'N', 'Y', 'N', 'N', 'N', 'N', 'Y', 'Y', 'N', 'N', 'Y', 'Y', 'N', 'N', 'N', 0, 'Stopps', 'N', 20, 1, NULL, TO_TIMESTAMP('2026-12-22 15:00:22', 'YYYY-MM-DD HH24:MI:SS'), 100)
 ;
 INSERT INTO AD_Tab_Trl (AD_Language, AD_Tab_ID, CommitWarning, Description, Help, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Tab_ID, t.CommitWarning, t.Description, t.Help, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
@@ -561,6 +562,22 @@ WHERE l.IsActive = 'Y' AND (l.IsSystemLanguage = 'Y' OR l.IsBaseLanguage = 'Y') 
 DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789575
 ;
 /* DDL */ select AD_Element_Link_Create_Missing_Field(789575)
+;
+-- CT-Tour: the link column of the tab (AD_Tab.AD_Column_ID), hidden
+INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy)
+VALUES (0, 594026, 789614 /*From ID Server*/, 0, 549671, TO_TIMESTAMP('2026-12-22 15:01:11', 'YYYY-MM-DD HH24:MI:SS'), 100, 10, 'de.metas.connecttransport', 'Y', 'N', 'N', 'N', 'N', 'N', 'Y', 'N', 'CT-Tour', TO_TIMESTAMP('2026-12-22 15:01:12', 'YYYY-MM-DD HH24:MI:SS'), 100)
+;
+INSERT INTO AD_Field_Trl (AD_Language, AD_Field_ID, Description, Help, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
+SELECT l.AD_Language, t.AD_Field_ID, t.Description, t.Help, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
+FROM AD_Language l, AD_Field t
+WHERE l.IsActive = 'Y' AND (l.IsSystemLanguage = 'Y' OR l.IsBaseLanguage = 'Y') AND t.AD_Field_ID = 789614
+  AND NOT EXISTS (SELECT 1 FROM AD_Field_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Field_ID = t.AD_Field_ID)
+;
+/* DDL */ select update_FieldTranslation_From_AD_Name_Element(585744)
+;
+DELETE FROM AD_Element_Link WHERE AD_Field_ID = 789614
+;
+/* DDL */ select AD_Element_Link_Create_Missing_Field(789614)
 ;
 -- CT-Stopp-Schlüssel
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy)

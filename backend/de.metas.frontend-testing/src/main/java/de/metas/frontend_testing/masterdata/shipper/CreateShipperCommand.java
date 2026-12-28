@@ -29,6 +29,7 @@ public class CreateShipperCommand
 		shipper.setName(name);
 		shipper.setIsActive(true);
 		shipper.setIsApiCarrierAdvise(request.isApiCarrierAdvise());
+		shipper.setIsCreateDeliveryPlanning(request.isCreateDeliveryPlanning());
 		shipper.setPickupTimeFrom(Timestamp.valueOf("2025-01-01 08:00:00"));
 		shipper.setPickupTimeTo(Timestamp.valueOf("2025-01-01 18:00:00"));
 		// No ShipperGateway is set here: CarrierAdviseCommand.callAdvisor branches on the gateway;

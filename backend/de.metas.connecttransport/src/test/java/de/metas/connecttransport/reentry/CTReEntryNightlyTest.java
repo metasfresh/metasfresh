@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.send.CTRunTours;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.CTRunTourTestHelper;
@@ -76,7 +77,7 @@ public class CTReEntryNightlyTest
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		service = new CTReEntryNightlyService(
 				planningEnsurer,
-				new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()),
+				new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository())),
 				notifier,
 				runLock,
 				new CTDeliveryPlanningRepository(),

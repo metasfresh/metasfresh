@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.send.CTRunTours;
 import com.google.common.collect.ImmutableList;
 import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
@@ -99,7 +100,7 @@ public class CTEventApplierTest
 		planningRepository = Mockito.spy(new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), planningRepository));
 		notifier = Mockito.mock(CTNotifier.class);
-		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTTourRepository()));
+		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTRunTours(planningRepository, new CTTourRepository())));
 		CTShipmentTestHelper.registerNoteLanguage("de_DE");
 		attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
