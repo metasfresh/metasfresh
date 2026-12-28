@@ -233,6 +233,40 @@ class ReturnPickupRepositoryTest
 		assertThat(repository.getById(idOf(pickup)).getCT_StopKey()).isEqualTo(KEY.getAsString());
 	}
 
+	@Test
+	void markFinallySent_onlyWhileSentWithThatRun()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+		final CTRun otherRun = CTRun.of(RUN_DATE.plusDays(1), CTTourType.NIGHT, RUN_DATE.plusDays(2));
+
+		assertThat(repository.markFinallySent(idOf(pickup), otherRun)).isFalse();
+		assertThat(repository.getById(idOf(pickup)).isCT_FinalSent()).isFalse();
+
+		assertThat(repository.markFinallySent(idOf(pickup), RUN)).isTrue();
+		assertThat(repository.getById(idOf(pickup)).isCT_FinalSent()).isTrue();
+
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT)).isTrue();
+		assertThat(repository.markFinallySent(idOf(pickup), RUN)).as("cancelled meanwhile").isFalse();
+	}
+
+	@Test
+	void leaveFinallySentRun_onlyFinallySentWithThatRun()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+		assertThat(repository.leaveFinallySentRun(idOf(pickup), RUN)).as("not finally sent").isFalse();
+
+		assertThat(repository.markFinallySent(idOf(pickup), RUN)).isTrue();
+		assertThat(repository.leaveFinallySentRun(idOf(pickup), RUN)).isTrue();
+
+		final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
+		assertThat(stored.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
+		assertThat(stored.isCT_FinalSent()).isFalse();
+		assertThat(stored.getCT_StopKey()).isNull();
+		assertThat(stored.getCT_RunDate()).isNull();
+	}
+
 	private static void assertSentWith(final I_M_ReturnPickup pickup, final CTStopKey key, final CTRun run)
 	{
 		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
@@ -305,6 +339,11 @@ class ReturnPickupRepositoryTest
 		otherRunDate.setCT_TourType(CTTourType.NIGHT.getCode());
 		otherRunDate.setIsCT_FinalSent(true);
 		saveRecord(otherRunDate);
+		// picked up meanwhile: CT reported it done, it is not the run's to carry any more
+		final I_M_ReturnPickup pickedUp = withStatus(pickup("K5", RUN_DATE), ReturnPickupStatus.PICKED_UP);
+		pickedUp.setCT_TourType(CTTourType.NIGHT.getCode());
+		pickedUp.setIsCT_FinalSent(true);
+		saveRecord(pickedUp);
 
 		assertThat(repository.getFinallySentOfRun(RUN_DATE, CTTourType.NIGHT))
 				.extracting(I_M_ReturnPickup::getM_ReturnPickup_ID)

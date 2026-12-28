@@ -112,12 +112,13 @@ public class ReturnPickupRepository
 				.list(I_M_ReturnPickup.class);
 	}
 
-	/** @return the active pickups that went with the final send of the run */
+	/** @return the active pickups that went with the final send of the run and are still sent ({@code S}) */
 	@NonNull
 	public List<I_M_ReturnPickup> getFinallySentOfRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
 		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
 				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_ReturnPickupStatus, ReturnPickupStatus.SENT.getCode())
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_TourType, tourType.getCode())
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_IsCT_FinalSent, true)
@@ -184,16 +185,66 @@ public class ReturnPickupRepository
 	public boolean leaveRun(@NonNull final ReturnPickupId id, @NonNull final CTRun run, @Nullable final CTSendId keyedBySend)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
-		if (!ReturnPickupStatus.SENT.getCode().equals(stored.getReturnPickupStatus())
+		if (!isSentWith(stored, run)
 				|| stored.isCT_FinalSent()
-				|| storedRun == null
-				|| !storedRun.isSameRun(run)
 				|| (keyedBySend != null && stored.getCT_Send_ID() != keyedBySend.getRepoId()))
 		{
 			return false;
 		}
+		clearRun(stored);
+		return true;
+	}
 
+	/**
+	 * The upload of the run's final send (or re-upload) succeeded: the pickup is finally sent, compare-and-set on the stored row: only if it is
+	 * still sent with that run (not cancelled or reported by CT meanwhile).
+	 *
+	 * @return {@code false} if the pickup was left as it is
+	 */
+	public boolean markFinallySent(@NonNull final ReturnPickupId id, @NonNull final CTRun run)
+	{
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		if (!isSentWith(stored, run))
+		{
+			return false;
+		}
+		if (!stored.isCT_FinalSent())
+		{
+			stored.setIsCT_FinalSent(true);
+			save(stored);
+		}
+		return true;
+	}
+
+	/**
+	 * The re-upload of the run leaves out a finally sent pickup (its address has no delivery in the file any more): compare-and-set, only if it is
+	 * still sent with that run and finally sent. It goes back to open, without key, run date, delivery date, tour type, send and final flag, so a
+	 * later delivery to its address takes it.
+	 *
+	 * @return {@code false} if the pickup was left as it is
+	 */
+	public boolean leaveFinallySentRun(@NonNull final ReturnPickupId id, @NonNull final CTRun run)
+	{
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		if (!isSentWith(stored, run) || !stored.isCT_FinalSent())
+		{
+			return false;
+		}
+		stored.setIsCT_FinalSent(false);
+		clearRun(stored);
+		return true;
+	}
+
+	private static boolean isSentWith(@NonNull final I_M_ReturnPickup stored, @NonNull final CTRun run)
+	{
+		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
+		return ReturnPickupStatus.SENT.getCode().equals(stored.getReturnPickupStatus())
+				&& storedRun != null
+				&& storedRun.isSameRun(run);
+	}
+
+	private void clearRun(@NonNull final I_M_ReturnPickup stored)
+	{
 		stored.setReturnPickupStatus(ReturnPickupStatus.OPEN.getCode());
 		stored.setCT_StopKey(null);
 		stored.setCT_RunDate(null);
@@ -201,7 +252,6 @@ public class ReturnPickupRepository
 		stored.setCT_TourType(null);
 		stored.setCT_Send_ID(CTSendId.toRepoId(null));
 		save(stored);
-		return true;
 	}
 
 	/** @return {@code true} if a send's snapshot ({@code CT_Send_Planning}) names the pickup, i.e. it was sent at least once */

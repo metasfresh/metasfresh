@@ -49,6 +49,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -514,13 +515,20 @@ public class CTSendService
 			notifier.notifyPostalMissing(dueSend, stopsCheck.getAddressesWithoutPostal());
 		}
 
-		// return pickups go only with a delivery stop of this send to their address; one changed since it was read is left out
-		final List<CTScheduleLine> pickupLines = pickupSelector.select(dueSend, stops).stream()
-				.filter(line -> returnPickupRepository.markSent(
-						line.getItemRef().getReturnPickupIdNotNull(),
-						Check.assumeNotNull(line.getPickupUpdatedAsRead(), "a pickup line carries the Updated it was read with: {}", line),
-						CTStopBuilder.keyOf(line),
-						dueSend.getRun()))
+		// return pickups go only with a delivery stop of this send to their address; one changed since it was read is left out.
+		// The re-upload carries the run's finally sent pickups as they are (key and final flag), as it does the finally sent orders.
+		final List<CTScheduleLine> carriedFinallySent = isReUpload
+				? pickupSelector.getLinesOfFile(returnPickupRepository.getFinallySentOfRun(dueSend.getRunDate(), dueSend.getTourType()), dueSend, stops)
+				: ImmutableList.of();
+		final List<CTScheduleLine> pickupLines = Stream.concat(
+						carriedFinallySent.stream(),
+						pickupSelector.select(dueSend, stops).stream()
+								.filter(line -> returnPickupRepository.markSent(
+										line.getItemRef().getReturnPickupIdNotNull(),
+										Check.assumeNotNull(line.getPickupUpdatedAsRead(), "a pickup line carries the Updated it was read with: {}", line),
+										CTStopBuilder.keyOf(line),
+										dueSend.getRun())))
+				.sorted(Comparator.comparingInt(line -> line.getItemRef().getReturnPickupIdNotNull().getRepoId()))
 				.collect(ImmutableList.toImmutableList());
 		final List<CTStop> allStops = ImmutableList.<CTStop>builder().addAll(stops).addAll(stopBuilder.build(pickupLines)).build();
 
@@ -535,7 +543,7 @@ public class CTSendService
 		final Set<DeliveryPlanningId> keyedPlanningIds = stopKeysByPlanningId.keySet();
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		final Map<ReturnPickupId, CTStopKey> stopKeysByPickupId = writePickupStops(pickupLines, sendId);
-		clearDroppedPickups(dueSend, stopKeysByPickupId.keySet());
+		clearDroppedPickups(dueSend, stopKeysByPickupId.keySet(), isReUpload);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
 		sendRepository.saveSnapshot(send, stopKeysByPlanningId);
@@ -770,10 +778,18 @@ public class CTSendService
 
 	/**
 	 * Sent pickups of the same run that are not in this send (their address has no delivery in it any more, or they changed since they were read)
-	 * leave the run: back to open, so a later delivery to their address takes them. Finally sent pickups are never touched.
+	 * leave the run: back to open, so a later delivery to their address takes them. Finally sent pickups leave it only with the re-upload.
 	 */
-	private void clearDroppedPickups(final CTDueSend dueSend, final Set<ReturnPickupId> sentPickupIds)
+	private void clearDroppedPickups(final CTDueSend dueSend, final Set<ReturnPickupId> sentPickupIds, final boolean isReUpload)
 	{
+		if (isReUpload)
+		{
+			returnPickupRepository.getFinallySentOfRun(dueSend.getRunDate(), dueSend.getTourType()).stream()
+					.map(pickup -> ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID()))
+					.filter(pickupId -> !sentPickupIds.contains(pickupId))
+					.forEach(pickupId -> returnPickupRepository.leaveFinallySentRun(pickupId, dueSend.getRun()));
+		}
+
 		final ImmutableList<I_M_ReturnPickup> dropped;
 		try (final Stream<I_M_ReturnPickup> keyed = returnPickupRepository.streamSentNotFinallySent(dueSend.getRunDate(), dueSend.getTourType()))
 		{

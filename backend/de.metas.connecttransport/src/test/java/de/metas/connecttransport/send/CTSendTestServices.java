@@ -28,7 +28,7 @@ public class CTSendTestServices
 
 	public CTUploadResultService newUploadResultService()
 	{
-		return new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository());
+		return new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), returnPickupRepository);
 	}
 
 	public CTSendService newSendService()

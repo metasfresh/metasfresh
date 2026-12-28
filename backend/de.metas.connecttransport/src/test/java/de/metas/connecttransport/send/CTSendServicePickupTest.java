@@ -347,13 +347,113 @@ public class CTSendServicePickupTest
 		assertThat(pickup.isCT_FinalSent()).isFalse();
 	}
 
+	// ---------------------------------------------------------------- final send and re-upload
+
+	@Test
+	public void finalSendSucceeded_pickupFinallySent()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup pickup = pickup(delivery.location, "2");
+		final CTSendResult finalSend = service.send(due(true));
+		refresh(pickup);
+		assertThat(pickup.isCT_FinalSent()).as("not before the upload succeeded").isFalse();
+
+		services.newUploadResultService().markFileSuccess(sendOf(finalSend));
+
+		refresh(pickup);
+		assertThat(pickup.isCT_FinalSent()).isTrue();
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+	}
+
+	@Test
+	public void reUpload_pickupWhoseDeliveryLeft_leftOutBackToOpen()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup pickup = finallySentWith(delivery);
+		delivery.schedule.setQtyToDeliver(BigDecimal.ZERO);
+		saveRecord(delivery.schedule);
+
+		final CTSendResult reUpload = service.reUpload(due(true));
+
+		assertThat(pickupIdsInFile(reUpload)).isEmpty();
+		assertLeftTheRun(pickup);
+
+		// a later run with a delivery to its address takes it
+		new Delivery(delivery, warehouse);
+		service.send(due(TUE, false));
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(TimeUtil.asLocalDate(pickup.getCT_RunDate())).isEqualTo(TUE);
+	}
+
+	@Test
+	public void reUpload_openPickupWithDeliveryInFile_carried()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup finallySent = finallySentWith(delivery);
+		final I_M_ReturnPickup enteredAfterTheFinalSend = pickup(delivery.location, "1");
+
+		final CTSendResult reUpload = service.reUpload(due(true));
+
+		assertThat(pickupIdsInFile(reUpload)).containsExactly(finallySent.getM_ReturnPickup_ID(), enteredAfterTheFinalSend.getM_ReturnPickup_ID());
+		refresh(finallySent);
+		assertThat(finallySent.isCT_FinalSent()).as("still finally sent while the re-upload is pending").isTrue();
+		refresh(enteredAfterTheFinalSend);
+		assertThat(enteredAfterTheFinalSend.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(enteredAfterTheFinalSend.getCT_StopKey()).isEqualTo(finallySent.getCT_StopKey());
+		assertThat(enteredAfterTheFinalSend.isCT_FinalSent()).isFalse();
+
+		services.newUploadResultService().markFileSuccess(sendOf(reUpload));
+		refresh(enteredAfterTheFinalSend);
+		assertThat(enteredAfterTheFinalSend.isCT_FinalSent()).isTrue();
+	}
+
+	@Test
+	public void reUpload_pickupCancelledByCT_notCarried()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup pickup = finallySentWith(delivery);
+		// CT reported it not done in this run (order_cancelled): open again, re-entry guard on the run date
+		pickup.setReturnPickupStatus(ReturnPickupStatus.OPEN.getCode());
+		pickup.setCT_StopKey(null);
+		pickup.setCT_RunDate(null);
+		pickup.setCT_DeliveryDate(null);
+		pickup.setCT_TourType(null);
+		pickup.setCT_Send_ID(-1);
+		pickup.setIsCT_FinalSent(false);
+		pickup.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(MON));
+		saveRecord(pickup);
+
+		final CTSendResult reUpload = service.reUpload(due(true));
+
+		assertThat(pickupIdsInFile(reUpload)).isEmpty();
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
+		assertThat(pickup.getCT_StopKey()).isNull();
+	}
+
+	/** the delivery and the pickup went with the run's final send, whose upload succeeded */
+	private I_M_ReturnPickup finallySentWith(final Delivery delivery)
+	{
+		final I_M_ReturnPickup pickup = pickup(delivery.location, "2");
+		services.newUploadResultService().markFileSuccess(sendOf(service.send(due(true))));
+		refresh(pickup);
+		assertThat(pickup.isCT_FinalSent()).isTrue();
+		return pickup;
+	}
+
 	// ---------------------------------------------------------------- helpers
 
 	private CTDueSend due(final boolean isFinal)
 	{
+		return due(MON, isFinal);
+	}
+
+	private CTDueSend due(final LocalDate runDate, final boolean isFinal)
+	{
 		return CTDueSend.builder()
-				.runDate(MON)
-				.deliveryDate(TUE)
+				.runDate(runDate)
+				.deliveryDate(runDate.plusDays(1))
 				.tourType(CTTourType.NIGHT)
 				.isFinal(isFinal)
 				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))

@@ -9,6 +9,10 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTExportInvoker;
 import de.metas.connecttransport.send.CTMasterDataLoader;
 import de.metas.connecttransport.send.CTRecordsById;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
+import de.metas.connecttransport.pickup.ReturnPickupId;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendRepository;
@@ -71,6 +75,7 @@ public class CTUploadResultService
 	@NonNull private final CTMasterDataLoader masterDataLoader;
 	@NonNull private final CTSendRepository sendRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final ReturnPickupRepository returnPickupRepository;
 
 	/**
 	 * Applies the failure of an upload to every send of its file, by its {@link CTUploadOutcome.Kind}: partly imported and result unknown count as
@@ -446,7 +451,7 @@ public class CTUploadResultService
 	}
 
 	/**
-	 * The lock covers exactly the file of the final send: the plannings of its snapshot ({@link CTDeliveryPlanningRepository#getPlanningsOfFile}), even if an overlapping
+	 * The lock covers exactly the file of the final send: the plannings and return pickups of its snapshot ({@link CTDeliveryPlanningRepository#getPlanningsOfFile}), even if an overlapping
 	 * send of the run re-keyed them meanwhile; not a planning only another send carried.
 	 */
 	private void lockFinallySentRun(final I_CT_Send finalSend)
@@ -468,6 +473,14 @@ public class CTUploadResultService
 				schedule.setIsDeliveryDataLocked(true);
 				shipmentScheduleBL.save(schedule);
 			}
+		}
+
+		// the pickups of the file: only those still sent with the run (not cancelled or reported by CT meanwhile)
+		final List<I_M_ReturnPickup> pickups = returnPickupRepository.getPickupsOfFile(finalSend);
+		if (!pickups.isEmpty())
+		{
+			final CTRun run = CTRun.ofSend(finalSend);
+			pickups.forEach(pickup -> returnPickupRepository.markFinallySent(ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID()), run));
 		}
 
 		// set by the first successful final send only
