@@ -142,7 +142,7 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
-	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", "latitude", "longitude", "email", I_C_Order.COLUMNNAME_C_Order_ID);
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -659,6 +659,7 @@ public class CT_Send_StepDef
 	 *   <b>itemCount</b> — (optional) expected number of items<br>
 	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order<br>
 	 *   <b>latitude</b>, <b>longitude</b> — (optional) expected coordinates of the delivery address; {@code null} = the stop carries none<br>
+	 *   <b>email</b> — (optional) expected e-mail of the stop ({@code Z_EMAIL} of the file)<br>
 	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
 	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
 	 * @cucumber.example
@@ -695,6 +696,8 @@ public class CT_Send_StepDef
 							.containsExactlyElementsOf(splitAndResolveOrderDocumentNos(expected)));
 			assertCoordinate(softly, what + "latitude", stop.path("latitude"), row.getAsOptionalString("latitude"));
 			assertCoordinate(softly, what + "longitude", stop.path("longitude"), row.getAsOptionalString("longitude"));
+			row.getAsOptionalString("email")
+					.ifPresent(expected -> softly.assertThat(stop.path("email").asText(null)).as(what + "email").isEqualTo(expected));
 			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
 			{
 				final List<String> expectedDocumentNos = row.getAsIdentifierList(I_C_Order.COLUMNNAME_C_Order_ID)

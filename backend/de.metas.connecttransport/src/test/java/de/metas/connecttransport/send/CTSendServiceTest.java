@@ -1076,6 +1076,21 @@ public class CTSendServiceTest
 		assertThat(stops).allMatch(st -> "invoice@example.com".equals(st.getEmail()));
 	}
 
+	@Test
+	public void testEmailOverride_replacesEveryZEmail()
+	{
+		Services.get(ISysConfigBL.class).setValue(CTStopJsonMapper.SYSCONFIG_TestEmailOverride, "ct-test@example.com", ClientId.SYSTEM, OrgId.ANY);
+		stubbedInvoiceEmail = "invoice@example.com";
+		schedule().orderNo("ORD-A").shipToContactEmail("tour@example.com").email("location@example.com");
+		schedule().orderNo("ORD-B"); // second location of the same partner = second stop, only the invoice e-mail
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
+
+		assertThat(stops).hasSize(2);
+		assertThat(stops).extracting(JsonCTStop::getEmail).containsOnly("ct-test@example.com");
+	}
+
 	private String sentEmail(final ScheduleBuilder s)
 	{
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));

@@ -161,6 +161,36 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                       | email                    |
       | 20261123-N-location-D-0-55500 | billing.ct26@example.com |
 
+  @Id:S34380_TC40
+  Scenario: On a test instance the test e-mail override replaces the e-mail of every stop in the upload file
+  _Given the test e-mail override is set and one Nachttour order whose delivery address has its own e-mail
+  _When the 07:30 slot is due
+  _Then the upload file's stop carries the override address as e-mail, not the address's own
+    Given temporarily set sys config String value 'ct-test-mails@example.com' for sys config 'de.metas.connecttransport.TestEmailOverride'
+    And update C_BPartner_Location:
+      | C_BPartner_Location_ID | EMail                     |
+      | location               | location.ct40@example.com |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule1  | line1                     | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | hourlyN    | N           | N          | 1            |
+      | hourlyT    | T           | N          | 0            |
+    And CT: the upload file of send "hourlyN" has stops:
+      | stopKey                       | email                     | C_Order_ID |
+      | 20261123-N-location-D-0-55500 | ct-test-mails@example.com | order1     |
+
   @Id:S34380_TC2
   Scenario: Order voided between two sends is dropped from the next snapshot and its planning is cleared
   _Given 2 orders of one customer at one location, sent hourly at 07:30

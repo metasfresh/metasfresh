@@ -72,6 +72,12 @@ public class CTStopJsonMapper
 	/** {@code Z_ASG} of every delivery stop; empty = none */
 	public static final String SYSCONFIG_DropOffPermissionText = "de.metas.connecttransport.DropOffPermissionText";
 
+	/**
+	 * {@code Z_EMAIL} of every stop when set; empty = off. Set on every instance that uploads to Connect-Transport's test client, never on
+	 * production: the test client sends real tour and proof-of-delivery mails to the stop's e-mail.
+	 */
+	public static final String SYSCONFIG_TestEmailOverride = "de.metas.connecttransport.TestEmailOverride";
+
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	@NonNull private final CTMasterDataLoader masterDataLoader;
@@ -86,8 +92,9 @@ public class CTStopJsonMapper
 				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
 		final CTStopsMasterData masterData = CTStopsMasterData.load(stops, tourId, masterDataLoader);
 		final String dropOffPermission = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_DropOffPermissionText, ""));
+		final String testEmailOverride = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_TestEmailOverride, ""));
 		return stops.stream()
-				.map(stop -> toJson(stop, invoiceEmails, shipToContactEmails, dropOffPermission, masterData))
+				.map(stop -> toJson(stop, invoiceEmails, shipToContactEmails, dropOffPermission, testEmailOverride, masterData))
 				.collect(Collectors.toList());
 	}
 
@@ -96,6 +103,7 @@ public class CTStopJsonMapper
 			final Map<BPartnerId, String> invoiceEmails,
 			final Map<BPartnerLocationId, String> shipToContactEmails,
 			@Nullable final String dropOffPermission,
+			@Nullable final String testEmailOverride,
 			final CTStopsMasterData masterData)
 	{
 		final List<JsonCTStopItem> items = new ArrayList<>();
@@ -144,7 +152,9 @@ public class CTStopJsonMapper
 				// a location without coordinates must send empty, not 0 (0,0 is a real but wrong location).
 				.latitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Latitude) ? address.getLatitude() : null)
 				.longitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Longitude) ? address.getLongitude() : null)
-				.email(getDeliveryEmail(shipToContactEmails.get(locationId), location, invoiceEmails.get(locationId.getBpartnerId())))
+				.email(testEmailOverride != null
+						? testEmailOverride
+						: getDeliveryEmail(shipToContactEmails.get(locationId), location, invoiceEmails.get(locationId.getBpartnerId())))
 				.deliveryInfo(StringUtils.trimBlankToNull(location.getDeliveryInfo()))
 				.dropOffPermission(stop.getDirection() == CTDirection.DELIVERY ? dropOffPermission : null)
 				.orderNos(orderNos)
@@ -339,7 +349,7 @@ public class CTStopJsonMapper
 
 	/**
 	 * {@code Z_EMAIL}: the first non-blank of the e-mail of the location's ship-to contact ({@link CTMasterDataLoader#getShipToContactEmails}),
-	 * the location's e-mail, the partner's invoice e-mail.
+	 * the location's e-mail, the partner's invoice e-mail. Not used while {@value #SYSCONFIG_TestEmailOverride} is set.
 	 */
 	@Nullable
 	private static String getDeliveryEmail(@Nullable final String shipToContactEmail, @NonNull final I_C_BPartner_Location location, @Nullable final String invoiceEmail)
