@@ -153,6 +153,11 @@ function fillParty(row, side, party) {
 	row[side + '_ADDRESS_ONE_STRING'] = oneString(party.street, party.postcode, party.city, party.country);
 }
 
+/** the item's own part of ITEM_ERP_REF: the shipment schedule of an order line, R + the id of a return pickup */
+function itemErpRefId(item) {
+	return isBlank(item.returnPickupId) ? item.shipmentScheduleId : 'R' + item.returnPickupId;
+}
+
 function buildRow(stop, item) {
 	var isPickup = stop.direction === 'P';
 	var orderErpRef = stop.orderNos.join('/') + '-' + stop.customerNo + '-';
@@ -174,7 +179,7 @@ function buildRow(stop, item) {
 		Z_ORDER_REMARK: stop.deliveryInfo,
 		A_ORDER_ERP_REF: orderErpRef,
 		Z_ORDER_ERP_REF: orderErpRef,
-		ITEM_ERP_REF: item.shipmentScheduleId + '-' + stop.customerNo + '-' + item.productNo + '-' + runDateDe(stop)
+		ITEM_ERP_REF: itemErpRefId(item) + '-' + stop.customerNo + '-' + item.productNo + '-' + runDateDe(stop)
 	};
 
 	if (isPickup) {

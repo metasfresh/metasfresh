@@ -1,0 +1,50 @@
+[
+  {
+    "stopKey": "20261228-N-1000009-P-0-12345",
+    "runDate": "2026-12-28",
+    "deliveryDate": "2026-12-29",
+    "tourType": "N",
+    "direction": "P",
+    "weightKg": 19,
+    "space": 0,
+    "depotName": "Depot Nord",
+    "depotAddress1": "Musterstrasse 1",
+    "depotPostal": "12345",
+    "depotCity": "Musterstadt",
+    "depotCountryCode": "DE",
+    "depotPlaceId": "0-12345",
+    "customerNo": "10009",
+    "customerName": "Probe Reifen GmbH",
+    "address1": "Beispielweg 9",
+    "postal": "54321",
+    "city": "Beispieldorf",
+    "countryCode": "DE",
+    "orderNos": [
+      "R4711",
+      "R4712"
+    ],
+    "shipmentPricePrinted": false,
+    "items": [
+      {
+        "returnPickupId": 4711,
+        "orderNo": "R4711",
+        "orderReference": "R4711",
+        "qty": 2,
+        "productNo": "90000010",
+        "productName": "205/55R16 91H SUMMER",
+        "unitGrossWeightKg": 9.5,
+        "spaceQty": 0
+      },
+      {
+        "returnPickupId": 4712,
+        "orderNo": "R4712",
+        "orderReference": "R4712",
+        "qty": 1,
+        "productNo": "90000011",
+        "productName": "225/45R17 94W WINTER",
+        "unitGrossWeightKg": 0,
+        "spaceQty": 0
+      }
+    ]
+  }
+]

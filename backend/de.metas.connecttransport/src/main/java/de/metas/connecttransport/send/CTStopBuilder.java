@@ -19,7 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Groups open schedule lines into Connect-Transport stops and computes key, weight and space.
+ * Groups open schedule lines and return pickups into Connect-Transport stops and computes key, weight and space (pickups count no space).
  */
 @Component
 public class CTStopBuilder
@@ -70,7 +70,8 @@ public class CTStopBuilder
 			}
 
 			items.add(new CTStopItem(
-					line.getShipmentScheduleId(),
+					line.getItemRef(),
+					line.getProductId(),
 					line.getOrderNo(),
 					line.getOrderReference(),
 					line.getProductNo(),

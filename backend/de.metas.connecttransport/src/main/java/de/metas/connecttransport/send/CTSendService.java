@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -526,10 +527,13 @@ public class CTSendService
 		return new CTSendResult(sendId, selection);
 	}
 
-	private static ImmutableList<ShipmentScheduleId> getScheduleIds(final List<CTStop> stops)
+	/** @return the shipment schedules of the stops' order line items; return pickup items have none */
+	@VisibleForTesting
+	static ImmutableList<ShipmentScheduleId> getScheduleIds(final List<CTStop> stops)
 	{
 		return stops.stream()
 				.flatMap(stop -> stop.getItems().stream())
+				.filter(item -> !item.getItemRef().isPickup())
 				.map(CTStopItem::getShipmentScheduleId)
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
@@ -680,6 +684,10 @@ public class CTSendService
 		{
 			for (final CTStopItem item : stop.getItems())
 			{
+				if (item.getItemRef().isPickup())
+				{
+					continue; // a return pickup has no delivery planning
+				}
 				final I_M_Delivery_Planning planning = plannings.get(item.getShipmentScheduleId());
 				final DeliveryPlanningId planningId = DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID());
 

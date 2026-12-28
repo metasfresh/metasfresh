@@ -2,7 +2,9 @@ package de.metas.connecttransport.send;
 
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.product.ProductId;
 import de.metas.organization.OrgId;
 import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
@@ -61,6 +63,45 @@ public class CTStopBuilderTest
 				.productCategoryName(category)
 				.qtyToDeliver(new BigDecimal(qty))
 				.unitGrossWeightKg(new BigDecimal(unitWeight));
+	}
+
+	/**
+	 * Return pickups ride through the stop builder like order lines: one pickup stop per address, depot and run, separate from the delivery
+	 * stop of the address (own key with {@code -P-}); space 0; weight = qty x gross weight.
+	 */
+	@Test
+	public void pickupLines_oneStopPerAddressDepotRun_spaceZero_weightQtyTimesGross()
+	{
+		final List<CTScheduleLine> lines = new ArrayList<>();
+		lines.add(line("5000001", "4", "12.50", "Reifen").build()); // the delivery to the address
+		lines.add(pickupLine(4711, "2", "9.50").build());
+		lines.add(pickupLine(4712, "1", "11.00").build());
+		lines.add(pickupLine(4713, "3", "1.00").ctPlaceId("0-55600").build()); // another depot
+
+		final List<CTStop> stops = builder.build(lines);
+
+		assertThat(stops).hasSize(3);
+		final CTStop delivery = stops.get(0);
+		assertThat(delivery.getDirection()).isEqualTo(CTDirection.DELIVERY);
+		final CTStop pickups = stops.get(1);
+		assertThat(pickups.getDirection()).isEqualTo(CTDirection.PICKUP);
+		assertThat(pickups.getKey().getAsString()).isEqualTo("20261123-N-1012345-P-0-55500");
+		assertThat(pickups.getKey()).isNotEqualTo(delivery.getKey());
+		assertThat(pickups.getItems()).extracting(CTStopItem::getItemRef)
+				.containsExactly(CTItemRef.ofPickup(ReturnPickupId.ofRepoId(4711)), CTItemRef.ofPickup(ReturnPickupId.ofRepoId(4712)));
+		assertThat(pickups.getItems()).extracting(CTStopItem::getProductId).containsOnly(ProductId.ofRepoId(4000));
+		assertThat(pickups.getSpace()).isEqualByComparingTo("0");
+		assertThat(pickups.getItems()).extracting(CTStopItem::getSpaceQty).allSatisfy(space -> assertThat(space).isEqualByComparingTo("0"));
+		assertThat(pickups.getWeightKg()).isEqualByComparingTo("30"); // 2 x 9.50 + 1 x 11.00
+		assertThat(stops.get(2).getKey().getAsString()).isEqualTo("20261123-N-1012345-P-0-55600");
+	}
+
+	private CTScheduleLine.CTScheduleLineBuilder pickupLine(final int returnPickupId, final String qty, final String unitWeight)
+	{
+		return line("R" + returnPickupId, qty, unitWeight, "Reifen")
+				.itemRef(CTItemRef.ofPickup(ReturnPickupId.ofRepoId(returnPickupId)))
+				.productId(ProductId.ofRepoId(4000))
+				.direction(CTDirection.PICKUP);
 	}
 
 	@Test

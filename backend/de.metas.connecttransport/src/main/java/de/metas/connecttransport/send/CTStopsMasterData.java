@@ -61,13 +61,15 @@ class CTStopsMasterData
 	static CTStopsMasterData load(@NonNull final List<CTStop> stops, @NonNull final TourId tourId, @NonNull final CTMasterDataLoader masterDataLoader)
 	{
 		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataLoader.getShipmentSchedulesByIds(
-				stops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet()));
+				stops.stream().flatMap(stop -> stop.getItems().stream()).filter(item -> !item.getItemRef().isPickup()).map(CTStopItem::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet()));
 		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataLoader.getBPartnerLocationsByIds(
 				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
 		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataLoader.getWarehousesByIds(
 				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()));
-		final CTRecordsById<ProductId, I_M_Product> products = masterDataLoader.getProductsByIds(
-				schedules.getRecords().stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
+		final Set<ProductId> productIds = new LinkedHashSet<>();
+		schedules.getRecords().forEach(schedule -> addIfNotNull(productIds, ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())));
+		stops.stream().flatMap(stop -> stop.getItems().stream()).forEach(item -> addIfNotNull(productIds, item.getProductId())); // return pickups
+		final CTRecordsById<ProductId, I_M_Product> products = masterDataLoader.getProductsByIds(productIds);
 
 		final Set<BPartnerId> bpartnerIds = new LinkedHashSet<>();
 		stops.forEach(stop -> bpartnerIds.add(stop.getBpartnerLocationId().getBpartnerId()));
