@@ -999,17 +999,16 @@ public class CTEventApplierImpl implements CTEventApplier
 		orderNos.forEach(orderNo -> notifier.notifyAfterPickingStarted(orderNo, lateChange.getChange(), lateChange.getDetail()));
 	}
 
-	/** An own key without a planning: an import error for the dispatcher only if metasfresh never issued the key; else an issue only. */
+	/**
+	 * An own key without a planning: an issue only, no notice for the dispatcher. A key metasfresh never issued is ignored without notice;
+	 * a key that a send issued stays known after a re-entry or re-keying cleared it from the planning: the event is late, not unknown.
+	 */
 	private void reportNoPlanning(final CTEventType eventType, final String stopKey)
 	{
 		final String text = "event " + eventType.getCode() + " for stop " + stopKey + " has no delivery planning";
-		// a key that a send issued stays known after a re-entry or re-keying cleared it from the planning: the event is late, not unknown
-		if (sendRepository.existsInSnapshotByStopKey(stopKey))
-		{
-			reportIssue(text + " (the key was issued by an earlier send, the stop is no longer planned under it)");
-			return;
-		}
-		notifier.notifyImportError(text);
+		reportIssue(text + (sendRepository.existsInSnapshotByStopKey(stopKey)
+				? " (the key was issued by an earlier send, the stop is no longer planned under it)"
+				: " (the key was never issued by metasfresh)"));
 	}
 
 	private void reportIssue(final String text)

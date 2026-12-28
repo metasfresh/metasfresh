@@ -237,15 +237,18 @@ public class CTEventApplierTest
 		assertThat(issueSummary()).contains(KEY_1);
 	}
 
-	/** A result of a stop of ours that Connect-Transport reports, but that has no planning: the dispatcher is told (the notifier writes the AD_Issue too). */
+	/**
+	 * A result for a key in our format that metasfresh never sent is ignored without notice: not applied, no
+	 * notice for the dispatcher, an AD_Issue only.
+	 */
 	@Test
-	public void ownKeyWithoutPlanning_notifiesImportError()
+	public void ownKeyWithoutPlanning_neverIssued_noNotice_issueOnly()
 	{
 		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
 
-		verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
-		verify(notifier).notifyImportError(ArgumentMatchers.contains("no delivery planning"));
-		assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
+		verify(notifier, never()).notifyImportError(any());
+		assertThat(issues()).isEqualTo(1);
+		assertThat(issueSummary()).contains(KEY_1).contains("no delivery planning").contains("never issued");
 	}
 
 	@Test
@@ -373,8 +376,9 @@ public class CTEventApplierTest
 
 			refresh(planning);
 			assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
-			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1)); // an own key without a planning of its run
-			assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
+			verify(notifier, never()).notifyImportError(any()); // an own key without a planning of its run: an issue only
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains(KEY_1);
 		}
 
 		@Test
@@ -530,15 +534,16 @@ public class CTEventApplierTest
 		}
 
 		@Test
-		public void duplicateOrderCancelled_ofAnotherStopWithoutPlanning_isStillNotified()
+		public void duplicateOrderCancelled_ofAnotherStopWithoutPlanning_isStillReported()
 		{
 			sentPlanning(KEY_1, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_P);
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
 
 			applier.apply(cancelled(KEY_2, "Z", "1210", T_CANCELLED));
 
-			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_2));
-			assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
+			verify(notifier, never()).notifyImportError(any());
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains(KEY_2);
 		}
 
 		/** The next send keys the planning for another run (new key, run date, no re-entry mark); a late copy of the old cancel must not raise an issue. */
@@ -673,13 +678,15 @@ public class CTEventApplierTest
 		}
 
 		@Test
-		public void tourFinishedWithoutPlanning_notifiesImportError()
+		public void tourFinishedWithoutPlanning_isAnIssueOnly()
 		{
 			runInstance();
 
 			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03"));
 
-			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
+			verify(notifier, never()).notifyImportError(any());
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains(KEY_1);
 		}
 
 		/**
@@ -767,9 +774,9 @@ public class CTEventApplierTest
 			assertNoNoticeButOneIssue(KEY_1);
 		}
 
-		/** Only a key metasfresh never issued is an import error: the issued ones are of another address / run / tour type. */
+		/** A key metasfresh never issued is reported as such: the issued ones are of another address / run / tour type. No notice either way. */
 		@Test
-		public void keyNeverIssued_isNotified_evenIfOtherKeysWereIssued()
+		public void keyNeverIssued_isReportedAsNeverIssued_evenIfOtherKeysWereIssued()
 		{
 			issuedPlanning(KEY_2, LOCATION_2); // another address, same run
 			issuedPlanning("20261130-N-" + LOCATION_1 + "-D-0-12345", LOCATION_1); // same address, another run
@@ -777,8 +784,9 @@ public class CTEventApplierTest
 
 			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03", T_CANCELLED + 3_600_000L));
 
-			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
-			assertThat(issues()).isZero();
+			verify(notifier, never()).notifyImportError(any());
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains(KEY_1).contains("never issued");
 		}
 
 		/**
@@ -1011,16 +1019,16 @@ public class CTEventApplierTest
 		}
 
 		@Test
-		public void tourAssigned_ownKeyWithoutPlanning_notifiesImportError()
+		public void tourAssigned_ownKeyWithoutPlanning_isAnIssueOnly()
 		{
 			runInstance();
 
 			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
 
 			assertThat(ctTours()).isEmpty();
-			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
-			verify(notifier).notifyImportError(ArgumentMatchers.contains("no delivery planning"));
-			assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
+			verify(notifier, never()).notifyImportError(any());
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains(KEY_1).contains("no delivery planning");
 		}
 
 		/**
