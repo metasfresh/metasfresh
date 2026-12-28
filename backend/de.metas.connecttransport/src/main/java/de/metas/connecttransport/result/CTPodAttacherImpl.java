@@ -1,10 +1,8 @@
 package de.metas.connecttransport.result;
 
-import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTDirection;
-import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.util.Services;
@@ -16,7 +14,6 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 

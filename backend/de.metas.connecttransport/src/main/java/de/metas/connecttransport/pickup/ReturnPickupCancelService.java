@@ -1,6 +1,5 @@
 package de.metas.connecttransport.pickup;
 
-import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
@@ -56,12 +55,7 @@ public class ReturnPickupCancelService
 	/** @return {@code false} if the pickup changed between the decision and the write */
 	private boolean tryCancel(@NonNull final ReturnPickupId id)
 	{
-		final I_M_ReturnPickup pickup = runLock.readUnderRunLocksOfRuns(
-				() -> returnPickupRepository.getById(id),
-				read -> {
-					final CTRun run = CTRun.ofReturnPickupOrNull(read);
-					return run != null ? ImmutableSet.of(run) : ImmutableSet.of();
-				});
+		final I_M_ReturnPickup pickup = runLock.readPickupUnderRunLock(() -> returnPickupRepository.getById(id));
 
 		final ReturnPickupStatus status = ReturnPickupStatus.ofCode(pickup.getReturnPickupStatus());
 		final CTRun run = CTRun.ofReturnPickupOrNull(pickup);

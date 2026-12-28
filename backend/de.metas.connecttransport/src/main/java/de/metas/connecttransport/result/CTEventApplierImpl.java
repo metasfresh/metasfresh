@@ -21,7 +21,6 @@ import de.metas.connecttransport.send.CTDeliveryPlannings;
 import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTPlanningStatus;
-import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.connecttransport.send.CTStopKey;

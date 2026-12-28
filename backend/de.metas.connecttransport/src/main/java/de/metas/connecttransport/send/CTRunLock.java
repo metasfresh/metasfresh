@@ -100,6 +100,15 @@ public class CTRunLock
 		}
 	}
 
+	/** @return the return pickup the reader reads, read under the lock of its run (if it is keyed to one): see {@link #readUnderRunLocksOfRuns} */
+	public I_M_ReturnPickup readPickupUnderRunLock(@NonNull final Supplier<I_M_ReturnPickup> reader)
+	{
+		return readUnderRunLocksOfRuns(reader, pickup -> {
+			final CTRun run = CTRun.ofReturnPickupOrNull(pickup);
+			return run != null ? ImmutableSet.of(run) : ImmutableSet.of();
+		});
+	}
+
 	/** @return the return pickups the reader reads, read under the lock of their run (the run they are keyed to): see {@link #readUnderRunLocksOfRuns} */
 	public List<I_M_ReturnPickup> readPickupsUnderRunLocks(@NonNull final Supplier<List<I_M_ReturnPickup>> reader)
 	{

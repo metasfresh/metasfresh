@@ -99,9 +99,15 @@ public class M_ReturnPickup
 		}
 	}
 
+	/** A shipment line of another product does not stay on the pickup: the customer return would point at a line of another product. */
 	@CalloutMethod(columnNames = I_M_ReturnPickup.COLUMNNAME_M_Product_ID)
 	public void onProductChanged(@NonNull final I_M_ReturnPickup pickup)
 	{
+		final ShipmentLine shipmentLine = getShipmentLineOrNull(pickup);
+		if (shipmentLine != null && shipmentLine.getLine().getM_Product_ID() != pickup.getM_Product_ID())
+		{
+			pickup.setM_InOutLine_ID(-1);
+		}
 		setStockUom(pickup);
 	}
 

@@ -36,6 +36,7 @@ import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_DocType;
 import org.compiere.model.I_C_Order;
+import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_Product;
@@ -158,6 +159,7 @@ public class M_ReturnPickup_GoodsReceivedTest
 		assertThat(lines).hasSize(1);
 		assertThat(lines.get(0).getM_Product_ID()).isEqualTo(tyre.getM_Product_ID());
 		assertThat(lines.get(0).getMovementQty()).isEqualByComparingTo("3");
+		assertThat(customerReturn.getDateReceived()).as("the goods arrived now").isEqualTo(TimeUtil.asTimestamp(SystemTime.asZonedDateTime(ORG_ZONE)));
 	}
 
 	@Test
@@ -230,18 +232,7 @@ public class M_ReturnPickup_GoodsReceivedTest
 		order.setC_BPartner_ID(customer.getC_BPartner_ID());
 		order.setIsSOTrx(true);
 		saveRecord(order);
-		final I_M_InOut shipment = newInstance(I_M_InOut.class);
-		shipment.setC_BPartner_ID(customer.getC_BPartner_ID());
-		shipment.setC_BPartner_Location_ID(shipTo.getC_BPartner_Location_ID());
-		shipment.setC_Order_ID(order.getC_Order_ID());
-		shipment.setIsSOTrx(true);
-		shipment.setDocStatus(X_M_InOut.DOCSTATUS_Completed);
-		saveRecord(shipment);
-		final I_M_InOutLine shipmentLine = newInstance(I_M_InOutLine.class);
-		shipmentLine.setM_InOut_ID(shipment.getM_InOut_ID());
-		shipmentLine.setM_Product_ID(tyre.getM_Product_ID());
-		shipmentLine.setMovementQty(new BigDecimal("4"));
-		saveRecord(shipmentLine);
+		final I_M_InOutLine shipmentLine = shipmentLine(order.getC_Order_ID());
 		final I_M_ReturnPickup pickup = pickup(ReturnPickupStatus.PICKED_UP, true);
 		pickup.setM_InOutLine_ID(shipmentLine.getM_InOutLine_ID());
 		saveRecord(pickup);
@@ -252,6 +243,87 @@ public class M_ReturnPickup_GoodsReceivedTest
 		final I_M_InOut customerReturn = load(pickup.getReturn_InOut_ID(), I_M_InOut.class);
 		assertThat(customerReturn.getC_Order_ID()).isEqualTo(order.getC_Order_ID());
 		assertThat(linesOf(customerReturn).get(0).getReturn_Origin_InOutLine_ID()).isEqualTo(shipmentLine.getM_InOutLine_ID());
+	}
+
+	/** a consolidated shipment has no order on its header: the order comes from the shipment line */
+	@Test
+	public void shipmentWithoutHeaderOrder_orderOfTheLine()
+	{
+		warehouse("Return", true);
+		final I_C_Order order = newInstance(I_C_Order.class);
+		order.setC_BPartner_ID(customer.getC_BPartner_ID());
+		order.setIsSOTrx(true);
+		saveRecord(order);
+		final I_C_OrderLine orderLine = newInstance(I_C_OrderLine.class);
+		orderLine.setC_Order_ID(order.getC_Order_ID());
+		orderLine.setM_Product_ID(tyre.getM_Product_ID());
+		saveRecord(orderLine);
+		final I_M_InOutLine shipmentLine = shipmentLine(-1);
+		shipmentLine.setC_OrderLine_ID(orderLine.getC_OrderLine_ID());
+		saveRecord(shipmentLine);
+		final I_M_ReturnPickup pickup = pickup(ReturnPickupStatus.PICKED_UP, true);
+		pickup.setM_InOutLine_ID(shipmentLine.getM_InOutLine_ID());
+		saveRecord(pickup);
+
+		service.receive(idOf(pickup));
+
+		refresh(pickup);
+		assertThat(load(pickup.getReturn_InOut_ID(), I_M_InOut.class).getC_Order_ID()).isEqualTo(order.getC_Order_ID());
+	}
+
+	/** written without the window, the shipment line may be of another product: the return then does not point at it */
+	@Test
+	public void shipmentLineOfAnotherProduct_notLinked()
+	{
+		warehouse("Return", true);
+		final I_M_Product rim = newInstance(I_M_Product.class);
+		rim.setValue("RIM");
+		rim.setName("Rim");
+		rim.setC_UOM_ID(pieceUom.getC_UOM_ID());
+		saveRecord(rim);
+		final I_M_InOutLine shipmentLine = shipmentLine(-1);
+		shipmentLine.setM_Product_ID(rim.getM_Product_ID());
+		saveRecord(shipmentLine);
+		final I_M_ReturnPickup pickup = pickup(ReturnPickupStatus.PICKED_UP, true);
+		pickup.setM_InOutLine_ID(shipmentLine.getM_InOutLine_ID());
+		saveRecord(pickup);
+
+		service.receive(idOf(pickup));
+
+		refresh(pickup);
+		final I_M_InOut customerReturn = load(pickup.getReturn_InOut_ID(), I_M_InOut.class);
+		assertThat(linesOf(customerReturn).get(0).getM_Product_ID()).isEqualTo(tyre.getM_Product_ID());
+		assertThat(linesOf(customerReturn).get(0).getReturn_Origin_InOutLine_ID()).isLessThanOrEqualTo(0);
+	}
+
+	/** a send of a later-delivering run re-keyed the pickup between the decision and the write: refused, the send's state stays */
+	@Test
+	public void reKeyedMeanwhile_refusedNotOverwritten()
+	{
+		warehouse("Return", true);
+		final I_M_ReturnPickup pickup = pickup(ReturnPickupStatus.SENT, true);
+		pickup.setIsCT_FinalSent(false);
+		saveRecord(pickup);
+		Mockito.when(finalSends.exists(RUN)).thenReturn(true);
+		today(RUN.getDeliveryDate().plusDays(1));
+		final String laterKey = "20261125-N-" + shipTo.getC_BPartner_Location_ID() + "-P-0-55500";
+		Mockito.doAnswer(invocation -> {
+			final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
+			stored.setCT_StopKey(laterKey);
+			stored.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(2)));
+			stored.setCT_DeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(3)));
+			saveRecord(stored);
+			return invocation.callRealMethod();
+		}).when(repository).markReceived(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
+
+		assertThatThrownBy(() -> service.receive(idOf(pickup)))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(ReturnPickupConstants.MSG_ReturnPickupNotReceivable.toAD_Message());
+
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(pickup.getCT_StopKey()).isEqualTo(laterKey);
+		assertThat(pickup.getReturn_InOut_ID()).isLessThanOrEqualTo(0);
 	}
 
 	@Test
@@ -332,6 +404,24 @@ public class M_ReturnPickup_GoodsReceivedTest
 		}
 		saveRecord(pickup);
 		return pickup;
+	}
+
+	/** a line of 4 tyres of a completed shipment to the customer; {@code orderRepoId} -1: a shipment without order on its header */
+	private I_M_InOutLine shipmentLine(final int orderRepoId)
+	{
+		final I_M_InOut shipment = newInstance(I_M_InOut.class);
+		shipment.setC_BPartner_ID(customer.getC_BPartner_ID());
+		shipment.setC_BPartner_Location_ID(shipTo.getC_BPartner_Location_ID());
+		shipment.setC_Order_ID(orderRepoId);
+		shipment.setIsSOTrx(true);
+		shipment.setDocStatus(X_M_InOut.DOCSTATUS_Completed);
+		saveRecord(shipment);
+		final I_M_InOutLine shipmentLine = newInstance(I_M_InOutLine.class);
+		shipmentLine.setM_InOut_ID(shipment.getM_InOut_ID());
+		shipmentLine.setM_Product_ID(tyre.getM_Product_ID());
+		shipmentLine.setMovementQty(new BigDecimal("4"));
+		saveRecord(shipmentLine);
+		return shipmentLine;
 	}
 
 	private static I_M_Warehouse warehouse(final String value, final boolean isQualityReturnWarehouse)

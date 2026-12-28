@@ -69,7 +69,14 @@ class M_ReturnPickupInterceptorTest
 		assertThat(pickup.getQty()).isEqualByComparingTo("4");
 		assertThat(pickup.getC_UOM_ID()).isEqualTo(pieces.getC_UOM_ID());
 
+		// another product: the shipment line of the first product does not stay (the customer return would point at a line of another product)
+		pickup.setM_Product_ID(product("RIM", pieces).getM_Product_ID());
+		interceptor.onProductChanged(pickup);
+		assertThat(pickup.getM_InOutLine_ID()).isLessThanOrEqualTo(0);
+
 		// another partner: the shipment line of the first partner does not stay
+		pickup.setM_InOutLine_ID(shipmentLine.getM_InOutLine_ID());
+		interceptor.onShipmentLineChanged(pickup);
 		pickup.setC_BPartner_ID(bpartner("10002").getC_BPartner_ID());
 		interceptor.onPartnerChanged(pickup);
 		assertThat(pickup.getM_InOutLine_ID()).isLessThanOrEqualTo(0);
