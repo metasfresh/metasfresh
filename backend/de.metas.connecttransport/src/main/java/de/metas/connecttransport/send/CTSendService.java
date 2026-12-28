@@ -239,8 +239,9 @@ public class CTSendService
 		return stopCount;
 	}
 
-	/** @return the stops of the given send that go into its file; the schedules left out are removed from the send's snapshot */
 	/**
+	 * @return the stops of the given send that go into its file.
+	 * <p>
 	 * Builds the stops of the send's file and brings its snapshot in line with them, in one new transaction under the run's lock: the left-out
 	 * plannings are removed ({@link #removeFromSnapshot}), the others get the quantity of the file as built (the schedules are read again at
 	 * the export, the quantity the send stored may have changed since). The snapshot's quantity is what the tour labels count.

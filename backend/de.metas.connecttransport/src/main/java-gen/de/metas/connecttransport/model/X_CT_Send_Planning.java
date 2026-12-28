@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_CT_Send_Planning extends org.compiere.model.PO implements I_CT_Send_Planning, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 655276210L;
+	private static final long serialVersionUID = 1782328871L;
 
     /** Standard Constructor */
     public X_CT_Send_Planning (final Properties ctx, final int CT_Send_Planning_ID, @Nullable final String trxName)
@@ -95,7 +95,7 @@ public class X_CT_Send_Planning extends org.compiere.model.PO implements I_CT_Se
 	@Override
 	public void setQty (final @Nullable BigDecimal Qty)
 	{
-		set_ValueNoCheck (COLUMNNAME_Qty, Qty);
+		set_Value (COLUMNNAME_Qty, Qty);
 	}
 
 	@Override

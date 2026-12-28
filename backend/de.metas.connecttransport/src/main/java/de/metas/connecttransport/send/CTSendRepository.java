@@ -35,7 +35,7 @@ import java.util.Optional;
  * A Connect-Transport send ({@code CT_Send}) and its snapshot ({@code CT_Send_Planning}): the delivery plannings of its file
  * (read through {@link CTDeliveryPlanningRepository#getPlanningsOfFile}). The sends of one upload file are linked by {@code CT_FileSend_ID}.
  * <p>
- * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
+ * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, update, delete)
  * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file),
  * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance)
  */

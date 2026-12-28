@@ -399,9 +399,10 @@ public class CTTourLabelService
 
 	/**
 	 * The pieces of each planning: one piece per unit of the quantity of the newest send that carried the planning's stop (its snapshot,
-	 * {@code CT_Send_Planning.Qty}, set from the file as built at the export); a fraction counts as one piece. That send's upload may have failed
-	 * (it is retried with the same snapshot) or been rejected (Connect-Transport keeps the file before). Not the live quantity to deliver, which drops as the goods are picked,
-	 * and not the ordered quantity. A snapshot line written before that quantity was kept has none: then the planning's quantity counts. A planning
+	 * {@code CT_Send_Planning.Qty}, set from the file as built at the export); a fraction counts as one piece. The newest send counts whatever its
+	 * upload status, so after a failed or rejected upload the labels can count a file Connect-Transport did not take, until a later send (a retry
+	 * is a new send with a new snapshot) carries the stop. Not the live quantity to deliver, which drops as the goods are picked, and not the
+	 * ordered quantity. A snapshot line written before that quantity was kept has none: then the planning's quantity counts. A planning
 	 * that is not its schedule's current planning (the remainder of a partial delivery got a new one, with labels of its own) or that
 	 * Connect-Transport reported delivered has no pieces. Connect-Transport's goods are counted in pieces (tyres, rims).
 	 *
