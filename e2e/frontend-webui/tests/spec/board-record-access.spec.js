@@ -215,6 +215,8 @@ const createMasterdata = async ({ orders, ...sections }) => {
 
 const describeTest = () => {
     allure.epic('E0180: System Administration');
+    allure.tag('F33040: Record Access');
+    allure.tag('F33040');
     allure.story('Record access — board cards follow the record permission');
     allure.severity('critical');
     test.setTimeout(180000);
