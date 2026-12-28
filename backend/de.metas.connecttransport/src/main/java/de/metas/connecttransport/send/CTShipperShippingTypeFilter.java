@@ -32,6 +32,14 @@ public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 		return retainCTShippingType(ImmutableList.of(schedule)).contains(shipmentScheduleId);
 	}
 
+	@Override
+	public CTSqlCondition toSqlCondition(@NonNull final String shipmentScheduleAlias)
+	{
+		return CTSqlCondition.of(
+				"EXISTS (SELECT 1 FROM M_Shipper ct_sh WHERE ct_sh.M_Shipper_ID = " + shipmentScheduleAlias + ".M_Shipper_ID AND ct_sh.ShipperGateway = ?)",
+				ImmutableList.of(CTShipperGateway.ID.toJson()));
+	}
+
 	/** Loads the shippers of all given schedules with one query. */
 	@Override
 	public ImmutableSet<ShipmentScheduleId> retainCTShippingType(@NonNull final Collection<I_M_ShipmentSchedule> schedules)

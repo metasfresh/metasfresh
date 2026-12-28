@@ -1,7 +1,9 @@
 package de.metas.connecttransport.picking;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.send.CTPlanningStatus;
-import de.metas.connecttransport.send.CTShipperGateway;
+import de.metas.connecttransport.send.CTShippingTypeFilter;
+import de.metas.connecttransport.send.CTSqlCondition;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_Packageable_V;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -19,26 +21,31 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The picking-gate rule of Connect-Transport as one SQL condition: a schedule of a Connect-Transport shipper is released for picking only when its
+ * The picking-gate rule of Connect-Transport as one SQL condition: a Connect-Transport schedule is released for picking only when its
  * current delivery planning (the newest active one)
  * <ul>
  *     <li>got Connect-Transport's tour assignment ({@code CT_AssignedReceivedAt}) after the final send ({@code M_Tour_Instance.CT_FinalSentAt}) of
  *     its tour's run and is finally sent, or</li>
  *     <li>was released for picking by hand ({@code CT_PickingReleasedAt}),</li>
  * </ul>
- * and Connect-Transport did not report its stop delivered. Schedules of other shippers are released.
+ * and Connect-Transport did not report its stop delivered. Other schedules are released. Which schedules are Connect-Transport schedules decides
+ * {@link CTShippingTypeFilter}, the same bean the send and the manual release use.
  * <p>
- * Repository Tables: M_ShipmentSchedule, M_Shipper, M_Delivery_Planning, CT_Tour, M_Tour_Instance, M_Packageable_V (all read only, in the filter)
+ * Repository Tables: M_ShipmentSchedule, M_Shipper (by the default CTShippingTypeFilter), M_Delivery_Planning, CT_Tour, M_Tour_Instance, M_Packageable_V (all read only, in the filter)
  * Repository Cluster: CTPickingGateRepository, CTDeliveryPlanningRepository, CTTourRepository, CTTourInstanceRepository, ShipmentScheduleRepository,
  * ShipperRepository, DeliveryPlanningRepository (read only, in the filter; core does not name this downstream class by design)
  */
 @Repository
 public class CTPickingGateRepository
 {
-	/** {@code %s}: the SQL expression of the shipment schedule ID; parameters: the Connect-Transport shipper gateway, the delivered status */
-	private static final String SQL_RELEASED_FOR_PICKING = "NOT EXISTS (SELECT 1 FROM M_ShipmentSchedule ct_ss"
-			+ " JOIN M_Shipper ct_sh ON ct_sh.M_Shipper_ID = ct_ss.M_Shipper_ID AND ct_sh.ShipperGateway = ?"
-			+ " WHERE ct_ss.M_ShipmentSchedule_ID = %s"
+	private static final String SCHEDULE_ALIAS = "ct_ss";
+	/**
+	 * {@code %1$s}: the SQL expression of the shipment schedule ID; {@code %2$s}: the Connect-Transport schedule condition of {@link CTShippingTypeFilter}
+	 * on {@link #SCHEDULE_ALIAS}; parameters: those of that condition, then the delivered status
+	 */
+	private static final String SQL_RELEASED_FOR_PICKING = "NOT EXISTS (SELECT 1 FROM M_ShipmentSchedule " + SCHEDULE_ALIAS
+			+ " WHERE ct_ss.M_ShipmentSchedule_ID = %1$s"
+			+ " AND (%2$s)" // parenthesised: an OR in the condition must not escape the other conditions
 			+ " AND NOT EXISTS (SELECT 1 FROM M_Delivery_Planning ct_p"
 			// the current planning: the newest active one
 			+ " WHERE ct_p.M_Delivery_Planning_ID = (SELECT MAX(ct_cp.M_Delivery_Planning_ID) FROM M_Delivery_Planning ct_cp"
@@ -50,6 +57,12 @@ public class CTPickingGateRepository
 			+ " WHERE ct_t.CT_Tour_ID = ct_p.CT_Tour_ID AND ct_ti.CT_FinalSentAt < ct_p.CT_AssignedReceivedAt)))))";
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
+
+	public CTPickingGateRepository(@NonNull final CTShippingTypeFilter shippingTypeFilter)
+	{
+		this.shippingTypeFilter = shippingTypeFilter;
+	}
 
 	/** @return the filter on {@code M_Packageable_V} that keeps the rows released for picking */
 	@NonNull
@@ -84,11 +97,12 @@ public class CTPickingGateRepository
 		@Nullable OrderId orderId;
 	}
 
-	private static <T> IQueryFilter<T> releasedForPicking(@NonNull final String shipmentScheduleIdSql, final boolean isNegated)
+	private <T> IQueryFilter<T> releasedForPicking(@NonNull final String shipmentScheduleIdSql, final boolean isNegated)
 	{
-		final String sql = String.format(SQL_RELEASED_FOR_PICKING, shipmentScheduleIdSql);
+		final CTSqlCondition ctSchedule = shippingTypeFilter.toSqlCondition(SCHEDULE_ALIAS);
+		final String sql = String.format(SQL_RELEASED_FOR_PICKING, shipmentScheduleIdSql, ctSchedule.getSql());
 		return TypedSqlQueryFilter.of(
 				isNegated ? "NOT (" + sql + ")" : sql,
-				new Object[] { CTShipperGateway.ID.toJson(), CTPlanningStatus.DELIVERED.getCode() });
+				ImmutableList.<Object>builder().addAll(ctSchedule.getParams()).add(CTPlanningStatus.DELIVERED.getCode()).build());
 	}
 }

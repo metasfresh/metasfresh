@@ -12,11 +12,18 @@ import java.util.Collection;
  * The default is {@link CTShipperShippingTypeFilter}; a different rule (e.g. the order's shipping type) can replace the bean.
  * <p>
  * The selector calls {@link #retainCTShippingType(Collection)} with the schedules it has already loaded, so that an implementation can
- * load what it needs once for all of them. An implementation that only implements {@link #isCTShippingType(ShipmentScheduleId)} keeps working.
+ * load what it needs once for all of them. The picking gate ({@code CTPickingGateRepository}) runs inside a query and uses
+ * {@link #toSqlCondition(String)}: send, manual release and picking gate decide with the same bean.
  */
 public interface CTShippingTypeFilter
 {
 	boolean isCTShippingType(@NonNull ShipmentScheduleId shipmentScheduleId);
+
+	/**
+	 * @param shipmentScheduleAlias the alias of {@code M_ShipmentSchedule} in the query the condition goes into
+	 * @return the same decision as {@link #isCTShippingType(ShipmentScheduleId)}, as an SQL condition on that schedule
+	 */
+	CTSqlCondition toSqlCondition(@NonNull String shipmentScheduleAlias);
 
 	/**
 	 * @return the ids of those of the given (already loaded) schedules that are Connect-Transport schedules; same decision as
