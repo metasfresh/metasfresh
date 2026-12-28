@@ -30,7 +30,7 @@ class ReturnPickupStatusTest
 		assertThat(ReturnPickupStatus.ofCode("R")).isEqualTo(ReturnPickupStatus.RECEIVED);
 		assertThat(ReturnPickupStatus.ofCode("X")).isEqualTo(ReturnPickupStatus.CANCELLED);
 
-		// received and cancelled are final (decision 1)
+		// received and cancelled are final
 		assertThat(Arrays.stream(ReturnPickupStatus.values()).filter(ReturnPickupStatus::isFinal))
 				.containsExactly(ReturnPickupStatus.RECEIVED, ReturnPickupStatus.CANCELLED);
 	}

@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Entry defaults and the edit / delete rules of a return pickup (decision 3 of the pickup plan). */
+/** Entry defaults and the edit / delete rules of a return pickup. */
 class M_ReturnPickupInterceptorTest
 {
 	private M_ReturnPickup interceptor;
