@@ -8,6 +8,10 @@ import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
+import de.metas.connecttransport.pickup.ReturnPickupId;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
+import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.connecttransport.tour.CTTourId;
@@ -100,6 +104,8 @@ public class CTSendService
 	@NonNull private final CTUploadLock uploadLock;
 	@NonNull private final CTUploadResultService uploadResults;
 	@NonNull private final CTRunTours runTours;
+	@NonNull private final CTPickupSelector pickupSelector;
+	@NonNull private final ReturnPickupRepository returnPickupRepository;
 
 	/** Sends the given run in an upload file of its own (send final now, tests). */
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
@@ -238,13 +244,13 @@ public class CTSendService
 		return stopCount;
 	}
 
-	/** @return the stops of the given send that go into its file; the schedules left out are removed from the send's snapshot */
+	/** @return the stops of the given send that go into its file; the schedules left out, and the pickups that went with them, are removed from the send's snapshot */
 	private List<CTStop> buildStopsOfFile(@NonNull final CTSendId sendIdOfFile)
 	{
 		final SendStops sendStops = buildStops(sendIdOfFile);
-		if (!sendStops.getLeftOutScheduleIds().isEmpty())
+		if (!sendStops.getLeftOutScheduleIds().isEmpty() || !sendStops.getLeftOutPickupIds().isEmpty())
 		{
-			trxManager.runInNewTrx(() -> removeFromSnapshot(sendIdOfFile, sendStops.getLeftOutScheduleIds(), sendStops.getStops().size()));
+			trxManager.runInNewTrx(() -> removeFromSnapshot(sendIdOfFile, sendStops.getLeftOutScheduleIds(), sendStops.getLeftOutPickupIds(), sendStops.getStops().size()));
 		}
 		return sendStops.getStops();
 	}
@@ -252,9 +258,10 @@ public class CTSendService
 	/**
 	 * Under the run's lock: removes the left-out plannings from the send's snapshot, sets the send's stop count to the stops in its file, and
 	 * takes the left-out plannings this send keyed off the run (as {@link #clearDroppedStops} does for the next send), so no stop key of the run
-	 * stays on them after a final send. If the send has no stop left, its run is not in the file: the orders CT keeps are notified.
+	 * stays on them after a final send; the left-out pickups likewise go back to open. If the send has no stop left, its run is not in the file:
+	 * the orders CT keeps are notified.
 	 */
-	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds, final int stopCountInFile)
+	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds, final Set<ReturnPickupId> pickupIds, final int stopCountInFile)
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
 		runLock.lockRunOf(send);
@@ -267,6 +274,12 @@ public class CTSendService
 				// not if a later send of the run keyed it meanwhile; never a delivered or finally sent planning
 				.filter(planning -> planning.getCT_Send_ID() == send.getCT_Send_ID())
 				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()) && !planning.isCT_FinalSent()));
+		// the same for the pickups that went with a left-out delivery
+		sendRepository.deleteSnapshotLinesOfPickups(send, pickupIds);
+		returnPickupRepository.getByIds(pickupIds).stream()
+				.filter(pickup -> pickup.getCT_Send_ID() == send.getCT_Send_ID())
+				.filter(pickup -> ReturnPickupStatus.SENT.getCode().equals(pickup.getReturnPickupStatus()) && !pickup.isCT_FinalSent())
+				.forEach(returnPickupRepository::leaveRun);
 		send.setCT_StopCount(stopCountInFile);
 		sendRepository.save(send);
 
@@ -504,9 +517,19 @@ public class CTSendService
 			notifier.notifyPostalMissing(dueSend, stopsCheck.getAddressesWithoutPostal());
 		}
 
-		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, stops.size(), fileSendId);
+		// return pickups go only with a delivery stop of this send to their address; one changed since it was read is left out
+		final List<CTScheduleLine> pickupLines = pickupSelector.select(dueSend, stops).stream()
+				.filter(line -> returnPickupRepository.markSent(
+						line.getItemRef().getReturnPickupIdNotNull(),
+						Check.assumeNotNull(line.getPickupUpdatedAsRead(), "a pickup line carries the Updated it was read with: {}", line),
+						CTStopBuilder.keyOf(line),
+						dueSend.getRun()))
+				.collect(ImmutableList.toImmutableList());
+		final List<CTStop> allStops = ImmutableList.<CTStop>builder().addAll(stops).addAll(stopBuilder.build(pickupLines)).build();
+
+		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, allStops.size(), fileSendId);
 		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
-		if (stops.isEmpty())
+		if (allStops.isEmpty())
 		{
 			notifyOrdersRemainingInCT(send, dueSend);
 		}
@@ -514,9 +537,12 @@ public class CTSendService
 		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = writeStops(stops, dueSend, sendId);
 		final Set<DeliveryPlanningId> keyedPlanningIds = stopKeysByPlanningId.keySet();
 		clearDroppedStops(dueSend, keyedPlanningIds);
+		final Map<ReturnPickupId, CTStopKey> stopKeysByPickupId = writePickupStops(pickupLines, sendId);
+		clearDroppedPickups(dueSend, stopKeysByPickupId.keySet());
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
 		sendRepository.saveSnapshot(send, stopKeysByPlanningId);
+		sendRepository.saveSnapshotOfPickups(send, stopKeysByPickupId);
 
 		if (fileSendId == null)
 		{
@@ -732,6 +758,34 @@ public class CTSendService
 				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status())));
 	}
 
+	/** @return the stop key of each sent pickup; the pickups remember this send (on the row {@code markSent} wrote, not on the selector's copy) */
+	private Map<ReturnPickupId, CTStopKey> writePickupStops(final List<CTScheduleLine> sentPickupLines, final CTSendId ctSendId)
+	{
+		final Map<ReturnPickupId, CTStopKey> stopKeysByPickupId = new LinkedHashMap<>();
+		for (final CTScheduleLine line : sentPickupLines)
+		{
+			final ReturnPickupId pickupId = line.getItemRef().getReturnPickupIdNotNull();
+			returnPickupRepository.setSendId(pickupId, ctSendId);
+			stopKeysByPickupId.put(pickupId, CTStopBuilder.keyOf(line));
+		}
+		return stopKeysByPickupId;
+	}
+
+	/**
+	 * Sent pickups of the same run that are not in this send (their address has no delivery in it any more, or they changed since they were read)
+	 * leave the run: back to open, so a later delivery to their address takes them. Finally sent pickups are never touched.
+	 */
+	private void clearDroppedPickups(final CTDueSend dueSend, final Set<ReturnPickupId> sentPickupIds)
+	{
+		final ImmutableList<I_M_ReturnPickup> dropped;
+		try (final Stream<I_M_ReturnPickup> keyed = returnPickupRepository.streamSentNotFinallySent(dueSend.getRunDate(), dueSend.getTourType()))
+		{
+			dropped = keyed.filter(pickup -> !sentPickupIds.contains(ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID())))
+					.collect(ImmutableList.toImmutableList());
+		}
+		dropped.forEach(returnPickupRepository::leaveRun);
+	}
+
 	/** The plannings leave the run: they lose all their CT stop fields and their tour; a tour left without a stop is deactivated. */
 	private void clearStops(@NonNull final Stream<I_M_Delivery_Planning> plannings)
 	{
@@ -778,10 +832,20 @@ public class CTSendService
 				.filter(line -> line.getQtyToDeliver().signum() > 0)
 				.collect(ImmutableList.toImmutableList());
 		final Set<ShipmentScheduleId> inFile = lines.stream().map(CTScheduleLine::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet());
+		final List<CTStop> deliveryStops = stopBuilder.build(lines);
+
+		// the pickups of the snapshot go with a delivery to their address that is still in the file
+		final List<I_M_ReturnPickup> pickupsOfSnapshot = returnPickupRepository.getPickupsOfFile(send);
+		final List<CTScheduleLine> pickupLines = pickupSelector.getLinesOfFile(pickupsOfSnapshot, dueSend, deliveryStops);
+		final Set<ReturnPickupId> pickupsInFile = pickupLines.stream().map(line -> line.getItemRef().getReturnPickupIdNotNull()).collect(ImmutableSet.toImmutableSet());
 
 		return new SendStops(
-				stopBuilder.build(lines),
-				scheduleIds.stream().filter(scheduleId -> !inFile.contains(scheduleId)).collect(ImmutableSet.toImmutableSet()));
+				ImmutableList.<CTStop>builder().addAll(deliveryStops).addAll(stopBuilder.build(pickupLines)).build(),
+				scheduleIds.stream().filter(scheduleId -> !inFile.contains(scheduleId)).collect(ImmutableSet.toImmutableSet()),
+				pickupsOfSnapshot.stream()
+						.map(pickup -> ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID()))
+						.filter(pickupId -> !pickupsInFile.contains(pickupId))
+						.collect(ImmutableSet.toImmutableSet()));
 	}
 
 	private static CTDueSend toDueSend(@NonNull final I_CT_Send send)
@@ -800,5 +864,6 @@ public class CTSendService
 	{
 		@NonNull List<CTStop> stops;
 		@NonNull ImmutableSet<ShipmentScheduleId> leftOutScheduleIds;
+		@NonNull ImmutableSet<ReturnPickupId> leftOutPickupIds;
 	}
 }

@@ -82,7 +82,7 @@ public class CTStopBuilder
 		}
 
 		return new CTStop(
-				CTStopKey.of(first.getRunDate(), first.getTourType(), first.getBpartnerLocationId(), first.getDirection(), first.getCtPlaceId()),
+				keyOf(first),
 				first.getRunDate(),
 				first.getDeliveryDate(),
 				first.getTourType(),
@@ -92,6 +92,12 @@ public class CTStopBuilder
 				items.build(),
 				weight.min(MAX_WEIGHT_KG),
 				space.min(MAX_SPACE));
+	}
+
+	/** @return the key of the stop the line goes into: the lines of one stop share it */
+	public static CTStopKey keyOf(@NonNull final CTScheduleLine line)
+	{
+		return CTStopKey.of(line.getRunDate(), line.getTourType(), line.getBpartnerLocationId(), line.getDirection(), line.getCtPlaceId());
 	}
 
 	private static boolean isExcluded(final CTScheduleLine line, final ImmutableSet<String> excludedCategoryNames)

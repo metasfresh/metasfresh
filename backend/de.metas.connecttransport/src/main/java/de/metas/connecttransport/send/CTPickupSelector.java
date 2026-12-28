@@ -49,12 +49,7 @@ public class CTPickupSelector
 	/** @return one line per selected pickup (direction pickup, in pickup id order), to be built into stops with the delivery lines */
 	public List<CTScheduleLine> select(@NonNull final CTDueSend dueSend, @NonNull final List<CTStop> deliveryStops)
 	{
-		final Map<Integer, CTStop> deliveryStopByLocation = deliveryStops.stream()
-				.filter(stop -> stop.getDirection() == CTDirection.DELIVERY)
-				.collect(Collectors.toMap(
-						stop -> stop.getBpartnerLocationId().getRepoId(),
-						Function.identity(),
-						(a, b) -> a.getWarehouseId().getRepoId() <= b.getWarehouseId().getRepoId() ? a : b));
+		final Map<Integer, CTStop> deliveryStopByLocation = deliveryStopByLocation(deliveryStops);
 		if (deliveryStopByLocation.isEmpty())
 		{
 			return ImmutableList.of();
@@ -69,6 +64,46 @@ public class CTPickupSelector
 					.sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID))
 					.collect(ImmutableList.toImmutableList());
 		}
+		return toLines(pickups, deliveryStopByLocation, dueSend);
+	}
+
+	/**
+	 * For the file of a send, rebuilt at its export: the given pickups of the send's snapshot go into the file only while their address has a
+	 * delivery stop in it.
+	 *
+	 * @return one line per given pickup at an address of the given delivery stops, in pickup id order
+	 */
+	public List<CTScheduleLine> getLinesOfFile(
+			@NonNull final List<I_M_ReturnPickup> pickupsOfSnapshot,
+			@NonNull final CTDueSend dueSend,
+			@NonNull final List<CTStop> deliveryStops)
+	{
+		final Map<Integer, CTStop> deliveryStopByLocation = deliveryStopByLocation(deliveryStops);
+		return toLines(
+				pickupsOfSnapshot.stream()
+						.filter(pickup -> deliveryStopByLocation.containsKey(pickup.getC_BPartner_Location_ID()))
+						.sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID))
+						.collect(ImmutableList.toImmutableList()),
+				deliveryStopByLocation,
+				dueSend);
+	}
+
+	/** with two depots for one address: the stop of the lowest {@code M_Warehouse_ID} */
+	private static Map<Integer, CTStop> deliveryStopByLocation(@NonNull final List<CTStop> deliveryStops)
+	{
+		return deliveryStops.stream()
+				.filter(stop -> stop.getDirection() == CTDirection.DELIVERY)
+				.collect(Collectors.toMap(
+						stop -> stop.getBpartnerLocationId().getRepoId(),
+						Function.identity(),
+						(a, b) -> a.getWarehouseId().getRepoId() <= b.getWarehouseId().getRepoId() ? a : b));
+	}
+
+	private List<CTScheduleLine> toLines(
+			@NonNull final ImmutableList<I_M_ReturnPickup> pickups,
+			@NonNull final Map<Integer, CTStop> deliveryStopByLocation,
+			@NonNull final CTDueSend dueSend)
+	{
 		if (pickups.isEmpty())
 		{
 			return ImmutableList.of();

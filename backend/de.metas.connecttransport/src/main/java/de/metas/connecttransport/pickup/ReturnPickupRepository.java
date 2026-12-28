@@ -4,9 +4,11 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
+import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.inout.InOutId;
@@ -121,6 +123,70 @@ public class ReturnPickupRepository
 				.orderBy(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
 				.create()
 				.list(I_M_ReturnPickup.class);
+	}
+
+	/** @return the sent pickups keyed for the run (run date and tour type) whose run was not finally sent */
+	@NonNull
+	public Stream<I_M_ReturnPickup> streamSentNotFinallySent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_ReturnPickupStatus, ReturnPickupStatus.SENT.getCode())
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_IsCT_FinalSent, false)
+				.orderBy(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
+				.create()
+				.iterateAndStream();
+	}
+
+	/**
+	 * @return the pickups of the send's snapshot that are still keyed for the send's run, in pickup id order: one that left the run since
+	 * (cancelled, CT cancel, left out of a later send) is not in the send's file
+	 */
+	@NonNull
+	public List<I_M_ReturnPickup> getPickupsOfFile(@NonNull final I_CT_Send send)
+	{
+		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
+				.addOnlyActiveRecordsFilter()
+				.addInSubQueryFilter(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID, I_CT_Send_Planning.COLUMNNAME_M_ReturnPickup_ID,
+						queryBL.createQueryBuilder(I_CT_Send_Planning.class)
+								.addOnlyActiveRecordsFilter()
+								.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
+								.create())
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, send.getCT_RunDate())
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_TourType, send.getCT_TourType())
+				.addNotNull(I_M_ReturnPickup.COLUMNNAME_CT_StopKey)
+				.orderBy(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
+				.create()
+				.list(I_M_ReturnPickup.class);
+	}
+
+	/**
+	 * Remembers the send that keyed the pickup ({@link #markSent} ran before the send existed): on the stored row, not on a record read before
+	 * {@code markSent} wrote it.
+	 */
+	public void setSendId(@NonNull final ReturnPickupId id, @NonNull final CTSendId sendId)
+	{
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		stored.setCT_Send_ID(sendId.getRepoId());
+		save(stored);
+	}
+
+	/**
+	 * The pickup leaves its run, the caller holds the run's lock: back to open, without key, run date, delivery date, tour type, send and final
+	 * flag, so a later delivery to its address takes it.
+	 */
+	public void leaveRun(@NonNull final I_M_ReturnPickup pickup)
+	{
+		pickup.setReturnPickupStatus(ReturnPickupStatus.OPEN.getCode());
+		pickup.setCT_StopKey(null);
+		pickup.setCT_RunDate(null);
+		pickup.setCT_DeliveryDate(null);
+		pickup.setCT_TourType(null);
+		pickup.setCT_Send_ID(CTSendId.toRepoId(null));
+		pickup.setIsCT_FinalSent(false);
+		save(pickup);
 	}
 
 	/** @return {@code true} if a send's snapshot ({@code CT_Send_Planning}) names the pickup, i.e. it was sent at least once */
