@@ -171,7 +171,7 @@ public interface I_CT_Send_Planning
 	 * Set Delivery Planning.
 	 *
 	 * <br>Type: TableDir
-	 * <br>Mandatory: true
+	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
 	void setM_Delivery_Planning_ID (int M_Delivery_Planning_ID);
@@ -180,13 +180,36 @@ public interface I_CT_Send_Planning
 	 * Get Delivery Planning.
 	 *
 	 * <br>Type: TableDir
-	 * <br>Mandatory: true
+	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
 	int getM_Delivery_Planning_ID();
 
 	ModelColumn<I_CT_Send_Planning, org.compiere.model.I_M_Delivery_Planning> COLUMN_M_Delivery_Planning_ID = new ModelColumn<>(I_CT_Send_Planning.class, "M_Delivery_Planning_ID", org.compiere.model.I_M_Delivery_Planning.class);
 	String COLUMNNAME_M_Delivery_Planning_ID = "M_Delivery_Planning_ID";
+
+	/**
+	 * Set Return pickup.
+	 * Goods fetched from the customer with the next delivery to the address (one row per product).
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setM_ReturnPickup_ID (int M_ReturnPickup_ID);
+
+	/**
+	 * Get Return pickup.
+	 * Goods fetched from the customer with the next delivery to the address (one row per product).
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getM_ReturnPickup_ID();
+
+	ModelColumn<I_CT_Send_Planning, de.metas.connecttransport.model.I_M_ReturnPickup> COLUMN_M_ReturnPickup_ID = new ModelColumn<>(I_CT_Send_Planning.class, "M_ReturnPickup_ID", de.metas.connecttransport.model.I_M_ReturnPickup.class);
+	String COLUMNNAME_M_ReturnPickup_ID = "M_ReturnPickup_ID";
 
 	/**
 	 * Get Updated.
