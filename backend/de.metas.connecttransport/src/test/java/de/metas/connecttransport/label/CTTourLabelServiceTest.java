@@ -8,10 +8,11 @@ import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.label.async.CTTourLabelPrintEnqueuer;
 import de.metas.connecttransport.send.CTMasterDataLoader;
+import de.metas.document.sequence.IDocumentNoBuilderFactory;
+import de.metas.handlingunits.model.X_M_Picking_Job;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
-import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.inout.ShipmentScheduleId;
@@ -34,7 +35,6 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 
 /**
  * When tour labels print: at the later of the start of a picking job for one of the stop's orders and the arrival of the stop's tour
@@ -46,7 +46,6 @@ public class CTTourLabelServiceTest
 
 	private CTTourLabelPrinter printer;
 	private CTNotifier notifier;
-	private CTPickingStartedChecker pickingStartedChecker;
 	private CTTourLabelService service;
 	private CTTourLabelTestData testData;
 	private I_CT_Tour tour;
@@ -54,12 +53,13 @@ public class CTTourLabelServiceTest
 	private I_C_Order order2;
 
 	/** a service whose stop prints run right away (the work package of the enqueuer, without a queue) */
-	static CTTourLabelService newService(final CTTourLabelPrinter printer, final CTNotifier notifier, final CTPickingStartedChecker pickingStartedChecker)
+	static CTTourLabelService newService(final CTTourLabelPrinter printer, final CTNotifier notifier)
 	{
 		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
 		final CTTourLabelPrintEnqueuer printEnqueuer = Mockito.mock(CTTourLabelPrintEnqueuer.class);
-		final CTTourLabelService service = new CTTourLabelService(new CTTourLabelRepository(), planningRepository, new CTTourRepository(), printer, notifier, pickingStartedChecker,
-				CTMasterDataLoader.newInstanceForUnitTesting(), new CTRunLock(new CTTourInstanceRepository(), planningRepository), printEnqueuer);
+		final CTTourLabelService service = new CTTourLabelService(new CTTourLabelRepository(), planningRepository, new CTTourRepository(), printer, notifier,
+				CTMasterDataLoader.newInstanceForUnitTesting(), new CTRunLock(new CTTourInstanceRepository(), planningRepository), printEnqueuer,
+				Services.get(IDocumentNoBuilderFactory.class));
 		Mockito.doAnswer(invocation -> {
 			final I_M_Delivery_Planning planningOfStop = invocation.getArgument(0);
 			service.printDueLabelsOfStop(DeliveryPlanningId.ofRepoId(planningOfStop.getM_Delivery_Planning_ID()));
@@ -75,9 +75,7 @@ public class CTTourLabelServiceTest
 		testData = new CTTourLabelTestData();
 		printer = Mockito.mock(CTTourLabelPrinter.class);
 		notifier = Mockito.mock(CTNotifier.class);
-		pickingStartedChecker = Mockito.mock(CTPickingStartedChecker.class);
-		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.of());
-		service = newService(printer, notifier, pickingStartedChecker);
+		service = newService(printer, notifier);
 
 		tour = CTTourLabelTestData.tour("T-4711");
 		order1 = testData.order("SO-1");
@@ -112,7 +110,7 @@ public class CTTourLabelServiceTest
 		Mockito.verify(notifier).notifyLabelsWaitForTourAssignment("SO-1");
 
 		// tour_assigned arrives; picking has started for the order
-		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.copyOf(scheduleIds(planning1)));
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
 		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
 		assign(planning1, tour, 3);
 		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
@@ -133,6 +131,41 @@ public class CTTourLabelServiceTest
 		Mockito.verifyZeroInteractions(notifier);
 	}
 
+	/** the picking job of an earlier delivery (completed) or an aborted one does not start the picking of the stop */
+	@Test
+	public void tourAssigned_onlyACompletedOrVoidedPickingJob_noPrint()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, null, 0, "P-100", "Winterreifen", "4", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_Completed, planning1);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_Voided, planning1);
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		Mockito.verifyZeroInteractions(printer);
+	}
+
+	/** a label printed before a later one fails stays printed, with its label ID; the next print prints only the rest */
+	@Test
+	public void printFailingOnTheSecondLabel_theFirstStaysPrinted()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "3", null);
+		Mockito.doNothing().doThrow(new RuntimeException("printer offline")).when(printer).print(any());
+
+		service.onPickingStarted(scheduleIds(planning1));
+
+		final List<I_CT_TourLabel> labels = allLabels();
+		assertThat(labels).hasSize(3);
+		assertThat(labels).filteredOn(label -> label.getCT_LastPrintedAt() != null).hasSize(1);
+		Mockito.verify(notifier).notifyLabelPrintFailed(Mockito.eq("SO-1"), Mockito.contains("printer offline"));
+
+		Mockito.reset(printer);
+		service.onPickingStarted(scheduleIds(planning1));
+		assertThat(printedLabelIds()).hasSize(2);
+		assertThat(allLabels()).extracting(I_CT_TourLabel::getDocumentNo).containsExactlyElementsOf(labels.stream().map(I_CT_TourLabel::getDocumentNo).collect(Collectors.toList()));
+	}
+
 	@Test
 	public void secondTrigger_printsNoLabelTwice()
 	{
@@ -140,7 +173,7 @@ public class CTTourLabelServiceTest
 
 		service.onPickingStarted(scheduleIds(planning1));
 		service.onPickingStarted(scheduleIds(planning1));
-		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.copyOf(scheduleIds(planning1)));
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
 		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, CTTourLabelService.StopPosition.of(planning1))));
 
 		assertThat(printedLabelIds()).hasSize(4);
@@ -170,7 +203,7 @@ public class CTTourLabelServiceTest
 	{
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
 		service.onPickingStarted(scheduleIds(planning1));
-		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.copyOf(scheduleIds(planning1)));
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
 
 		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
 		assign(planning1, tour, 5);

@@ -98,7 +98,9 @@ public class JasperExecuteReportStrategy implements ExecuteReportStrategy
 			// return a minimal but structurally valid PDF/A-3B fixture instead of the 4-byte stub,
 			// so that ZugferdAssembler.embed() (which calls PDFBox ZUGFeRDExporterFromA3.load())
 			// receives parseable PDF/A-3 bytes.
-			if (isPdfA3OutputRequired(processInfo))
+			// A direct print (no preview) goes to the printing queue, which reads the PDF's pages: the 4-byte stub cannot be printed, so it also gets the
+			// fixture (a valid one-page PDF).
+			if (isPdfA3OutputRequired(processInfo) || isDirectPrint(processInfo, outputType))
 			{
 				return ReportResult.builder()
 						.outputType(outputType)
@@ -116,6 +118,12 @@ public class JasperExecuteReportStrategy implements ExecuteReportStrategy
 
 		final ReportsClient reportsClient = ReportsClient.get();
 		return reportsClient.report(processInfo, outputType);
+	}
+
+	/** @return {@code true} if the report is printed without preview as a PDF (archived and enqueued for printing) */
+	private static boolean isDirectPrint(@NonNull final ProcessInfo processInfo, @NonNull final OutputType outputType)
+	{
+		return outputType == OutputType.PDF && !processInfo.isPrintPreview();
 	}
 
 	/**

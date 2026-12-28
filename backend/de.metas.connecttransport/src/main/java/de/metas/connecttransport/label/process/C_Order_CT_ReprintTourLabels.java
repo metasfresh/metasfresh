@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 
 /**
  * Reprints the tour labels of the selected sales order with their label IDs (back office); with a label number ({@code CT_TourLabelNo}, e.g. scanned
- * from a damaged label) only that one label. Offered for orders that have tour labels.
+ * from a damaged label) only that one label. Offered for orders on a stop with a tour assignment of Connect-Transport.
  */
 public class C_Order_CT_ReprintTourLabels extends JavaProcess implements IProcessPrecondition
 {
@@ -40,7 +40,7 @@ public class C_Order_CT_ReprintTourLabels extends JavaProcess implements IProces
 		final OrderId orderId = OrderId.ofRepoIdOrNull(context.getSingleSelectedRecordId());
 		if (orderId == null || !tourLabelService.hasLabels(orderId))
 		{
-			return ProcessPreconditionsResolution.rejectWithInternalReason("the order has no tour labels");
+			return ProcessPreconditionsResolution.rejectWithInternalReason("the order is on no stop with a tour assignment of Connect-Transport");
 		}
 		return ProcessPreconditionsResolution.accept();
 	}

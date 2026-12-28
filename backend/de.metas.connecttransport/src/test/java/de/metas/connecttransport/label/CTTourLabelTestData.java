@@ -4,6 +4,8 @@ import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.connecttransport.send.CTStopJsonMapper;
 import de.metas.document.sequence.IDocumentNoBuilderFactory;
+import de.metas.handlingunits.model.I_M_Picking_Job;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -60,6 +62,18 @@ final class CTTourLabelTestData
 		tour.setTourRef(tourRef);
 		saveRecord(tour);
 		return tour;
+	}
+
+	/** a picking job of the given status with a line for the planning's schedule */
+	static void pickingJob(@NonNull final String docStatus, @NonNull final I_M_Delivery_Planning planning)
+	{
+		final I_M_Picking_Job job = newInstance(I_M_Picking_Job.class);
+		job.setDocStatus(docStatus);
+		saveRecord(job);
+		final I_M_Picking_Job_Line line = newInstance(I_M_Picking_Job_Line.class);
+		line.setM_Picking_Job_ID(job.getM_Picking_Job_ID());
+		line.setM_ShipmentSchedule_ID(planning.getM_ShipmentSchedule_ID());
+		saveRecord(line);
 	}
 
 	I_C_Order order(@NonNull final String orderNo)

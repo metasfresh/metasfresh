@@ -4,7 +4,6 @@ import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.connecttransport.notify.CTNotifier;
-import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.I_M_Picking_Job_Step;
 import de.metas.handlingunits.model.X_M_Picking_Job;
@@ -49,7 +48,7 @@ public class CTTourLabelReportTest
 		jvmTimeZoneBackup = TimeZone.getDefault();
 		TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin")); // the organization's time zone falls back to the JVM's here
 		testData = new CTTourLabelTestData();
-		service = CTTourLabelServiceTest.newService(Mockito.mock(CTTourLabelPrinter.class), Mockito.mock(CTNotifier.class), Mockito.mock(CTPickingStartedChecker.class));
+		service = CTTourLabelServiceTest.newService(Mockito.mock(CTTourLabelPrinter.class), Mockito.mock(CTNotifier.class));
 		tour = CTTourLabelTestData.tour("T-4711");
 	}
 

@@ -7,13 +7,13 @@ import com.google.common.collect.Multimaps;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
+import org.adempiere.service.ClientId;
 import de.metas.connecttransport.label.async.CTTourLabelPrintEnqueuer;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTMasterDataLoader;
-import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRecordsById;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopJsonMapper;
@@ -83,7 +83,6 @@ public class CTTourLabelService
 	public static final AdMessageKey MSG_LabelNotOfOrder = AdMessageKey.of("de.metas.connecttransport.TourLabelNotOfOrder");
 	public static final AdMessageKey MSG_NoTourLabels = AdMessageKey.of("de.metas.connecttransport.NoTourLabels");
 
-	@NonNull private final IDocumentNoBuilderFactory documentNoBuilderFactory = Services.get(IDocumentNoBuilderFactory.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	@NonNull private final CTTourLabelRepository labelRepository;
@@ -91,10 +90,10 @@ public class CTTourLabelService
 	@NonNull private final CTTourRepository tourRepository;
 	@NonNull private final CTTourLabelPrinter printer;
 	@NonNull private final CTNotifier notifier;
-	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTMasterDataLoader masterDataLoader;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTTourLabelPrintEnqueuer printEnqueuer;
+	@NonNull private final IDocumentNoBuilderFactory documentNoBuilderFactory;
 
 	// ------------------------------------------------------------------ triggers
 
@@ -141,7 +140,7 @@ public class CTTourLabelService
 			for (final List<I_M_Delivery_Planning> stopPlannings : groupByStop(plannings.stream().filter(CTTourLabelService::isAssigned).collect(ImmutableList.toImmutableList())).values())
 			{
 				final List<I_M_Delivery_Planning> allOfStop = getStopPlannings(stopPlannings.get(0));
-				if (!pickingStartedChecker.getScheduleIdsInPicking(getScheduleIds(allOfStop)).isEmpty())
+				if (!labelRepository.getScheduleIdsInOpenPickingJob(getScheduleIds(allOfStop)).isEmpty())
 				{
 					printEnqueuer.enqueue(stopPlannings.get(0));
 				}
@@ -185,27 +184,32 @@ public class CTTourLabelService
 
 	/**
 	 * Prints the due labels (not printed since) of the stop of the given planning, creating the missing ones; called by the work package of
-	 * {@link CTTourLabelPrintEnqueuer}. The stop's plannings are read under the lock of their run, so two prints of one stop do not overlap; a
-	 * failure is notified (an automatic print has no user to tell) and nothing of that print is kept.
+	 * {@link CTTourLabelPrintEnqueuer}. The labels are created and committed first, under the lock of the stop's run, so two prints of one stop do
+	 * not create a piece's label twice; each label is then printed and marked printed on its own (see {@link #print}). A failure is notified (an
+	 * automatic print has no user to tell); the labels printed before it stay printed, the others stay due.
+	 * Nothing is printed if the planning left its tour meanwhile: its other plannings of the stop are printed by their own trigger.
 	 */
 	public void printDueLabelsOfStop(@NonNull final DeliveryPlanningId planningId)
 	{
 		final I_M_Delivery_Planning planningOfStop = planningRepository.getByIds(ImmutableSet.of(planningId)).stream().findFirst().orElse(null);
 		if (planningOfStop == null || !isAssigned(planningOfStop))
 		{
-			return; // deleted, or left its tour meanwhile: printed with its next stop
+			return;
 		}
 
 		final List<I_M_Delivery_Planning> stopPlannings = new ArrayList<>();
 		try
 		{
-			trxManager.runInNewTrx(() -> {
+			// own transaction on purpose: the label report runs out of the caller's transaction (@RunOutOfTrx) and commits its archive and print job at
+			// once, so the label rows must be committed before they are printed; it can go once the print joins the caller's transaction
+			final List<I_CT_TourLabel> dueLabels = trxManager.callInNewTrx(() -> {
 				stopPlannings.addAll(runLock.readStopPlanningsUnderRunLocks(TimeUtil.asLocalDate(planningOfStop.getCT_RunDate()), Objects.requireNonNull(planningOfStop.getCT_StopKey())));
-				print(ensureLabels(stopPlannings.stream().filter(CTTourLabelService::isAssigned).collect(ImmutableList.toImmutableList()))
+				return ensureLabels(stopPlannings.stream().filter(CTTourLabelService::isAssigned).collect(ImmutableList.toImmutableList()))
 						.stream()
 						.filter(label -> label.getCT_LastPrintedAt() == null)
-						.collect(ImmutableList.toImmutableList()));
+						.collect(ImmutableList.toImmutableList());
 			});
+			print(dueLabels);
 		}
 		catch (final Exception ex)
 		{
@@ -235,7 +239,9 @@ public class CTTourLabelService
 		final List<I_M_Delivery_Planning> plannings = planningRepository.getByTourId(tourId).stream()
 				.filter(CTTourLabelService::isAssigned)
 				.collect(ImmutableList.toImmutableList());
-		final List<I_CT_TourLabel> labels = ensureLabels(plannings);
+		// own transaction on purpose: the label report runs out of the caller's transaction (@RunOutOfTrx) and commits its archive and print job at
+		// once, so the label rows must be committed before they are printed; it can go once the print joins the caller's transaction
+		final List<I_CT_TourLabel> labels = trxManager.callInNewTrx(() -> ensureLabels(plannings));
 		if (labels.isEmpty())
 		{
 			throw new AdempiereException(MSG_NoTourLabels).markAsUserValidationError();
@@ -274,9 +280,12 @@ public class CTTourLabelService
 	/** The labels of the order's current pieces whose stop has a tour assignment (missing ones are created), by planning and piece no. */
 	private List<I_CT_TourLabel> getCurrentLabels(@NonNull final OrderId orderId)
 	{
-		return ensureLabels(planningRepository.getByOrderId(orderId).stream()
+		final List<I_M_Delivery_Planning> plannings = planningRepository.getByOrderId(orderId).stream()
 				.filter(CTTourLabelService::isAssigned)
-				.collect(ImmutableList.toImmutableList()));
+				.collect(ImmutableList.toImmutableList());
+		// own transaction on purpose: the label report runs out of the caller's transaction (@RunOutOfTrx) and commits its archive and print job at
+		// once, so the label rows must be committed before they are printed; it can go once the print joins the caller's transaction
+		return trxManager.callInNewTrx(() -> ensureLabels(plannings));
 	}
 
 	// ------------------------------------------------------------------ labels
@@ -301,7 +310,7 @@ public class CTTourLabelService
 			for (int pieceNo = 1; pieceNo <= pieces; pieceNo++)
 			{
 				final I_CT_TourLabel label = byPieceNo.get(pieceNo);
-				result.add(label != null ? label : labelRepository.create(planning, pieceNo, newLabelId(planning)));
+				result.add(label != null ? label : labelRepository.create(planning, pieceNo, newLabelId()));
 			}
 		}
 		return result.build();
@@ -317,9 +326,13 @@ public class CTTourLabelService
 		return qty != null && qty.signum() > 0 ? qty.setScale(0, RoundingMode.CEILING).intValueExact() : 0;
 	}
 
-	private String newLabelId(@NonNull final I_M_Delivery_Planning planning)
+	/**
+	 * The label ID: the next number of the system's document sequence {@code DocumentNo_CT_TourLabel} (prefix {@code T}). One sequence for all
+	 * tenants, as the label IDs are unique system-wide (unique index); a tenant's own sequence of that name would be created without prefix.
+	 */
+	private String newLabelId()
 	{
-		final String labelId = documentNoBuilderFactory.forTableName(I_CT_TourLabel.Table_Name, planning.getAD_Client_ID(), planning.getAD_Org_ID())
+		final String labelId = documentNoBuilderFactory.forTableName(I_CT_TourLabel.Table_Name, ClientId.SYSTEM.getRepoId(), OrgId.ANY.getRepoId())
 				.setFailOnError(true)
 				.build();
 		if (Check.isBlank(labelId))
@@ -329,19 +342,26 @@ public class CTTourLabelService
 		return labelId;
 	}
 
-	/** Prints the labels in print order (by stop, position and piece) and counts the print on each. */
+	/**
+	 * Prints the (committed) labels in print order - by stop, position and piece - and marks each one printed in its own transaction right after its
+	 * print: the label report runs out of the caller's transaction ({@code @RunOutOfTrx}), its archive and print job are committed at once, so a
+	 * label is marked as soon as it is printed and a later failure does not undo that.
+	 */
 	private void print(@NonNull final List<I_CT_TourLabel> labels)
 	{
-		final Timestamp now = SystemTime.asTimestamp();
+		final Instant printTime = SystemTime.asInstant();
 		final Map<String, I_CT_TourLabel> labelsById = labels.stream().collect(Collectors.toMap(I_CT_TourLabel::getDocumentNo, Function.identity()));
-		for (final CTTourLabelData data : getPrintData(labels, now.toInstant()))
+		for (final CTTourLabelData data : getPrintData(labels, printTime))
 		{
 			printer.print(data);
 
 			final I_CT_TourLabel label = labelsById.get(data.getLabelId());
-			label.setCT_PrintCount(label.getCT_PrintCount() + 1);
-			label.setCT_LastPrintedAt(now);
-			labelRepository.save(label);
+			// own transaction on purpose: the print is committed already (see above), its mark must not depend on the caller's transaction
+			trxManager.runInNewTrx(() -> {
+				label.setCT_PrintCount(label.getCT_PrintCount() + 1);
+				label.setCT_LastPrintedAt(Timestamp.from(printTime));
+				labelRepository.save(label);
+			});
 		}
 	}
 

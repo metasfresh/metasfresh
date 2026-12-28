@@ -6,6 +6,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.handlingunits.model.I_M_Picking_Job;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.model.I_M_Picking_Job_Step;
 import de.metas.handlingunits.model.X_M_Picking_Job;
 import de.metas.inout.ShipmentScheduleId;
@@ -32,7 +33,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
 /**
  * Repository Cluster: Connect-Transport tour labels.
- * Repository Tables: CT_TourLabel (read, create, update, delete); M_Picking_Job_Step, M_Picking_Job, M_Locator (read: where a piece is picked from)
+ * Repository Tables: CT_TourLabel (read, create, update, delete); M_Picking_Job, M_Picking_Job_Line, M_Picking_Job_Step, M_Locator (read: whether and where a piece is picked)
  */
 @Repository
 public class CTTourLabelRepository
@@ -91,6 +92,27 @@ public class CTTourLabelRepository
 				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_M_Delivery_Planning_ID, planning.getM_Delivery_Planning_ID())
 				.create()
 				.deleteDirectly();
+	}
+
+	/**
+	 * @return the given shipment schedules that are being picked now: they have a line in a picking job that is neither completed (an earlier
+	 * delivery) nor voided (aborted)
+	 */
+	public ImmutableSet<ShipmentScheduleId> getScheduleIdsInOpenPickingJob(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
+	{
+		if (scheduleIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+		return queryBL.createQueryBuilder(I_M_Picking_Job_Line.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, scheduleIds)
+				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_Picking_Job_ID, I_M_Picking_Job.COLUMNNAME_M_Picking_Job_ID,
+						queryBL.createQueryBuilder(I_M_Picking_Job.class)
+								.addNotInArrayFilter(I_M_Picking_Job.COLUMNNAME_DocStatus, ImmutableList.of(X_M_Picking_Job.DOCSTATUS_Completed, X_M_Picking_Job.DOCSTATUS_Voided))
+								.create())
+				.create()
+				.listDistinctAsImmutableSet(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, ShipmentScheduleId.class);
 	}
 
 	/**
