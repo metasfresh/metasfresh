@@ -110,8 +110,8 @@ public class CTSendService
 	 * Re-uploads a finally sent run in an upload file of its own: a final send that ignores the lock and carries every open order of the run
 	 * except those that left it.
 	 *
-	 * @throws AdempiereException if the run has no successful final send yet, or once picking started for one of its finally sent orders
-	 *                            (both checked under the run's lock)
+	 * @throws AdempiereException if the run has no successful final send yet, once Connect-Transport assigned a tour of the run, or once picking
+	 *                            started for one of its finally sent orders (all checked under the run's lock)
 	 */
 	public CTSendResult reUpload(@NonNull final CTDueSend dueSend)
 	{
@@ -401,6 +401,20 @@ public class CTSendService
 
 
 	/**
+	 * Called under the run's lock. A {@code tour_assigned} comes only for a tour already planned in Connect-Transport, and Connect-Transport
+	 * takes no file that touches a planned tour: once a planning of the run received one, the run is not re-uploaded any more.
+	 *
+	 * @throws AdempiereException {@link CTFinalSendNow#MSG_ReUploadTourAssigned}
+	 */
+	private void assertNoTourAssigned(final CTDueSend dueSend)
+	{
+		if (planningRepository.existsTourAssignedInRun(dueSend.getRunDate(), dueSend.getTourType()))
+		{
+			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadTourAssigned);
+		}
+	}
+
+	/**
 	 * Called under the run's lock. Once picking started for an order of the run (a picking job line exists for one of its finally sent schedules),
 	 * the warehouse works on the run's last file: the run is not re-uploaded any more.
 	 *
@@ -460,6 +474,7 @@ public class CTSendService
 		}
 		if (isReUpload)
 		{
+			assertNoTourAssigned(dueSend);
 			assertNoPickingStarted(dueSend);
 		}
 
