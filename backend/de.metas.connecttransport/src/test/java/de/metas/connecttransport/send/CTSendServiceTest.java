@@ -1296,6 +1296,30 @@ public class CTSendServiceTest
 		assertThat(nextRun.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(leftOut.id());
 	}
 
+	/**
+	 * A stop on a tour that the final send of its run leaves out of the file (nothing to deliver when the file is built) leaves that tour, as a dropped
+	 * stop does; the tour is deactivated, since no stop is left on it.
+	 */
+	@Test
+	public void finalSend_aStopOnATourLeftOutOfTheFile_leavesItsTour_anEmptiedTourIsDeactivated()
+	{
+		final ScheduleBuilder inFile = schedule().orderNo("ORD-A");
+		final ScheduleBuilder leftOut = schedule().orderNo("ORD-B");
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final I_CT_Tour tour = onNewTour(currentPlanning(leftOut));
+
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(322));
+		invoker.onExport = sendId -> {
+			leftOut.qtyToDeliver("0"); // e.g. a recompute between the send and the export
+			service.getFileStopsJson(sendId); // the export builds the file
+		};
+		service.send(due(MON, TUE, CTTourType.NIGHT, true));
+
+		assertLeftItsTour(currentPlanning(leftOut));
+		assertThat(refreshed(tour).isActive()).as("no stop left").isFalse();
+		assertThat(currentPlanning(inFile).getCT_StopKey()).as("in the file").isNotNull();
+	}
+
 	// ---------------------------------------------------------------- one upload file per time slot
 
 	@Test
