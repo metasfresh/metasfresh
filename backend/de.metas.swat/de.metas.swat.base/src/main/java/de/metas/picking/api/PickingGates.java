@@ -27,7 +27,7 @@ public class PickingGates
 		this.gates = gates.map(ImmutableList::copyOf).orElseGet(ImmutableList::of);
 	}
 
-	/** For the code that is not a Spring bean itself ({@link de.metas.picking.api.impl.PackagingDAO}); without an application context there is no gate. */
+	/** @return the gates of the application context; no gate without an application context */
 	@NonNull
 	public static PickingGates get()
 	{

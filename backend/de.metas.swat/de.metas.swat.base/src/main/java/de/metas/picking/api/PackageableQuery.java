@@ -102,8 +102,7 @@ public class PackageableQuery
 	@Builder.Default boolean excludeNothingToPick = false; // false by default to be backward-compatible
 
 	/**
-	 * Excludes records that a {@link PickingGate} holds back from picking. Set by the lists a picker chooses from (mobile picking, desktop
-	 * picking); a query that is not about offering work to a picker leaves it off.
+	 * Excludes records that a {@link PickingGate} holds back from picking.
 	 */
 	@Builder.Default boolean onlyReleasedForPicking = false; // false by default to be backward-compatible
 

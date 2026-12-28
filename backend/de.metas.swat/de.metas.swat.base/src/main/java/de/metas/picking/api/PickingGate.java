@@ -20,7 +20,7 @@ public interface PickingGate
 	IQueryFilter<I_M_Packageable_V> createReleasedFilter();
 
 	/**
-	 * Called right before a picking job is created for the given schedules: the list the picker chose from may be older than the gate's state.
+	 * Checks the given schedules against the gate's current state.
 	 *
 	 * @throws org.adempiere.exceptions.AdempiereException a user validation error telling the picker why, if this gate holds back one of the given schedules
 	 */
