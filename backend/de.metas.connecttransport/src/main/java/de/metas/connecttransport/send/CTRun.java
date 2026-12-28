@@ -66,6 +66,12 @@ public class CTRun
 		return runDate + " " + tourType.getCode();
 	}
 
+	/** @return {@code true} if this run delivers before the other one: a pickup of this run that was not finally sent is taken up by the other */
+	public boolean deliversBefore(@NonNull final CTRun other)
+	{
+		return deliveryDate.isBefore(other.deliveryDate);
+	}
+
 	/** @return {@code true} if both are the same run (run date and tour type), whatever their delivery dates */
 	public boolean isSameRun(@NonNull final CTRun other)
 	{

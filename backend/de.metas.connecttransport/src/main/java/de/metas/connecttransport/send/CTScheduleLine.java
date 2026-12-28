@@ -10,6 +10,7 @@ import org.adempiere.warehouse.WarehouseId;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 
 /**
@@ -42,6 +43,8 @@ public class CTScheduleLine
 	@NonNull BigDecimal qtyToDeliver;
 	/** Per-unit gross weight in kg ({@code M_Product.GrossWeight}). */
 	@NonNull BigDecimal unitGrossWeightKg;
+	/** of a return pickup line: the pickup's {@code Updated} as selected; the send keys the pickup only if it was not changed since */
+	@Nullable Timestamp pickupUpdatedAsRead;
 
 	/** @return the shipment schedule of an order line; fails for a return pickup line */
 	@NonNull

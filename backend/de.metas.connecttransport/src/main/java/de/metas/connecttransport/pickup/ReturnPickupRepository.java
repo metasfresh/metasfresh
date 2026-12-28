@@ -134,8 +134,8 @@ public class ReturnPickupRepository
 
 	/**
 	 * Keys the pickup into the run's send, compare-and-set on the stored row under its row lock: only if the row was not changed
-	 * since it was selected ({@code Updated}) and its stored status is open, sent with the same run, or sent with an earlier run that was not
-	 * finally sent. Sets the status, key, run and delivery date and tour type; clears the re-entry run date and the final flag.
+	 * since it was selected ({@code Updated}) and its stored status is open, sent with the same run, or sent with a run that delivers earlier
+	 * ({@link CTRun#deliversBefore}) and was not finally sent. Sets the status, key, run and delivery date and tour type; clears the re-entry run date and the final flag.
 	 *
 	 * @return {@code false} if the pickup was left as it is (the caller leaves it out of the file)
 	 */
@@ -179,7 +179,7 @@ public class ReturnPickupRepository
 			return false;
 		}
 		return storedRun.isSameRun(run)
-				|| (storedRun.getRunDate().isBefore(run.getRunDate()) && !stored.isCT_FinalSent());
+				|| (storedRun.deliversBefore(run) && !stored.isCT_FinalSent());
 	}
 
 	/** Cancels the pickup if its stored status is the expected one: status cancelled, key cleared (the next file of its run leaves it out). */

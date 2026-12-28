@@ -117,6 +117,12 @@ class ReturnPickupRepositoryTest
 		// a later run is not an earlier one
 		final I_M_ReturnPickup laterKeyed = repository.getById(idOf(notFinal));
 		assertThat(repository.markSent(idOf(laterKeyed), laterKeyed.getUpdated(), KEY, earlierRun)).isFalse();
+
+		// "earlier" is by delivery date, as the selection decides: the day run of the run date delivers before this night run
+		final I_M_ReturnPickup ofDayRun = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(ofDayRun), ofDayRun.getUpdated(), KEY, CTRun.of(RUN_DATE, CTTourType.DAY, RUN_DATE))).isTrue();
+		final I_M_ReturnPickup ofDayRunStored = repository.getById(idOf(ofDayRun));
+		assertThat(repository.markSent(idOf(ofDayRunStored), ofDayRunStored.getUpdated(), KEY, RUN)).isTrue();
 	}
 
 	@Test
