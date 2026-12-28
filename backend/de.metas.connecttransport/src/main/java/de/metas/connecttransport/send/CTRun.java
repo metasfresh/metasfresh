@@ -44,6 +44,13 @@ public class CTRun
 				TimeUtil.asLocalDate(send.getDeliveryDate()));
 	}
 
+	/** @return the day the tour of the run departs: the run date for a night tour, else the delivery date */
+	@NonNull
+	public LocalDate getTourDay()
+	{
+		return tourType.isNight() ? runDate : deliveryDate;
+	}
+
 	/** @return the label of the run in messages: run date and tour type code, e.g. {@code 2026-11-23 N} */
 	@NonNull
 	public String describe()

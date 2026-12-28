@@ -2,6 +2,8 @@ package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSetMultimap;
+import com.google.common.collect.Multimaps;
 import com.google.common.hash.Hashing;
 import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryCreateRequest;
@@ -11,9 +13,10 @@ import de.metas.attachments.AttachmentEntryService.AttachmentEntryQuery;
 import de.metas.attachments.AttachmentTags;
 import lombok.Builder;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.Value;
-import lombok.RequiredArgsConstructor;
+import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Component;
 
@@ -66,7 +69,7 @@ public class CTPodAttachments
 		final String docKind = document.getDocKind();
 		final String sha256 = sha256Of(content);
 
-		// one attachment query per planning: the attachment API queries one record at a time, and a stop has 1-3 plannings
+		// one attachment query per planning (a stop has 1-3 plannings; reads over many records use getAllStopEntries)
 		final ImmutableList.Builder<I_M_Delivery_Planning> withoutPdf = ImmutableList.builder();
 		AttachmentEntry existingEntry = null;
 		for (final I_M_Delivery_Planning planning : plannings)
@@ -153,9 +156,29 @@ public class CTPodAttachments
 	{
 		return records.stream()
 				.flatMap(record -> getEntries(record, stopKey, docKind).stream())
-				.max(Comparator.comparing((AttachmentEntry entry) -> entry.getCreatedUpdatedInfo().getCreated())
-						.thenComparingInt(entry -> AttachmentEntryId.getRepoId(entry.getId())));
+				.max(YOUNGEST_LAST);
 	}
+
+	/** @return per record, every entry of any stop and document kind linked to it, read for all records together; filter with {@link #youngestOf} */
+	@NonNull
+	public ImmutableSetMultimap<TableRecordReference, AttachmentEntry> getAllStopEntries(@NonNull final Collection<?> records)
+	{
+		final ImmutableSetMultimap<TableRecordReference, AttachmentEntry> entries = attachmentEntryService.getByReferencedRecords(TableRecordReference.ofCollection(records));
+		return ImmutableSetMultimap.copyOf(Multimaps.filterValues(entries, entry -> entry.getTags().getTagValueOrNull(TAG_STOP) != null));
+	}
+
+	/** @return of the entries, the youngest of the stop's document kind */
+	@NonNull
+	public static Optional<AttachmentEntry> youngestOf(@NonNull final Collection<AttachmentEntry> entries, @NonNull final String stopKey, @NonNull final String docKind)
+	{
+		final String stopTag = stopTag(stopKey);
+		return entries.stream()
+				.filter(entry -> entry.getTags().hasTagSetToString(TAG_STOP, stopTag) && entry.getTags().hasTagSetToString(TAG_DOC, docKind))
+				.max(YOUNGEST_LAST);
+	}
+
+	private static final Comparator<AttachmentEntry> YOUNGEST_LAST = Comparator.comparing((AttachmentEntry entry) -> entry.getCreatedUpdatedInfo().getCreated())
+			.thenComparingInt(entry -> AttachmentEntryId.getRepoId(entry.getId()));
 
 	private List<AttachmentEntry> getEntries(final Object record, final String docKind)
 	{

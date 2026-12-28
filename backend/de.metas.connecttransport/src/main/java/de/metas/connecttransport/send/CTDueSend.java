@@ -31,6 +31,6 @@ public class CTDueSend
 	/** @return the day the tour departs: the run date for a night tour, else the delivery date; the delivery-day filter is asked about this day */
 	public LocalDate getTourDay()
 	{
-		return tourType.isNight() ? runDate : deliveryDate;
+		return getRun().getTourDay();
 	}
 }

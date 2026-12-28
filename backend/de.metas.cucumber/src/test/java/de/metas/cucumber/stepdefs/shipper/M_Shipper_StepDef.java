@@ -27,6 +27,7 @@ import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.organization.OrgId;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.shipping.IShipperDAO;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
@@ -52,6 +53,7 @@ public class M_Shipper_StepDef
 	private final IShipperDAO shipperDAO = Services.get(IShipperDAO.class);
 
 	@NonNull private final M_Shipper_StepDefData shipperTable;
+	@NonNull private final TestContext restTestContext;
 
 	@And("load M_Shipper:")
 	public void load_M_Shipper(@NonNull final DataTable dataTable)
@@ -76,6 +78,7 @@ public class M_Shipper_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>Identifier</b> — (optional) alias to store the shipper under<br>
+	 *   <b>REST.Context</b> — (optional) name of a REST context variable that gets the {@code M_Shipper_ID} (e.g. for an order-candidate payload)<br>
 	 *   <b>PickupTimeFrom</b> — (optional) defaults to 08:00<br>
 	 *   <b>PickupTimeTo</b> — (optional) defaults to 17:00<br>
 	 *   <b>InternalName</b> — (optional)<br>
@@ -162,6 +165,7 @@ public class M_Shipper_StepDef
 
 		row.getAsOptionalIdentifier()
 				.ifPresent(identifier -> shipperTable.put(identifier, record));
+		restTestContext.setIntVariableFromRow(row, record::getM_Shipper_ID);
 	}
 
 	/**
