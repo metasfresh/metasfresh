@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupCancelService;
 import de.metas.connecttransport.pickup.ReturnPickupId;
+import de.metas.connecttransport.pickup.ReturnPickupReceiptService;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
@@ -11,7 +12,10 @@ import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefUtil;
+import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.i18n.AdMessageKey;
+import de.metas.inout.IInOutDAO;
+import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
@@ -22,10 +26,14 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_M_InOut;
+import org.compiere.model.I_M_InOutLine;
+import org.compiere.model.X_M_InOut;
 
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +62,8 @@ public class CT_ReturnPickup_StepDef
 	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final ReturnPickupCancelService cancelService = SpringContextHolder.instance.getBean(ReturnPickupCancelService.class);
+	@NonNull private final ReturnPickupReceiptService receiptService = SpringContextHolder.instance.getBean(ReturnPickupReceiptService.class);
+	@NonNull private final M_Warehouse_StepDefData warehouseTable;
 
 	/**
 	 * Creates open return pickups as the dispatcher enters them in the window "Rückholung" without an original shipment line;
@@ -128,6 +138,57 @@ public class CT_ReturnPickup_StepDef
 
 		InterfaceWrapperHelper.refresh(before);
 		assertThat(before.getReturnPickupStatus()).as("status of %s", pickupIdentifier).isEqualTo(statusBefore);
+	}
+
+	/**
+	 * Reports the goods of the return pickup received at the warehouse, as the process "Ware erhalten" of the window "Rückholung" does.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When CT: the goods of the return pickup pickup1 are received
+	 * }</pre>
+	 */
+	@When("^CT: the goods of the return pickup (\\S+) are received$")
+	public void receive(@NonNull final String pickupIdentifier)
+	{
+		receiptService.receive(idOf(pickupIdentifier));
+	}
+
+	/**
+	 * Asserts the customer return the goods receipt of the return pickup created: completed, a customer return of the pickup's partner and ship-to, in the
+	 * given warehouse, with one line of the pickup's product and quantity.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData, M_Warehouse_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: the customer return of the return pickup pickup1 is completed in warehouse returnWarehouse
+	 * }</pre>
+	 */
+	@Then("^CT: the customer return of the return pickup (\\S+) is completed in warehouse (\\S+)$")
+	public void assertCustomerReturn(@NonNull final String pickupIdentifier, @NonNull final String warehouseIdentifier)
+	{
+		final I_M_ReturnPickup pickup = returnPickupTable.get(pickupIdentifier);
+		InterfaceWrapperHelper.refresh(pickup);
+		assertThat(pickup.getReturn_InOut_ID()).as("customer return of %s", pickupIdentifier).isGreaterThan(0);
+		final I_M_InOut customerReturn = InterfaceWrapperHelper.load(pickup.getReturn_InOut_ID(), I_M_InOut.class);
+		final List<I_M_InOutLine> lines = Services.get(IInOutDAO.class).retrieveLines(customerReturn);
+
+		final SoftAssertions softly = new SoftAssertions();
+		softly.assertThat(customerReturn.getDocStatus()).as("DocStatus").isEqualTo(X_M_InOut.DOCSTATUS_Completed);
+		softly.assertThat(customerReturn.getMovementType()).as("MovementType").isEqualTo(X_M_InOut.MOVEMENTTYPE_CustomerReturns);
+		softly.assertThat(customerReturn.getM_Warehouse_ID()).as("M_Warehouse_ID").isEqualTo(warehouseTable.get(warehouseIdentifier).getM_Warehouse_ID());
+		softly.assertThat(customerReturn.getC_BPartner_ID()).as("C_BPartner_ID").isEqualTo(pickup.getC_BPartner_ID());
+		softly.assertThat(customerReturn.getC_BPartner_Location_ID()).as("C_BPartner_Location_ID").isEqualTo(pickup.getC_BPartner_Location_ID());
+		softly.assertThat(lines).as("lines").hasSize(1);
+		if (lines.size() == 1)
+		{
+			softly.assertThat(lines.get(0).getM_Product_ID()).as("M_Product_ID").isEqualTo(pickup.getM_Product_ID());
+			softly.assertThat(lines.get(0).getMovementQty()).as("MovementQty").isEqualByComparingTo(pickup.getQty());
+		}
+		softly.assertAll();
 	}
 
 	private ReturnPickupId idOf(@NonNull final String pickupIdentifier)

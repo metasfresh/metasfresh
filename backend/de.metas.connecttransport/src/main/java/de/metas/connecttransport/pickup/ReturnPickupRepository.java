@@ -371,11 +371,20 @@ public class ReturnPickupRepository
 		return true;
 	}
 
-	/** Marks the pickup received with the created customer return if its stored status is the expected one. */
-	public boolean markReceived(@NonNull final ReturnPickupId id, @NonNull final ReturnPickupStatus expectedStatus, @NonNull final InOutId customerReturnId)
+	/**
+	 * Marks the pickup received with the created customer return if its stored status is the expected one and - if given - it is still keyed to the
+	 * expected run (a send of a later-delivering run may have re-keyed it since it was read).
+	 */
+	public boolean markReceived(
+			@NonNull final ReturnPickupId id,
+			@NonNull final ReturnPickupStatus expectedStatus,
+			@Nullable final CTRun expectedRun,
+			@NonNull final InOutId customerReturnId)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus()))
+		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
+		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus())
+				|| (expectedRun != null && (storedRun == null || !storedRun.isSameRun(expectedRun))))
 		{
 			return false;
 		}

@@ -784,3 +784,48 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     And CT: validate M_ReturnPickup:
       | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey                    | CT_ReEntryFromRunDate |
       | pickup1           | S                  | 20261124-N-location-P-0-55500 | null                  |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC67
+  Scenario: Goods received for a picked-up return pickup: a completed customer return in the quality-return warehouse, the pickup is received with it
+  _Given an order and a return pickup at the same address, sent with the final send, and the carrier reported the pickup finished
+  _When the goods of the pickup are received at the warehouse
+  _Then a completed customer return of the pickup's product and quantity is in the quality-return warehouse, and the pickup is received (R) with it
+  # the result file is built from the spec 1.9 text; there is no real pickup sample yet
+    Given metasfresh contains M_Warehouse:
+      | M_Warehouse_ID  | IsQualityReturnWarehouse |
+      | returnWarehouse | Y                        |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+    And CT: metasfresh contains M_ReturnPickups:
+      | Identifier | C_BPartner_ID | C_BPartner_Location_ID | M_Product_ID | Qty |
+      | pickup1    | customer      | location               | tyreA        | 2   |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 2            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    And CT: the feedback file "pickup_order_finished_A_Z.csv" is posted for its pickup stops:
+      | FileStop                     | ReturnPickups |
+      | 20261201-N-1000108-P-0-12345 | pickup1       |
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus |
+      | pickup1           | P                  |
+
+    When CT: the goods of the return pickup pickup1 are received
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus |
+      | pickup1           | R                  |
+    And CT: the customer return of the return pickup pickup1 is completed in warehouse returnWarehouse

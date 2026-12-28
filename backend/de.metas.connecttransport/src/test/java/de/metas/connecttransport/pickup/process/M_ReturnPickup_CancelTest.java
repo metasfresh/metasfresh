@@ -4,6 +4,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupCancelService;
 import de.metas.connecttransport.pickup.ReturnPickupConstants;
+import de.metas.connecttransport.pickup.ReturnPickupFinalSendRule;
 import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.pickup.ReturnPickupStatus;
@@ -65,7 +66,7 @@ public class M_ReturnPickup_CancelTest
 		repository = Mockito.spy(new ReturnPickupRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
 		finalSends = Mockito.mock(CTFinalSends.class);
-		service = new ReturnPickupCancelService(repository, runLock, finalSends);
+		service = new ReturnPickupCancelService(repository, runLock, new ReturnPickupFinalSendRule(finalSends));
 		SpringContextHolder.registerJUnitBean(service);
 		today(RUN_DATE);
 	}

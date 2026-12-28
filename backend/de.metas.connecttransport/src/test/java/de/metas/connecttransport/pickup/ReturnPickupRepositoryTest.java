@@ -179,15 +179,15 @@ class ReturnPickupRepositoryTest
 		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.PICKED_UP);
 		final InOutId customerReturnId = InOutId.ofRepoId(4711);
 
-		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.SENT, customerReturnId)).isFalse();
+		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.SENT, null, customerReturnId)).isFalse();
 		assertThat(repository.getById(idOf(pickup)).getReturn_InOut_ID()).isLessThanOrEqualTo(0);
 
-		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.PICKED_UP, customerReturnId)).isTrue();
+		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.PICKED_UP, null, customerReturnId)).isTrue();
 		final I_M_ReturnPickup received = repository.getById(idOf(pickup));
 		assertThat(received.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.RECEIVED.getCode());
 		assertThat(received.getReturn_InOut_ID()).isEqualTo(4711);
 
-		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.PICKED_UP, customerReturnId)).as("received is final").isFalse();
+		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.PICKED_UP, null, customerReturnId)).as("received is final").isFalse();
 	}
 
 	@Test
