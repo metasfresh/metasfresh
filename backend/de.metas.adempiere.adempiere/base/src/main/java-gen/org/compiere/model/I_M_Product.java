@@ -73,8 +73,8 @@ public interface I_M_Product
 	String COLUMNNAME_AD_Org_ID = "AD_Org_ID";
 
 	/**
-	 * Set EDI service code (UN/EDIFACT 7161).
-	 * Code that marks this product's allowance or charge as a header allowance / charge in the EDI invoice export (INVOIC). Empty = no code.
+	 * Set EDI service code.
+	 * UN/EDIFACT 7161 code for allowances and charges in EDI invoices
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: false
@@ -83,8 +83,8 @@ public interface I_M_Product
 	void setAllowanceChargeServiceCode (@Nullable java.lang.String AllowanceChargeServiceCode);
 
 	/**
-	 * Get EDI service code (UN/EDIFACT 7161).
-	 * Code that marks this product's allowance or charge as a header allowance / charge in the EDI invoice export (INVOIC). Empty = no code.
+	 * Get EDI service code.
+	 * UN/EDIFACT 7161 code for allowances and charges in EDI invoices
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: false
