@@ -6,7 +6,7 @@
 --   AD_Message 546141
 
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546141 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 13:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport hat Auftrag {0} als geliefert gemeldet; er kann nicht zur Kommissionierung freigegeben werden. Für einen offenen Rest bitte zuerst "Connect-Transport: Sperre aufheben"', 'E', 'CT_PICKING_RELEASE_DELIVERED', TO_TIMESTAMP('2026-12-28 13:00:01','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.PickingReleaseDeliveredStop')
+VALUES (0, 0, 546141 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 13:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport hat Auftrag {0} als geliefert gemeldet; er kann nicht zur Kommissionierung freigegeben werden. Für einen offenen Rest bitte zuerst "Connect-Transport: Sperre aufheben" ausführen', 'E', 'CT_PICKING_RELEASE_DELIVERED', TO_TIMESTAMP('2026-12-28 13:00:01','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.PickingReleaseDeliveredStop')
 ;
 
 INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)

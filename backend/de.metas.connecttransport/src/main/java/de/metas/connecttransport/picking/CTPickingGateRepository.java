@@ -45,7 +45,7 @@ public class CTPickingGateRepository
 	 */
 	private static final String SQL_RELEASED_FOR_PICKING = "NOT EXISTS (SELECT 1 FROM M_ShipmentSchedule " + SCHEDULE_ALIAS
 			+ " WHERE ct_ss.M_ShipmentSchedule_ID = %1$s"
-			+ " AND %2$s"
+			+ " AND (%2$s)" // parenthesised: an OR in the condition must not escape the other conditions
 			+ " AND NOT EXISTS (SELECT 1 FROM M_Delivery_Planning ct_p"
 			// the current planning: the newest active one
 			+ " WHERE ct_p.M_Delivery_Planning_ID = (SELECT MAX(ct_cp.M_Delivery_Planning_ID) FROM M_Delivery_Planning ct_cp"

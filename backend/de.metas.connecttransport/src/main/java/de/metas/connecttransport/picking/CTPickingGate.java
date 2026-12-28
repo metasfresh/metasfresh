@@ -16,9 +16,9 @@ import org.springframework.stereotype.Component;
 import java.util.Set;
 
 /**
- * Picking gate of Connect-Transport: a schedule of a Connect-Transport shipper is offered for picking, and a picking job for it can start, only when
- * Connect-Transport assigned its stop to a tour after the run's final send or the back office released it by hand, and its stop is not reported
- * delivered; the rule is {@link CTPickingGateRepository}'s. Schedules of other shippers pass.
+ * Picking gate of Connect-Transport: a Connect-Transport schedule ({@link de.metas.connecttransport.send.CTShippingTypeFilter}) is offered for picking,
+ * and a picking job for it can start, only when Connect-Transport assigned its stop to a tour after the run's final send or the back office released it
+ * by hand, and its stop is not reported delivered; the rule is {@link CTPickingGateRepository}'s. Other schedules pass.
  */
 @Component
 @RequiredArgsConstructor

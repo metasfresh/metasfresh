@@ -1,6 +1,7 @@
 package de.metas.connecttransport.picking;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTShippingTypeFilter;
 import de.metas.connecttransport.send.CTSqlCondition;
 import de.metas.inout.ShipmentScheduleId;
@@ -39,13 +40,14 @@ public class CTPickingGateRepositoryTest
 			@Override
 			public CTSqlCondition toSqlCondition(@NonNull final String shipmentScheduleAlias)
 			{
-				return CTSqlCondition.of(shipmentScheduleAlias + ".MarkerColumn = ?", ImmutableList.of("marker"));
+				// an OR must not escape the gate's other conditions
+				return CTSqlCondition.of(shipmentScheduleAlias + ".MarkerColumn = ? OR " + shipmentScheduleAlias + ".OtherColumn = 1", ImmutableList.of("marker"));
 			}
 		};
 
 		final ISqlQueryFilter filter = (ISqlQueryFilter)new CTPickingGateRepository(replacedFilter).createReleasedFilter();
 
-		assertThat(filter.getSql()).contains("ct_ss.MarkerColumn = ?").doesNotContain("ShipperGateway");
-		assertThat(filter.getSqlParams(null)).first().isEqualTo("marker");
+		assertThat(filter.getSql()).contains("AND (ct_ss.MarkerColumn = ? OR ct_ss.OtherColumn = 1) AND").doesNotContain("ShipperGateway");
+		assertThat(filter.getSqlParams(null)).containsExactly("marker", CTPlanningStatus.DELIVERED.getCode());
 	}
 }

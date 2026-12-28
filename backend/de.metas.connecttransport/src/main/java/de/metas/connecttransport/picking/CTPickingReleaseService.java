@@ -51,7 +51,7 @@ public class CTPickingReleaseService
 	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
 	@NonNull private final CommentsRepository commentsRepository;
 
-	/** @return {@code true} if the order has an open (not processed) schedule of a Connect-Transport shipper: only such an order can be released */
+	/** @return {@code true} if the order has an open (not processed) Connect-Transport schedule ({@link CTShippingTypeFilter}): only such an order can be released */
 	public boolean hasOpenCTSchedule(@NonNull final OrderId orderId)
 	{
 		return !getOpenCTScheduleIds(orderId).isEmpty();
@@ -59,7 +59,7 @@ public class CTPickingReleaseService
 
 	/**
 	 * @param note free text, written to the comment on the sales order
-	 * @throws AdempiereException if the order has no open schedule of a Connect-Transport shipper, or only such whose stop Connect-Transport reported
+	 * @throws AdempiereException if the order has no open Connect-Transport schedule, or only such whose stop Connect-Transport reported
 	 *                             delivered; nothing is changed then
 	 */
 	public void releaseForPicking(@NonNull final OrderId orderId, @NonNull final String note)
