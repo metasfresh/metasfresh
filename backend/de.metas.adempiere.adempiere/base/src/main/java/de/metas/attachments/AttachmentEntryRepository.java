@@ -1,6 +1,10 @@
 package de.metas.attachments;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableListMultimap;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSetMultimap;
+import com.google.common.collect.Multimaps;
 import com.google.common.collect.ImmutableSet;
 import de.metas.attachments.listener.TableAttachmentListenerService;
 import de.metas.common.util.FileUtil;
@@ -138,6 +142,86 @@ public class AttachmentEntryRepository
 			result.add(attachmentEntry);
 		}
 
+		return result.build();
+	}
+
+	/**
+	 * @return the active entries linked to each of the records, with all the records each entry is linked to; one query per table of the records plus two,
+	 * whatever the number of records (unlike {@link #getByReferencedRecords(Set)}, which queries per record)
+	 */
+	@NonNull
+	public ImmutableSetMultimap<TableRecordReference, AttachmentEntry> getByReferencedRecordsGrouped(@NonNull final Collection<TableRecordReference> referencedRecords)
+	{
+		if (referencedRecords.isEmpty())
+		{
+			return ImmutableSetMultimap.of();
+		}
+
+		final ImmutableListMultimap.Builder<AttachmentEntryId, TableRecordReference> recordsByEntryIdBuilder = ImmutableListMultimap.builder();
+		final Map<Integer, List<TableRecordReference>> recordsByTableId = referencedRecords.stream()
+				.distinct()
+				.collect(Collectors.groupingBy(TableRecordReference::getAD_Table_ID));
+		for (final Map.Entry<Integer, List<TableRecordReference>> recordsOfTable : recordsByTableId.entrySet())
+		{
+			queryBL.createQueryBuilder(I_AD_Attachment_MultiRef.class)
+					.addOnlyActiveRecordsFilter()
+					.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMNNAME_AD_Table_ID, recordsOfTable.getKey())
+					.addInArrayFilter(I_AD_Attachment_MultiRef.COLUMNNAME_Record_ID, recordsOfTable.getValue().stream().map(TableRecordReference::getRecord_ID).collect(ImmutableSet.toImmutableSet()))
+					.create()
+					.list()
+					.forEach(multiRef -> recordsByEntryIdBuilder.put(
+							AttachmentEntryId.ofRepoId(multiRef.getAD_AttachmentEntry_ID()),
+							TableRecordReference.of(multiRef.getAD_Table_ID(), multiRef.getRecord_ID())));
+		}
+		final ImmutableListMultimap<AttachmentEntryId, TableRecordReference> recordsByEntryId = recordsByEntryIdBuilder.build();
+		if (recordsByEntryId.isEmpty())
+		{
+			return ImmutableSetMultimap.of();
+		}
+
+		final List<I_AD_AttachmentEntry> entryRecords = queryBL.createQueryBuilder(I_AD_AttachmentEntry.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_AD_AttachmentEntry.COLUMNNAME_AD_AttachmentEntry_ID, recordsByEntryId.keySet())
+				.create()
+				.list();
+		final ImmutableListMultimap<Integer, I_AD_Attachment_MultiRef> allLinksByEntryId = Multimaps.index(
+				queryBL.createQueryBuilder(I_AD_Attachment_MultiRef.class)
+						.addOnlyActiveRecordsFilter()
+						.addInArrayFilter(I_AD_Attachment_MultiRef.COLUMNNAME_AD_AttachmentEntry_ID, recordsByEntryId.keySet())
+						.orderBy(I_AD_Attachment_MultiRef.COLUMNNAME_AD_Attachment_MultiRef_ID)
+						.create()
+						.list(),
+				I_AD_Attachment_MultiRef::getAD_AttachmentEntry_ID);
+
+		final ImmutableSetMultimap.Builder<TableRecordReference, AttachmentEntry> result = ImmutableSetMultimap.builder();
+		for (final I_AD_AttachmentEntry entryRecord : entryRecords)
+		{
+			final AttachmentEntry entry = forRecord(entryRecord, allLinksByEntryId.get(entryRecord.getAD_AttachmentEntry_ID()));
+			recordsByEntryId.get(entry.getId()).forEach(record -> result.put(record, entry));
+		}
+		return result.build();
+	}
+
+	/** @return the data of the entries, read with one query (as {@link #retrieveAttachmentEntryData} per entry); an entry without data is missing */
+	@NonNull
+	public ImmutableMap<AttachmentEntryId, byte[]> retrieveAttachmentEntryData(@NonNull final Collection<AttachmentEntryId> attachmentEntryIds)
+	{
+		if (attachmentEntryIds.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+		final ImmutableMap.Builder<AttachmentEntryId, byte[]> result = ImmutableMap.builder();
+		for (final I_AD_AttachmentEntry entryRecord : queryBL.createQueryBuilder(I_AD_AttachmentEntry.class)
+				.addInArrayFilter(I_AD_AttachmentEntry.COLUMNNAME_AD_AttachmentEntry_ID, ImmutableSet.copyOf(attachmentEntryIds))
+				.create()
+				.list())
+		{
+			final byte[] data = getBinaryData(entryRecord);
+			if (data != null)
+			{
+				result.put(AttachmentEntryId.ofRepoId(entryRecord.getAD_AttachmentEntry_ID()), data);
+			}
+		}
 		return result.build();
 	}
 

@@ -1,6 +1,8 @@
 package de.metas.attachments;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.adempiere.model.I_M_Product;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
@@ -81,6 +83,43 @@ public class AttachmentEntryServiceTest
 		assertThat(productRecordEntries).hasSize(1);
 		// we need to compare them without linked records because productRecordEntries.get(0) has the product and bpartnerAttachmentEntry1 has the bpartner
 		assertThat(productRecordEntries.get(0).withoutLinkedRecords()).isEqualTo(bpartnerAttachmentEntry1.withoutLinkedRecords());
+	}
+
+	/** Several records at once: the entries of each record (an entry linked to two records is under both), an unrelated record's entries are not there. */
+	@Test
+	public void getByReferencedRecords_perRecord()
+	{
+		attachmentEntryService.createAttachmentLinks(ImmutableList.of(bpartnerAttachmentEntry1), TableRecordReference.ofCollection(ImmutableList.of(productRecord)));
+		final I_M_Product otherProduct = newInstance(I_M_Product.class);
+		saveRecord(otherProduct);
+		attachmentEntryService.createNewAttachment(otherProduct, "otherProduct", "otherProduct.data".getBytes());
+		final I_M_Product productWithoutEntries = newInstance(I_M_Product.class);
+		saveRecord(productWithoutEntries);
+
+		final ImmutableSetMultimap<TableRecordReference, AttachmentEntry> entries = attachmentEntryService.getByReferencedRecords(
+				ImmutableList.of(TableRecordReference.of(bpartnerRecord), TableRecordReference.of(productRecord), TableRecordReference.of(productWithoutEntries)));
+
+		assertThat(entries.get(TableRecordReference.of(bpartnerRecord)))
+				.extracting(AttachmentEntry::getId)
+				.containsExactlyInAnyOrder(bpartnerAttachmentEntry1.getId(), bpartnerAttachmentEntry2.getId());
+		assertThat(entries.get(TableRecordReference.of(productRecord)))
+				.extracting(AttachmentEntry::getId)
+				.containsExactly(bpartnerAttachmentEntry1.getId());
+		assertThat(entries.get(TableRecordReference.of(productWithoutEntries))).isEmpty();
+		assertThat(entries.keySet()).doesNotContain(TableRecordReference.of(otherProduct));
+		// an entry read in a batch is the same as read alone, with all the records it is linked to
+		assertThat(entries.get(TableRecordReference.of(productRecord)).iterator().next())
+				.isEqualTo(attachmentEntryService.getByReferencedRecord(productRecord).get(0));
+	}
+
+	/** The data of several entries, read at once. */
+	@Test
+	public void retrieveData_severalEntries()
+	{
+		final ImmutableMap<AttachmentEntryId, byte[]> data = attachmentEntryService.retrieveData(ImmutableList.of(bpartnerAttachmentEntry1.getId(), bpartnerAttachmentEntry2.getId()));
+
+		assertThat(data.get(bpartnerAttachmentEntry1.getId())).isEqualTo("bPartnerAttachment1.data".getBytes());
+		assertThat(data.get(bpartnerAttachmentEntry2.getId())).isEqualTo("bPartnerAttachment2.data".getBytes());
 	}
 
 	@Test

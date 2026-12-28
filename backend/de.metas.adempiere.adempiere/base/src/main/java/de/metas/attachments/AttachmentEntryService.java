@@ -2,6 +2,8 @@ package de.metas.attachments;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSetMultimap;
+import com.google.common.collect.ImmutableMap;
 import de.metas.attachments.automaticlinksharing.RecordToReferenceProviderService;
 import de.metas.attachments.automaticlinksharing.RecordToReferenceProviderService.ExpandResult;
 import de.metas.attachments.listener.TableAttachmentListenerRepository;
@@ -340,6 +342,29 @@ public class AttachmentEntryService
 				.filter(e -> Check.isEmpty(query.getMimeType(), true) || Objects.equals(e.getMimeType(), query.getMimeType()))
 				.sorted(youngestFirst.thenComparing(biggestIdFirst))
 				.collect(ImmutableList.toImmutableList());
+	}
+
+	/**
+	 * @return the entries of each of the records, read together (no query per record); as {@link #getByReferencedRecord} of each record, but not sorted.
+	 * While old attachments still wait to be migrated, it reads per record, which migrates them.
+	 */
+	@NonNull
+	public ImmutableSetMultimap<TableRecordReference, AttachmentEntry> getByReferencedRecords(@NonNull final Collection<TableRecordReference> referencedRecords)
+	{
+		if (attachmentMigrationService.isExistRecordsToMigrate())
+		{
+			final ImmutableSetMultimap.Builder<TableRecordReference, AttachmentEntry> result = ImmutableSetMultimap.builder();
+			referencedRecords.forEach(record -> result.putAll(record, getByReferencedRecordMigrateIfNeeded(record)));
+			return result.build();
+		}
+		return attachmentEntryRepository.getByReferencedRecordsGrouped(referencedRecords);
+	}
+
+	/** @return the data of the entries, read with one query; an entry without data (e.g. a URL) is missing */
+	@NonNull
+	public ImmutableMap<AttachmentEntryId, byte[]> retrieveData(@NonNull final Collection<AttachmentEntryId> attachmentEntryIds)
+	{
+		return attachmentEntryRepository.retrieveAttachmentEntryData(attachmentEntryIds);
 	}
 
 	private List<AttachmentEntry> getByReferencedRecordMigrateIfNeeded(@NonNull final Object referencedRecord)
