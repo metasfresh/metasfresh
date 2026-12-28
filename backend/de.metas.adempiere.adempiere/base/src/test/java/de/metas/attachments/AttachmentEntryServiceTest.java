@@ -4,8 +4,15 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.adempiere.model.I_M_Product;
+import de.metas.organization.OrgId;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
+import org.compiere.model.I_AD_AttachmentEntry;
+import org.compiere.model.I_AD_Attachment_MultiRef;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static de.metas.attachments.AttachmentTags.TAGNAME_SEND_VIA_EMAIL;
+import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,17 +93,56 @@ public class AttachmentEntryServiceTest
 		assertThat(productRecordEntries.get(0).withoutLinkedRecords()).isEqualTo(bpartnerAttachmentEntry1.withoutLinkedRecords());
 	}
 
-	/** Several records at once: the entries of each record (an entry linked to two records is under both), an unrelated record's entries are not there. */
+	/**
+	 * Several records at once (no legacy attachments left to migrate: the batch read): the entries of each record (an entry linked to two records is under
+	 * both), with all the records it is linked to; an unrelated record's entries, an inactive link and an inactive entry are not there.
+	 */
 	@Test
 	public void getByReferencedRecords_perRecord()
+	{
+		setExistRecordsToMigrate(false);
+		final I_M_Product productWithoutEntries = givenEntriesOfSeveralRecords();
+
+		assertEntriesOfSeveralRecords(productWithoutEntries);
+	}
+
+	/** While legacy attachments wait to be migrated, the records are read one by one (migrating them): the same answer. */
+	@Test
+	public void getByReferencedRecords_legacyAttachmentsToMigrate_sameAnswer()
+	{
+		setExistRecordsToMigrate(true);
+		final I_M_Product productWithoutEntries = givenEntriesOfSeveralRecords();
+
+		assertEntriesOfSeveralRecords(productWithoutEntries);
+	}
+
+	private I_M_Product givenEntriesOfSeveralRecords()
 	{
 		attachmentEntryService.createAttachmentLinks(ImmutableList.of(bpartnerAttachmentEntry1), TableRecordReference.ofCollection(ImmutableList.of(productRecord)));
 		final I_M_Product otherProduct = newInstance(I_M_Product.class);
 		saveRecord(otherProduct);
 		attachmentEntryService.createNewAttachment(otherProduct, "otherProduct", "otherProduct.data".getBytes());
+
+		// an entry of the product whose link is inactive, and one that is inactive itself
+		final AttachmentEntry inactiveLink = attachmentEntryService.createNewAttachment(productRecord, "inactiveLink", "inactiveLink.data".getBytes());
+		final I_AD_Attachment_MultiRef link = Services.get(IQueryBL.class).createQueryBuilder(I_AD_Attachment_MultiRef.class)
+				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMNNAME_AD_AttachmentEntry_ID, inactiveLink.getId())
+				.create()
+				.firstOnlyNotNull(I_AD_Attachment_MultiRef.class);
+		link.setIsActive(false);
+		saveRecord(link);
+		final AttachmentEntry inactiveEntry = attachmentEntryService.createNewAttachment(productRecord, "inactiveEntry", "inactiveEntry.data".getBytes());
+		final I_AD_AttachmentEntry inactiveEntryRecord = load(inactiveEntry.getId(), I_AD_AttachmentEntry.class);
+		inactiveEntryRecord.setIsActive(false);
+		saveRecord(inactiveEntryRecord);
+
 		final I_M_Product productWithoutEntries = newInstance(I_M_Product.class);
 		saveRecord(productWithoutEntries);
+		return productWithoutEntries;
+	}
 
+	private void assertEntriesOfSeveralRecords(final I_M_Product productWithoutEntries)
+	{
 		final ImmutableSetMultimap<TableRecordReference, AttachmentEntry> entries = attachmentEntryService.getByReferencedRecords(
 				ImmutableList.of(TableRecordReference.of(bpartnerRecord), TableRecordReference.of(productRecord), TableRecordReference.of(productWithoutEntries)));
 
@@ -106,16 +153,23 @@ public class AttachmentEntryServiceTest
 				.extracting(AttachmentEntry::getId)
 				.containsExactly(bpartnerAttachmentEntry1.getId());
 		assertThat(entries.get(TableRecordReference.of(productWithoutEntries))).isEmpty();
-		assertThat(entries.keySet()).doesNotContain(TableRecordReference.of(otherProduct));
+		assertThat(entries.keySet()).containsOnly(TableRecordReference.of(bpartnerRecord), TableRecordReference.of(productRecord));
 		// an entry read in a batch is the same as read alone, with all the records it is linked to
-		assertThat(entries.get(TableRecordReference.of(productRecord)).iterator().next())
-				.isEqualTo(attachmentEntryService.getByReferencedRecord(productRecord).get(0));
+		final AttachmentEntry entryOfProduct = entries.get(TableRecordReference.of(productRecord)).iterator().next();
+		assertThat(entryOfProduct.getLinkedRecords()).containsExactlyInAnyOrder(TableRecordReference.of(bpartnerRecord), TableRecordReference.of(productRecord));
+		assertThat(entryOfProduct).isEqualTo(attachmentEntryService.getById(bpartnerAttachmentEntry1.getId()));
+	}
+
+	private static void setExistRecordsToMigrate(final boolean exist)
+	{
+		Services.get(ISysConfigBL.class).setValue("de.metas.attachments.migration.ExistRecordsToMigrate", exist, ClientId.SYSTEM, OrgId.ANY);
 	}
 
 	/** The data of several entries, read at once. */
 	@Test
 	public void retrieveData_severalEntries()
 	{
+		setExistRecordsToMigrate(false);
 		final ImmutableMap<AttachmentEntryId, byte[]> data = attachmentEntryService.retrieveData(ImmutableList.of(bpartnerAttachmentEntry1.getId(), bpartnerAttachmentEntry2.getId()));
 
 		assertThat(data.get(bpartnerAttachmentEntry1.getId())).isEqualTo("bPartnerAttachment1.data".getBytes());

@@ -10,6 +10,9 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
+import de.metas.organization.OrgId;
+import org.adempiere.service.ISysConfigBL;
+import org.adempiere.service.ClientId;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.X_C_Order;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -108,6 +111,8 @@ public class CTPortalRestControllerTest
 		Env.setContext(Env.getCtx(), Env.CTXNAME_AD_User_ID, 100); // the creator of an attachment entry
 		SystemTime.setFixedTimeSource(NOW.atZone(SystemTime.zoneId()));
 		CTShipmentTestHelper.registerNoteLanguage("de_DE");
+		// no legacy attachments to migrate, as on a running server after its startup check: the attachments are read in batches
+		Services.get(ISysConfigBL.class).setValue("de.metas.attachments.migration.ExistRecordsToMigrate", false, ClientId.SYSTEM, OrgId.ANY);
 		final AttachmentEntryService attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
 		final CTRunLock runLock = new CTRunLock(new CTTourInstanceRepository(), planningRepository);
@@ -498,6 +503,19 @@ public class CTPortalRestControllerTest
 			assertThat(response.getBody()).isEqualTo(PDF_BYTES);
 			assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PDF);
 			assertThat(response.getHeaders().getContentDisposition().getFilename()).isEqualTo("Z_" + KEY_1 + ".pdf");
+		}
+
+		/** The PDF of an order the portal cannot look up (voided here) is not handed out either. */
+		@Test
+		public void orderVoided_404()
+		{
+			final I_C_Order order = order("2003", null);
+			planning(order, "P-100", "4", KEY_1, RUN_DATE);
+			deliver(KEY_1, "");
+			order.setDocStatus(X_C_Order.DOCSTATUS_Voided);
+			saveRecord(order);
+
+			assertThat(controller.getProofOfDelivery(KEY_1).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 		}
 
 		@Test

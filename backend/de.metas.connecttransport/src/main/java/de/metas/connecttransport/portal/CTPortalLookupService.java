@@ -118,7 +118,7 @@ public class CTPortalLookupService
 		return toResponse(portalRepository.getSalesOrdersByIds(CTPortalRepository.getOrderIds(getPlanningsOfStop(orderKey))));
 	}
 
-	/** @return the youngest proof-of-delivery PDF of the stop, if one was received */
+	/** @return the youngest proof-of-delivery PDF of the stop, if one was received for an order the lookup would show */
 	@NonNull
 	public Optional<ProofOfDelivery> getProofOfDelivery(@NonNull final String orderKey)
 	{
@@ -127,7 +127,15 @@ public class CTPortalLookupService
 		{
 			return Optional.empty();
 		}
-		final StopEntries entries = StopEntries.load(getPlanningsOfStop(orderKey), stopAttachments, attachmentEntryService, false);
+		// only the plannings of orders the lookup would show (completed / closed / reactivated sales orders the role may read)
+		final List<I_M_Delivery_Planning> plannings = getPlanningsOfStop(orderKey);
+		final ImmutableSet<OrderId> lookupOrderIds = portalRepository.getSalesOrdersByIds(CTPortalRepository.getOrderIds(plannings)).stream()
+				.map(order -> OrderId.ofRepoId(order.getC_Order_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableList<I_M_Delivery_Planning> planningsOfLookupOrders = plannings.stream()
+				.filter(planning -> lookupOrderIds.contains(OrderId.ofRepoIdOrNull(planning.getC_Order_ID())))
+				.collect(ImmutableList.toImmutableList());
+		final StopEntries entries = StopEntries.load(planningsOfLookupOrders, stopAttachments, attachmentEntryService, false);
 		return entries.youngest(stopKey, CTPodAttachments.DOC_POD)
 				.map(entry -> new ProofOfDelivery(entry.getFilename(), attachmentEntryService.retrieveData(entry.getId())));
 	}
