@@ -10,6 +10,7 @@ import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.service.IBPartnerBL;
+import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.rest.JsonCTPortalLookupResponse;
 import de.metas.connecttransport.rest.JsonCTPortalOrder;
@@ -58,14 +59,16 @@ import java.util.regex.Pattern;
 
 /**
  * The portal lookup of the customer's sales orders (AC28): by the metasfresh order no., by the customer's own reference ({@code C_Order.POReference}) or by a
- * stop key ({@code ORDER_KEY}), every stop of each completed (or closed) order with the order's products on it, the status, tour, times and result
+ * stop key ({@code ORDER_KEY}), every stop of each completed, closed or reactivated order with the order's products on it, the status, tour, times and result
  * Connect-Transport reported, the delivery note, and the proof-of-delivery PDF of a stop.
  * <ul>
  * <li>The current stops of an order are those of its active outgoing delivery plannings: one per stop key and run date, so a remainder that went out on a
  * later stop is a second stop. The plannings that are on no stop now (never sent, or back after a red stop until the next run) are one entry without a key.</li>
- * <li>A stop the order left (the key under which a planning went out in a final send, {@code CT_Send_Planning}, and that it does not carry any more) is a
- * past stop: not delivered there (red stop, cancelled tour, or re-entered at night). It is listed with status {@link JsonCTPortalStopStatus#FAILED}, the
- * delivery note of its result and the time of that result; its key still finds the order and its PDF.</li>
+ * <li>A stop the order left (the key under which a planning went out in a final send that reached Connect-Transport, {@code CT_Send_Planning}, and that it
+ * does not carry any more) is a past stop if it was driven: it has a delivery note or a PDF, or its run day is over. Not delivered there (red stop, cancelled
+ * tour, or re-entered at night), it is listed with status {@link JsonCTPortalStopStatus#FAILED}, the delivery note of its result and the time of that result
+ * (none if the result had no text: the code of a red stop without a note is not kept once the order is sent again). A key left before it was driven (a
+ * re-upload with another key, a release by the back office) is not listed; its key still finds the order and its PDF.</li>
  * <li>The status, tour and times of a current stop are those of its plannings that Connect-Transport reported last ({@code CT_LastEventAt}). A result is shown
  * only for a delivered or cancelled stop: a re-sent planning keeps the columns of its old red result.</li>
  * <li>The delivery note and the PDF are the stop's attachments ({@link CTPodAttachments}), the youngest of each.</li>
@@ -217,7 +220,7 @@ public class CTPortalLookupService
 			for (final String sentKey : sentStopKeys.get(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
 			{
 				final String upperKey = sentKey.toUpperCase(Locale.ROOT);
-				if (!currentStops.containsKey(upperKey))
+				if (!currentStops.containsKey(upperKey) && wasDriven(sentKey, entries))
 				{
 					pastStops.computeIfAbsent(upperKey, key -> new ArrayList<>()).add(planning);
 					pastStopKeysAsSent.putIfAbsent(upperKey, sentKey);
@@ -237,6 +240,18 @@ public class CTPortalLookupService
 			stops.add(toEntryWithoutStop(withoutStop));
 		}
 		return ImmutableList.copyOf(stops);
+	}
+
+	/** a stop that the order left counts as a delivery of the order only if it was driven: it has a delivery note or a PDF, or its run day is over */
+	private static boolean wasDriven(final String stopKey, final StopEntries entries)
+	{
+		if (entries.youngest(stopKey, CTPodAttachments.DOC_NOTE).isPresent() || entries.youngest(stopKey, CTPodAttachments.DOC_POD).isPresent())
+		{
+			return true;
+		}
+		return CTStopKey.parse(stopKey)
+				.map(parts -> parts.getRunDate().isBefore(SystemTime.asLocalDate()))
+				.orElse(false);
 	}
 
 	private JsonCTPortalStop toCurrentStop(final List<I_M_Delivery_Planning> plannings, final StopEntries entries, final Map<CTTourId, I_CT_Tour> toursById)

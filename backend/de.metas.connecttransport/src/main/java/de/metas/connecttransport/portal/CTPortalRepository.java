@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.connecttransport.send.CTSendStatus;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
@@ -72,7 +73,8 @@ public class CTPortalRepository
 				.addOnlyActiveRecordsFilter()
 				.addOnlyContextClient()
 				.addEqualsFilter(I_C_Order.COLUMNNAME_IsSOTrx, true)
-				.addInArrayFilter(I_C_Order.COLUMNNAME_DocStatus, X_C_Order.DOCSTATUS_Completed, X_C_Order.DOCSTATUS_Closed)
+				// completed, closed, or reactivated for a correction (in progress); not drafted, voided, reversed
+				.addInArrayFilter(I_C_Order.COLUMNNAME_DocStatus, X_C_Order.DOCSTATUS_Completed, X_C_Order.DOCSTATUS_Closed, X_C_Order.DOCSTATUS_InProgress)
 				.orderBy(I_C_Order.COLUMNNAME_C_Order_ID);
 	}
 
@@ -108,7 +110,7 @@ public class CTPortalRepository
 				.list(I_M_Delivery_Planning.class);
 	}
 
-	/** @return the stop keys under which the plannings went out in a final send, per planning (a planning that re-entered has left the key) */
+	/** @return the stop keys under which the plannings went out in a final send that reached Connect-Transport, per planning (a planning that re-entered has left the key) */
 	@NonNull
 	public ImmutableSetMultimap<DeliveryPlanningId, String> getFinallySentStopKeys(@NonNull final Collection<DeliveryPlanningId> planningIds)
 	{
@@ -147,6 +149,7 @@ public class CTPortalRepository
 				.addInSubQueryFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, I_CT_Send.COLUMNNAME_CT_Send_ID,
 						queryBL.createQueryBuilder(I_CT_Send.class)
 								.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
+								.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.RESULT_UNKNOWN) // reached Connect-Transport
 								.create());
 	}
 

@@ -322,6 +322,31 @@ public class CTPortalRestControllerTest
 			assertThat(onlyOrder(byOrderKey(KEY_1)).getDocumentNo()).isEqualTo("1013");
 		}
 
+		/** A key that never reached Connect-Transport (failed final send), or that the order left before its run was driven, is no delivery. */
+		@Test
+		public void leftKeys_notDrivenOrNeverSent_notListed()
+		{
+			final I_C_Order order = order("1020", null);
+			final I_M_Delivery_Planning failedSend = planningOnNoStop(order);
+			failedSend.setCT_StopKey(KEY_1);
+			saveRecord(failedSend);
+			inAFailedFinalSend(failedSend, RUN_DATE);
+			final I_M_Delivery_Planning notDriven = planning(order, "P-200", "1", KEY_2, LATER_RUN_DATE); // the run of today, not driven yet
+
+			// both leave their keys: re-entered / re-uploaded under another key
+			for (final I_M_Delivery_Planning planning : ImmutableList.of(failedSend, notDriven))
+			{
+				planning.setCT_StopKey(null);
+				planning.setCT_RunDate(null);
+				planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+				saveRecord(planning);
+			}
+
+			final JsonCTPortalOrder jsonOrder = onlyOrder(byDocumentNo("1020"));
+
+			assertThat(jsonOrder.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly((String)null);
+		}
+
 		/** Two orders on the stop: the key finds both. */
 		@Test
 		public void byOrderKey_twoOrdersOnTheStop_both()
@@ -507,13 +532,37 @@ public class CTPortalRestControllerTest
 	{
 		final I_CT_Send send = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S)
 				.create()
 				.firstOnlyNotNull(I_CT_Send.class);
+		snapshot(send, planning);
+	}
+
+	/** the planning is in the file of a final send of the run that failed: the file never reached Connect-Transport */
+	private static void inAFailedFinalSend(final I_M_Delivery_Planning planning, final LocalDate runDate)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
+		send.setDeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1)));
+		send.setIsCT_Final(true);
+		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
+		saveRecord(send);
+		snapshot(send, planning);
+	}
+
+	private static void snapshot(final I_CT_Send send, final I_M_Delivery_Planning planning)
+	{
 		final I_CT_Send_Planning sendPlanning = newInstance(I_CT_Send_Planning.class);
 		sendPlanning.setCT_Send_ID(send.getCT_Send_ID());
 		sendPlanning.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
 		sendPlanning.setCT_StopKey(planning.getCT_StopKey());
 		saveRecord(sendPlanning);
+	}
+
+	private I_M_Delivery_Planning planningOnNoStop(final I_C_Order order)
+	{
+		return planning(order, "P-100", "1", null, null);
 	}
 
 	/** an outgoing planning that is on no stop */
@@ -545,6 +594,7 @@ public class CTPortalRestControllerTest
 			send.setDeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1)));
 			send.setM_Tour_Instance_ID(instance.getM_Tour_Instance_ID());
 			send.setIsCT_Final(true);
+			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
 			saveRecord(send);
 		}
 	}

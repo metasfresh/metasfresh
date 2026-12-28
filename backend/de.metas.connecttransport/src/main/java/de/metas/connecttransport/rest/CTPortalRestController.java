@@ -26,7 +26,8 @@ import java.util.stream.Stream;
 /**
  * The read API of the customer's portal (AC28): delivery status and proof of delivery of a sales order. Every call needs the token of a metasfresh API user
  * (as all of {@code /api/v2}); there is no anonymous access. An order is looked up by its metasfresh order no., by the customer's reference or by a stop key;
- * the answer has every stop of each completed order found, or is 404 if none matched. The calls are audited (migration 5842640), their answers are not.
+ * the answer has every stop of each completed order found, or is 404 if none matched. Like all of {@code /connecttransport/**} the calls bypass the API audit
+ * (migration 5841800): the audit would keep the answers, with the delivery notes and the PDFs.
  */
 @RestController
 @RequiredArgsConstructor
