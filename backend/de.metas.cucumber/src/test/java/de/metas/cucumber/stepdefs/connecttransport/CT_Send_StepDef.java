@@ -142,7 +142,7 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
-	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", "latitude", "longitude", "email", I_C_Order.COLUMNNAME_C_Order_ID);
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -184,7 +184,7 @@ public class CT_Send_StepDef
 	 * Removes the Connect-Transport state of earlier scenarios (this feature on a re-run, or a failed run), so that the selection of a run
 	 * only sees the records of this scenario: every Connect-Transport shipper loses its gateway, the tours lose their tour type,
 	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Send_Planning} and {@code CT_Send} rows are deleted and
-	 * the scripted-export config and drop-off permission sysconfigs are emptied. Put it at the start of the {@code Background}.
+	 * the scripted-export config, drop-off permission and test e-mail override sysconfigs are emptied. Put it at the start of the {@code Background}.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -235,6 +235,7 @@ public class CT_Send_StepDef
 
 		sysConfigBL.setValue(SYSCONFIG_ScriptedExportConfigId, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_DropOffPermissionText, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_TestEmailOverride, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Night, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Day, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		issueIdBaseline = queryBL.createQueryBuilder(I_AD_Issue.class).create().maxInt(I_AD_Issue.COLUMNNAME_AD_Issue_ID);
@@ -659,6 +660,7 @@ public class CT_Send_StepDef
 	 *   <b>itemCount</b> — (optional) expected number of items<br>
 	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order<br>
 	 *   <b>latitude</b>, <b>longitude</b> — (optional) expected coordinates of the delivery address; {@code null} = the stop carries none<br>
+	 *   <b>email</b> — (optional) expected e-mail of the stop ({@code Z_EMAIL} of the file)<br>
 	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
 	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
 	 * @cucumber.example
@@ -695,6 +697,8 @@ public class CT_Send_StepDef
 							.containsExactlyElementsOf(splitAndResolveOrderDocumentNos(expected)));
 			assertCoordinate(softly, what + "latitude", stop.path("latitude"), row.getAsOptionalString("latitude"));
 			assertCoordinate(softly, what + "longitude", stop.path("longitude"), row.getAsOptionalString("longitude"));
+			row.getAsOptionalString("email")
+					.ifPresent(expected -> softly.assertThat(stop.path("email").asText(null)).as(what + "email").isEqualTo(expected));
 			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
 			{
 				final List<String> expectedDocumentNos = row.getAsIdentifierList(I_C_Order.COLUMNNAME_C_Order_ID)
@@ -1214,8 +1218,8 @@ public class CT_Send_StepDef
 	/**
 	 * Waits up to 30 s until the given number of user notices of the user {@code metasfresh} ({@code AD_Note} rows created during this scenario)
 	 * with the given message, severity and a parameter containing the given text exist, then asserts that exactly that many exist. Notices are
-	 * sent after commit, to every user of the role in sysconfig {@code de.metas.connecttransport.NotifyRoleId} (set it with
-	 * {@code temporarily set sys config int value ...} to a role of {@code metasfresh}). {@code {order:<identifier>}} in the text stands for the
+	 * sent after commit, to the users of every role that contains the notification group {@code de.metas.connecttransport} (subscribe a role of
+	 * {@code metasfresh} with {@code CT: the users of the role "WebUI" are notified of problems}). {@code {order:<identifier>}} in the text stands for the
 	 * document number of that order.
 	 *
 	 * @cucumber.stepdef

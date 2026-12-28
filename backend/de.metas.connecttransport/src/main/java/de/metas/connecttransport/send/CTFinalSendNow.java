@@ -17,8 +17,9 @@ import javax.annotation.Nullable;
  * <ul>
  *     <li>"send final now": sends the final snapshot immediately; offered only while the run has no successful final send
  *     ({@code M_Tour_Instance.CT_FinalSentAt} empty);</li>
- *     <li>"Connect-Transport re-upload": offered once the run has a successful final send, also after the cut-off and after CT assigned
- *     tours; refused with {@link #MSG_ReUploadPickingStarted} once picking started for an order of the run; see {@link CTSendService#reUpload}.</li>
+ *     <li>"Connect-Transport re-upload": offered once the run has a successful final send, also after the cut-off; refused with
+ *     {@link #MSG_ReUploadTourAssigned} once CT assigned a tour of the run and with {@link #MSG_ReUploadPickingStarted} once picking started
+ *     for an order of the run; see {@link CTSendService#reUpload}.</li>
  * </ul>
  */
 @Component
@@ -32,6 +33,8 @@ public class CTFinalSendNow
 	public static final AdMessageKey MSG_ReUploadPlanningNotConfirmed = AdMessageKey.of("de.metas.connecttransport.ReUploadPlanningNotConfirmed");
 	/** {0} = the document numbers of the run's orders for which picking started */
 	public static final AdMessageKey MSG_ReUploadPickingStarted = AdMessageKey.of("de.metas.connecttransport.ReUploadPickingStarted");
+	/** Connect-Transport assigned a tour of the run (its planning has begun) and takes no file that touches a planned tour */
+	public static final AdMessageKey MSG_ReUploadTourAssigned = AdMessageKey.of("de.metas.connecttransport.ReUploadTourAssigned");
 
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTRunCalendar runCalendar;

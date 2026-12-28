@@ -111,6 +111,48 @@ public class CTReUploadTest
 		Mockito.verifyZeroInteractions(notifier);
 	}
 
+	// ---------------------------------------------------------------- refused once Connect-Transport assigned a tour
+
+	/**
+	 * A {@code tour_assigned} comes only for a tour that is already planned in Connect-Transport, and Connect-Transport takes no file that
+	 * touches a planned tour: once a planning of the run received one, the run is not re-uploaded any more.
+	 */
+	@Test
+	public void refusedAfterTourAssigned()
+	{
+		stampFinalSentAt();
+		final I_CT_Send finalSend = newSend();
+		tourAssigned(finallySent(newPlanning(newSchedule(newOrder("ORD-A")), finalSend)));
+		finallySent(newPlanning(newSchedule(newOrder("ORD-B")), finalSend));
+		final int sendCountBefore = sendCount();
+
+		assertThatThrownBy(() -> sendService.reUpload(finalDueSend()))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadTourAssigned.toAD_Message());
+		assertThat(sendCount()).as("no send created").isEqualTo(sendCountBefore);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	/** Only a tour assignment of this run counts: one of another run date or of the other tour type does not refuse the re-upload. */
+	@Test
+	public void notRefused_byATourAssignedOfAnotherRun()
+	{
+		stampFinalSentAt();
+		final I_CT_Send finalSend = newSend();
+		pickingStarted(finallySent(newPlanning(newSchedule(newOrder("ORD-A")), finalSend))); // the next check refuses: proves this one passed
+		final I_M_Delivery_Planning otherRunDate = tourAssigned(newPlanning(newSchedule(newOrder("ORD-B")), finalSend));
+		otherRunDate.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE.minusDays(1)));
+		saveRecord(otherRunDate);
+		final I_M_Delivery_Planning otherTourType = tourAssigned(newPlanning(newSchedule(newOrder("ORD-C")), finalSend));
+		otherTourType.setCT_TourType(X_CT_Send.CT_TOURTYPE_Day);
+		saveRecord(otherTourType);
+
+		assertThatThrownBy(() -> sendService.reUpload(finalDueSend()))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPickingStarted.toAD_Message())
+				.hasMessageNotContaining(CTFinalSendNow.MSG_ReUploadTourAssigned.toAD_Message());
+	}
+
 	@Test
 	public void reUploadError_orderInPicking_noNotice()
 	{
@@ -360,6 +402,13 @@ public class CTReUploadTest
 		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
 		jobLine.setM_ShipmentSchedule_ID(planning.getM_ShipmentSchedule_ID());
 		saveRecord(jobLine);
+		return planning;
+	}
+
+	private static I_M_Delivery_Planning tourAssigned(final I_M_Delivery_Planning planning)
+	{
+		planning.setCT_AssignedReceivedAt(Timestamp.from(NOW.minusSeconds(600)));
+		saveRecord(planning);
 		return planning;
 	}
 

@@ -14,17 +14,21 @@ import de.metas.connecttransport.send.upload.CTUploadOutcome;
 import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
+import de.metas.notification.IRoleNotificationsConfigRepository;
+import de.metas.notification.NotificationGroupName;
+import de.metas.notification.Recipient;
 import de.metas.notification.UserNotificationRequest;
 import de.metas.notification.impl.NotificationSeverity;
-import de.metas.organization.OrgId;
+import de.metas.security.IRoleDAO;
+import de.metas.security.RoleId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.adempiere.service.ClientId;
-import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_Issue;
+import org.compiere.model.I_AD_NotificationGroup;
+import org.compiere.model.I_AD_Role_NotificationGroup;
 import org.compiere.model.I_AD_User_Roles;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +55,7 @@ public class CTNotifierTest
 	private static final int OTHER_ROLE_USER = 100003;
 
 	private INotificationBL notificationBL;
+	private int notificationGroupId;
 	private CTNotifier notifier;
 
 	@BeforeEach
@@ -65,7 +70,9 @@ public class CTNotifierTest
 		userRole(ROLE_ID, USER_1);
 		userRole(ROLE_ID, USER_2);
 		userRole(ROLE_ID + 1, OTHER_ROLE_USER);
-		setRoleSysConfig(String.valueOf(ROLE_ID));
+		notificationGroupId = notificationGroup("de.metas.connecttransport");
+		subscribe(ROLE_ID, notificationGroupId);
+		subscribe(ROLE_ID + 1, notificationGroup("some.other.group"));
 
 		notifier = new CTNotifier(new CTIssueReporter());
 	}
@@ -84,16 +91,50 @@ public class CTNotifierTest
 		InterfaceWrapperHelper.saveRecord(userRole);
 	}
 
-	private static void setRoleSysConfig(final String value)
+	private static int notificationGroup(final String internalName)
 	{
-		Services.get(ISysConfigBL.class).setValue(CTNotifier.SYSCONFIG_NotifyRoleId, value, ClientId.SYSTEM, OrgId.ANY);
+		final I_AD_NotificationGroup group = InterfaceWrapperHelper.newInstance(I_AD_NotificationGroup.class);
+		group.setInternalName(internalName);
+		group.setName(internalName);
+		InterfaceWrapperHelper.saveRecord(group);
+		return group.getAD_NotificationGroup_ID();
 	}
 
+	/** The role gets the notification group, as in the role window's notification group tab */
+	private static void subscribe(final int roleId, final int notificationGroupId)
+	{
+		final I_AD_Role_NotificationGroup roleGroup = InterfaceWrapperHelper.newInstance(I_AD_Role_NotificationGroup.class);
+		roleGroup.setAD_Role_ID(roleId);
+		roleGroup.setAD_NotificationGroup_ID(notificationGroupId);
+		InterfaceWrapperHelper.saveRecord(roleGroup);
+	}
+
+	/** The requests as {@link CTNotifier} hands them over, one per notice */
+	private List<UserNotificationRequest> sentRequests()
+	{
+		final ArgumentCaptor<UserNotificationRequest> captor = ArgumentCaptor.forClass(UserNotificationRequest.class);
+		Mockito.verify(notificationBL, Mockito.atLeast(0)).sendAfterCommit(captor.capture());
+		return captor.getAllValues();
+	}
+
+	/**
+	 * Every notice goes to the notification group {@code de.metas.connecttransport}, to all roles that contain it; returns it once per user of those roles,
+	 * resolved as the notification sender does ({@code NotificationSenderTemplate#explodeRecipient}).
+	 */
 	private List<UserNotificationRequest> sentNotifications()
 	{
-		@SuppressWarnings("unchecked") final ArgumentCaptor<List<UserNotificationRequest>> captor = ArgumentCaptor.forClass(List.class);
-		Mockito.verify(notificationBL, Mockito.atLeast(0)).sendAfterCommit(captor.capture());
-		return captor.getAllValues().stream().flatMap(List::stream).collect(Collectors.toList());
+		final IRoleNotificationsConfigRepository roleNotificationsConfigRepository = Services.get(IRoleNotificationsConfigRepository.class);
+		final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
+		return sentRequests().stream()
+				.peek(request -> {
+					assertThat(request.getNotificationGroupName()).isEqualTo(CTNotifier.NOTIFICATION_GROUP_NAME);
+					assertThat(request.getRecipient()).isEqualTo(Recipient.allRolesContainingGroup(CTNotifier.NOTIFICATION_GROUP_NAME));
+				})
+				.flatMap(request -> roleNotificationsConfigRepository.getRoleIdsContainingNotificationGroupName(request.getRecipient().getNotificationGroupName())
+						.stream()
+						.flatMap(roleId -> roleDAO.retrieveUserIdsForRoleId(roleId).stream()
+								.map(userId -> request.deriveByRecipient(Recipient.userAndRole(userId, roleId)))))
+				.collect(Collectors.toList());
 	}
 
 	private List<Integer> recipientUserIds(final List<UserNotificationRequest> requests)
@@ -539,25 +580,50 @@ public class CTNotifierTest
 		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport import error: bad line 3", CTNotifier.MSG_ImportError, "bad line 3");
 	}
 
+	/** One request per notice, to the group: the notification sender finds the users; the role's setting for the group applies. */
 	@Test
-	public void noRoleConfigured_issueOnly_noException_noNotification()
+	public void aNotice_isOneRequestToTheRolesContainingTheGroup()
 	{
-		setRoleSysConfig("");
+		notifier.notifyImportError("bad line 3");
+
+		assertThat(sentRequests()).hasSize(1).allSatisfy(request -> {
+			assertThat(request.getNotificationGroupName()).isEqualTo(NotificationGroupName.of("de.metas.connecttransport"));
+			assertThat(request.getRecipient()).isEqualTo(Recipient.allRolesContainingGroup(NotificationGroupName.of("de.metas.connecttransport")));
+		});
+	}
+
+	@Test
+	public void everyRoleContainingTheGroup_isNotified()
+	{
+		subscribe(ROLE_ID + 1, notificationGroupId);
+
+		notifier.notifyImportError("bad line 3");
+
+		assertThat(recipientUserIds(sentNotifications())).containsExactly(USER_1, USER_2, OTHER_ROLE_USER);
+	}
+
+	@Test
+	public void noRoleContainsTheGroup_issueOnly_noException_nobodyNotified()
+	{
+		POJOLookupMap.get().getRecords(I_AD_Role_NotificationGroup.class).forEach(InterfaceWrapperHelper::delete);
 
 		assertThatCode(() -> notifier.notifyImportError("bad line 3")).doesNotThrowAnyException();
 
 		assertThat(issueCount()).isEqualTo(1);
+		assertThat(sentRequests()).as("the notice is handed over all the same").hasSize(1);
 		assertThat(sentNotifications()).isEmpty();
 	}
 
 	@Test
-	public void roleWithoutUsers_issueOnly_noException()
+	public void roleWithoutUsers_issueOnly_noException_nobodyNotified()
 	{
-		setRoleSysConfig("999999");
+		POJOLookupMap.get().getRecords(I_AD_Role_NotificationGroup.class).forEach(InterfaceWrapperHelper::delete);
+		subscribe(999999, notificationGroupId);
 
 		assertThatCode(() -> notifier.notifyImportError("bad line 3")).doesNotThrowAnyException();
 
 		assertThat(issueCount()).isEqualTo(1);
+		assertThat(sentRequests()).as("the notice is handed over all the same").hasSize(1);
 		assertThat(sentNotifications()).isEmpty();
 	}
 
@@ -583,7 +649,7 @@ public class CTNotifierTest
 		notifier.notifyFetchFailed("ep1", null, "auth failed");
 
 		assertThat(issueCount()).isEqualTo(2);
-		assertThat(sentNotifications()).hasSize(2); // one notification = one request per role user
+		assertThat(sentNotifications()).hasSize(2); // one notification, to each of the two role users
 	}
 
 	@Test

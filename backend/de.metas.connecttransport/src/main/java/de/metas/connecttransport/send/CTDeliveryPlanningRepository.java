@@ -238,6 +238,18 @@ public class CTDeliveryPlanningRepository
 				.collect(ImmutableList.toImmutableList());
 	}
 
+	/** @return whether Connect-Transport assigned a tour to a planning of the run ({@code tour_assigned} received) */
+	public boolean existsTourAssignedInRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_AssignedReceivedAt)
+				.create()
+				.anyMatch();
+	}
+
 	/** @return the plannings keyed for the run (they carry a stop key) that are not finally sent */
 	@NonNull
 	public Stream<I_M_Delivery_Planning> streamKeyedNotFinallySent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
