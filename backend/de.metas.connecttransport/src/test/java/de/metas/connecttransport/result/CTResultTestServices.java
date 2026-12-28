@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.label.CTTourLabelService;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -13,6 +14,7 @@ import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import lombok.NonNull;
+import org.mockito.Mockito;
 import lombok.experimental.UtilityClass;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.compiere.model.I_AD_Issue;
@@ -52,7 +54,8 @@ public class CTResultTestServices
 				new CTIssueReporter(),
 				new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()),
 				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
-				new CTSendRepository());
+				new CTSendRepository(),
+				Mockito.mock(CTTourLabelService.class));
 	}
 
 	/** A green result of the stop (customer side, code 29999) that names its PDF and waits for it, as the applier parks it. */

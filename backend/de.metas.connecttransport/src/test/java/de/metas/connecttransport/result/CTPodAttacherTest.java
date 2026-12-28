@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.label.CTTourLabelService;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.attachments.AttachmentEntry;
@@ -118,7 +119,8 @@ public class CTPodAttacherTest
 				new CTIssueReporter(),
 				shipmentAttachmentService,
 				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
-				new CTSendRepository());
+				new CTSendRepository(),
+				Mockito.mock(CTTourLabelService.class));
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
 		attacher = new CTPodAttacherImpl(runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService);
 	}

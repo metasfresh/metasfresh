@@ -128,12 +128,12 @@
 				<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="Arial" size="8" isBold="false"/></textElement>
 				<textFieldExpression><![CDATA[$F{labelId}]]></textFieldExpression>
 			</textField>
-			<textField isBlankWhenNull="true">
+			<textField isBlankWhenNull="true" textAdjust="ScaleFont">
 				<reportElement x="36" y="50" width="211" height="10" uuid="59ca4bf8-839d-4d82-8254-13065b521578"/>
 				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="8" isBold="true"/></textElement>
 				<textFieldExpression><![CDATA[($F{customerNo} != null ? $F{customerNo} + "  " : "") + ($F{customerName} != null ? $F{customerName} : "")]]></textFieldExpression>
 			</textField>
-			<textField isBlankWhenNull="true">
+			<textField isBlankWhenNull="true" textAdjust="ScaleFont">
 				<reportElement x="36" y="60" width="211" height="18" uuid="7bac42d3-2094-4028-96dc-f083ab7c9d09"/>
 				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
 				<textFieldExpression><![CDATA[$F{deliveryAddress}]]></textFieldExpression>
@@ -143,12 +143,12 @@
 				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
 				<textFieldExpression><![CDATA[$R{orderNo} + " " + ($F{orderNo} != null ? $F{orderNo} : "") + "   " + $R{productNo} + " " + ($F{productNo} != null ? $F{productNo} : "")]]></textFieldExpression>
 			</textField>
-			<textField isBlankWhenNull="true">
+			<textField isBlankWhenNull="true" textAdjust="ScaleFont">
 				<reportElement x="36" y="89" width="211" height="20" uuid="18018e67-49be-49ce-8f20-f7c25169d10f"/>
 				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="9" isBold="true"/></textElement>
-				<textFieldExpression><![CDATA[new java.text.DecimalFormat("#,##0.###").format($F{qty}) + " x " + ($F{productName} != null ? $F{productName} : "")]]></textFieldExpression>
+				<textFieldExpression><![CDATA[new java.text.DecimalFormat("#,##0.###", java.text.DecimalFormatSymbols.getInstance($P{REPORT_LOCALE})).format($F{qty}) + " x " + ($F{productName} != null ? $F{productName} : "")]]></textFieldExpression>
 			</textField>
-			<textField isBlankWhenNull="true">
+			<textField isBlankWhenNull="true" textAdjust="ScaleFont">
 				<reportElement x="36" y="110" width="211" height="18" uuid="97bd7daf-441c-4613-bde3-83103e2743a1"/>
 				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
 				<textFieldExpression><![CDATA[$F{commission}]]></textFieldExpression>
@@ -156,7 +156,7 @@
 			<textField isBlankWhenNull="true">
 				<reportElement x="36" y="129" width="105" height="10" uuid="a6351a9c-fbfa-473d-9c3a-fec08e9687b9"/>
 				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
-				<textFieldExpression><![CDATA[$F{tourType} != null ? $P{REPORT_RESOURCE_BUNDLE}.getString("tourType." + $F{tourType}) : ""]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$F{tourType} == null ? "" : $P{REPORT_RESOURCE_BUNDLE}.containsKey("tourType." + $F{tourType}) ? $P{REPORT_RESOURCE_BUNDLE}.getString("tourType." + $F{tourType}) : $F{tourType}]]></textFieldExpression>
 			</textField>
 			<textField isBlankWhenNull="true">
 				<reportElement x="141" y="129" width="106" height="10" uuid="0f6b7750-95f3-443c-acf1-a6472aea297e"/>

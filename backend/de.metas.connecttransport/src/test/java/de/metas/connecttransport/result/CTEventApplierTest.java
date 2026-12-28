@@ -6,6 +6,7 @@ import de.metas.attachments.AttachmentEntryService;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
+import de.metas.connecttransport.label.CTTourLabelService;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
@@ -30,6 +31,7 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import org.compiere.model.I_C_Order;
 import org.junit.jupiter.api.Nested;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.test.AdempiereTestHelper;
@@ -90,6 +92,7 @@ public class CTEventApplierTest
 	private CTShipmentAttachmentService shipmentAttachmentService;
 	private AttachmentEntryService attachmentService;
 	private CTPickingStartedChecker pickingStartedChecker;
+	private CTTourLabelService tourLabelService;
 
 	@BeforeEach
 	public void init()
@@ -105,6 +108,7 @@ public class CTEventApplierTest
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
 		shipmentAttachmentService = Mockito.spy(new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()));
 		pickingStartedChecker = Mockito.spy(new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()));
+		tourLabelService = Mockito.mock(CTTourLabelService.class);
 		applier = new CTEventApplierImpl(
 				planningRepository,
 				reEntryService,
@@ -117,7 +121,8 @@ public class CTEventApplierTest
 				new CTIssueReporter(),
 				shipmentAttachmentService,
 				pickingStartedChecker,
-				new CTSendRepository());
+				new CTSendRepository(),
+				tourLabelService);
 	}
 
 	@AfterEach
@@ -894,6 +899,26 @@ public class CTEventApplierTest
 			assertThat(second.getCT_Tour_ID()).isEqualTo(tour.getCT_Tour_ID());
 			assertThat(second.getCT_StopSeqNo()).isEqualTo(6);
 			assertThat(issues()).as("the pickup row of the stop is the other leg: no issue, no position").isZero();
+		}
+
+		/** the tour labels learn each assignment with where the stop stood before (prints the labels, notices moved printed labels) */
+		@Test
+		public void tourAssigned_tellsTheTourLabels()
+		{
+			runInstance();
+			final I_M_Delivery_Planning first = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+			applier.apply(assigned(KEY_1, "Z", 7, TOUR_A, "17:28", "17:33", "", T_ASSIGNED + 1000));
+
+			@SuppressWarnings("unchecked") final ArgumentCaptor<List<CTTourLabelService.TourAssignment>> assignments = ArgumentCaptor.forClass(List.class);
+			Mockito.verify(tourLabelService, Mockito.times(2)).onTourAssigned(assignments.capture());
+			final CTTourLabelService.TourAssignment firstAssignment = assignments.getAllValues().get(0).get(0);
+			assertThat(firstAssignment.getPlanning().getM_Delivery_Planning_ID()).isEqualTo(first.getM_Delivery_Planning_ID());
+			assertThat(firstAssignment.getBefore().isAssigned()).isFalse();
+			final CTTourLabelService.TourAssignment secondAssignment = assignments.getAllValues().get(1).get(0);
+			assertThat(secondAssignment.getBefore().getStopSeqNo()).isEqualTo(5);
+			assertThat(secondAssignment.getPlanning().getCT_StopSeqNo()).isEqualTo(7);
 		}
 
 		/** Should Connect-Transport ever send a start with the assignment, it is taken. */

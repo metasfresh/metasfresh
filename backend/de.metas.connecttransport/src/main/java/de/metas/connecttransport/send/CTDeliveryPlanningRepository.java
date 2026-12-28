@@ -82,6 +82,30 @@ public class CTDeliveryPlanningRepository
 				.list(I_M_Delivery_Planning.class);
 	}
 
+	/** @return the active plannings the given Connect-Transport tour carries (its stops), by planning */
+	@NonNull
+	public List<I_M_Delivery_Planning> getByTourId(@NonNull final CTTourId tourId)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, tourId)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the active plannings of the order's lines, by planning */
+	@NonNull
+	public List<I_M_Delivery_Planning> getByOrderId(@NonNull final OrderId orderId)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_C_Order_ID, orderId)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
 	/**
 	 * @return the plannings whose last applied Connect-Transport event is the one at {@code eventAt} with {@code resultCode}. The re-entry that follows a cancel
 	 * and the next send that keys the planning again leave both fields alone.

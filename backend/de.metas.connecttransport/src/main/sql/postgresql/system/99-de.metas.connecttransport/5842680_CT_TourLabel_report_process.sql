@@ -1,4 +1,4 @@
--- Connect-Transport (CT): the tour label report (AC27). One 100 x 50 mm page per piece; the data comes as JSON from the CT module
+-- Connect-Transport (CT): the tour label report. One 100 x 50 mm page per piece; the data comes as JSON from the CT module
 -- (de.metas.connecttransport.label.CTTourLabelReportData, process parameter $JSON_DATA), the layout is
 -- de/metas/docs/label/ct_tour_label/report.jrxml (de.metas.fresh.base). The CT module prints it without preview; which printer it goes to is
 -- the printer routing of this process (per instance).

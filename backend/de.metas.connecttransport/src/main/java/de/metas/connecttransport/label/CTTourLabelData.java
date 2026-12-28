@@ -1,5 +1,6 @@
 package de.metas.connecttransport.label;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.NonNull;
@@ -11,13 +12,16 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * What one tour label (one piece) shows, as of one print (AC27). The label report ({@code JasperReportsJSON}) renders it from its JSON.
+ * What one tour label (one piece) shows, as of one print. The label report ({@code JasperReportsJSON}) renders it from its JSON.
  */
 @Value
 @Builder
 @Jacksonized
 public class CTTourLabelData
 {
+	/** {@code CT_TourLabel_ID}: the record the print is archived for; not part of the report data */
+	@JsonIgnore int tourLabelRepoId;
+
 	/** the label ID, printed as barcode left and right; a reprint shows the same */
 	@NonNull @JsonProperty("labelId") String labelId;
 

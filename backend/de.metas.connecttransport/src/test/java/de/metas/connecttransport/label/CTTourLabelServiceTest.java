@@ -1,0 +1,277 @@
+package de.metas.connecttransport.label;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.model.I_CT_TourLabel;
+import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTMasterDataLoader;
+import de.metas.connecttransport.send.CTPickingStartedChecker;
+import de.metas.connecttransport.tour.CTTourId;
+import de.metas.connecttransport.tour.CTTourRepository;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.order.OrderId;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_Order;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+
+/**
+ * When tour labels print: at the later of the start of a picking job for one of the stop's orders and the arrival of the stop's tour
+ * assignment; a moved printed stop gives a notice; the back office prints a whole tour and reprints an order or one label.
+ */
+public class CTTourLabelServiceTest
+{
+	private static final String STOP_KEY = "20270118-N-0001";
+
+	private CTTourLabelPrinter printer;
+	private CTNotifier notifier;
+	private CTPickingStartedChecker pickingStartedChecker;
+	private CTTourLabelService service;
+	private CTTourLabelTestData testData;
+	private I_CT_Tour tour;
+	private I_C_Order order1;
+	private I_C_Order order2;
+
+	static CTTourLabelService newService(final CTTourLabelPrinter printer, final CTNotifier notifier, final CTPickingStartedChecker pickingStartedChecker)
+	{
+		return new CTTourLabelService(new CTTourLabelRepository(), new CTDeliveryPlanningRepository(), new CTTourRepository(), printer, notifier, pickingStartedChecker,
+				CTMasterDataLoader.newInstanceForUnitTesting());
+	}
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		testData = new CTTourLabelTestData();
+		printer = Mockito.mock(CTTourLabelPrinter.class);
+		notifier = Mockito.mock(CTNotifier.class);
+		pickingStartedChecker = Mockito.mock(CTPickingStartedChecker.class);
+		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.of());
+		service = newService(printer, notifier, pickingStartedChecker);
+
+		tour = CTTourLabelTestData.tour("T-4711");
+		order1 = testData.order("SO-1");
+		order2 = testData.order("SO-2");
+	}
+
+	@Test
+	public void pickingStarted_stopAssigned_printsOneLabelPerPieceOfTheStop()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		testData.planning(order2, 10, STOP_KEY, tour, 2, "P-200", "Felge", "1", null);
+
+		service.onPickingStarted(scheduleIds(planning1));
+
+		assertThat(printedLabelIds()).hasSize(5).doesNotHaveDuplicates();
+		assertThat(allLabels()).hasSize(5).allSatisfy(label -> {
+			assertThat(label.getCT_PrintCount()).isEqualTo(1);
+			assertThat(label.getCT_LastPrintedAt()).isNotNull();
+		});
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void pickingStarted_beforeAssignment_noPrintButNotice_thenAssignmentPrints()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, null, 0, "P-100", "Winterreifen", "4", null);
+
+		service.onPickingStarted(scheduleIds(planning1));
+
+		Mockito.verifyZeroInteractions(printer);
+		assertThat(allLabels()).isEmpty();
+		Mockito.verify(notifier).notifyLabelsWaitForTourAssignment("SO-1");
+
+		// tour_assigned arrives; picking has started for the order
+		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.copyOf(scheduleIds(planning1)));
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		assertThat(printedLabelIds()).hasSize(4);
+	}
+
+	@Test
+	public void tourAssigned_pickingNotStarted_noPrint()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, null, 0, "P-100", "Winterreifen", "4", null);
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		Mockito.verifyZeroInteractions(printer);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void secondTrigger_printsNoLabelTwice()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+
+		service.onPickingStarted(scheduleIds(planning1));
+		service.onPickingStarted(scheduleIds(planning1));
+		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.copyOf(scheduleIds(planning1)));
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, CTTourLabelService.StopPosition.of(planning1))));
+
+		assertThat(printedLabelIds()).hasSize(4);
+		assertThat(allLabels()).hasSize(4).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isEqualTo(1));
+	}
+
+	@Test
+	public void newerAssignmentMovingAPrintedStop_labelsOutdatedNotice()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		Mockito.when(pickingStartedChecker.getScheduleIdsInPicking(anyCollection())).thenReturn(ImmutableSet.copyOf(scheduleIds(planning1)));
+
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 5);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		Mockito.verify(notifier).notifyLabelsOutdated("SO-1", "T-4711", 50);
+		assertThat(printedLabelIds()).as("no automatic reprint").hasSize(4);
+	}
+
+	@Test
+	public void newerAssignmentNotMovingThePrintedStop_noNotice()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		service.onPickingStarted(scheduleIds(planning1));
+
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, CTTourLabelService.StopPosition.of(planning1))));
+
+		Mockito.verify(notifier, Mockito.never()).notifyLabelsOutdated(any(), any(), Mockito.anyInt());
+	}
+
+	@Test
+	public void printTour_printsAllPiecesOfTheTour_alsoPrintedOnes()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		testData.planning(order2, 10, "20270118-N-0002", tour, 3, "P-200", "Felge", "1", null);
+		testData.planning(testData.order("SO-3"), 10, "20270118-N-0003", CTTourLabelTestData.tour("T-0815"), 1, "P-300", "Ventil", "2", null);
+		service.onPickingStarted(scheduleIds(planning1));
+
+		service.printTour(CTTourId.ofRepoId(tour.getCT_Tour_ID()));
+
+		assertThat(printedLabelIds()).hasSize(4 + 5);
+		assertThat(allLabels()).hasSize(5);
+	}
+
+	@Test
+	public void reprintOrder_sameLabelIds_printCountPlusOne()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		testData.planning(order2, 10, STOP_KEY, tour, 2, "P-200", "Felge", "1", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		final List<String> firstPrint = printedLabelIds();
+
+		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null);
+
+		final List<String> all = printedLabelIds();
+		assertThat(all.subList(firstPrint.size(), all.size())).hasSize(4).allMatch(firstPrint::contains);
+		assertThat(allLabels()).hasSize(5).allSatisfy(label -> assertThat(label.getCT_PrintCount())
+				.isEqualTo(label.getC_OrderLine_ID() == planning1.getC_OrderLine_ID() ? 2 : 1));
+	}
+
+	@Test
+	public void hasLabels_onceTheStopIsPrinted()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "1", null);
+		assertThat(service.hasLabels(OrderId.ofRepoId(order1.getC_Order_ID()))).isFalse();
+
+		service.onPickingStarted(scheduleIds(planning1));
+
+		assertThat(service.hasLabels(OrderId.ofRepoId(order1.getC_Order_ID()))).isTrue();
+		assertThat(service.hasLabels(OrderId.ofRepoId(order2.getC_Order_ID()))).isFalse();
+	}
+
+	/** a planning whose quantity went down keeps the labels of its former pieces, they are not reprinted */
+	@Test
+	public void reprintOrder_onlyTheCurrentPieces()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		planning1.setPlannedLoadedQuantity(new java.math.BigDecimal("2"));
+		saveRecord(planning1);
+
+		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null);
+
+		assertThat(printedLabelIds()).hasSize(4 + 2);
+	}
+
+	@Test
+	public void reprintOneLabel()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		final String labelId = printedLabelIds().get(2);
+
+		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), labelId);
+
+		final List<String> all = printedLabelIds();
+		assertThat(all).hasSize(5);
+		assertThat(all.get(4)).isEqualTo(labelId);
+	}
+
+	@Test
+	public void reprintOneLabel_ofAnotherOrder_fails()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		final String labelId = printedLabelIds().get(0);
+
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order2.getC_Order_ID()), labelId))
+				.hasMessageContaining(CTTourLabelService.MSG_LabelNotOfOrder.toAD_Message());
+	}
+
+	@Test
+	public void printFailure_isNotified_andTheLabelStaysUnprinted()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "1", null);
+		Mockito.doThrow(new RuntimeException("printer config missing")).when(printer).print(any());
+
+		service.onPickingStarted(scheduleIds(planning1));
+
+		Mockito.verify(notifier).notifyLabelPrintFailed(Mockito.eq("SO-1"), Mockito.contains("printer config missing"));
+		assertThat(allLabels()).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isZero());
+	}
+
+	private static void assign(final I_M_Delivery_Planning planning, final I_CT_Tour tour, final int stopSeqNo)
+	{
+		planning.setCT_Tour_ID(tour.getCT_Tour_ID());
+		planning.setCT_StopSeqNo(stopSeqNo);
+		saveRecord(planning);
+	}
+
+	private static List<ShipmentScheduleId> scheduleIds(final I_M_Delivery_Planning... plannings)
+	{
+		return ImmutableList.copyOf(plannings).stream().map(p -> ShipmentScheduleId.ofRepoId(p.getM_ShipmentSchedule_ID())).collect(Collectors.toList());
+	}
+
+	private List<String> printedLabelIds()
+	{
+		final ArgumentCaptor<CTTourLabelData> printed = ArgumentCaptor.forClass(CTTourLabelData.class);
+		Mockito.verify(printer, Mockito.atLeast(0)).print(printed.capture());
+		return printed.getAllValues().stream().map(CTTourLabelData::getLabelId).collect(Collectors.toList());
+	}
+
+	private static List<I_CT_TourLabel> allLabels()
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_CT_TourLabel.class).create().list(I_CT_TourLabel.class);
+	}
+}

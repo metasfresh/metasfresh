@@ -1,29 +1,48 @@
 package de.metas.connecttransport.label;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableListMultimap;
+import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_CT_TourLabel;
+import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.handlingunits.model.I_M_Picking_Job;
+import de.metas.handlingunits.model.I_M_Picking_Job_Step;
+import de.metas.handlingunits.model.X_M_Picking_Job;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.uom.UomId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.I_M_Locator;
 import org.springframework.stereotype.Repository;
 
+import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
 /**
- * Repository Tables: CT_TourLabel (read, create, update, delete)
+ * Repository Cluster: Connect-Transport tour labels.
+ * Repository Tables: CT_TourLabel (read, create, update, delete); M_Picking_Job_Step, M_Picking_Job, M_Locator (read: where a piece is picked from)
  */
 @Repository
 public class CTTourLabelRepository
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IWarehouseDAO warehouseDAO = Services.get(IWarehouseDAO.class);
 
 	/** @return the labels of the given plannings, by planning and piece no. */
-	public List<I_CT_TourLabel> getByPlanningIds(@NonNull final Collection<Integer> planningIds)
+	public List<I_CT_TourLabel> getByPlanningIds(@NonNull final Collection<DeliveryPlanningId> planningIds)
 	{
 		if (planningIds.isEmpty())
 		{
@@ -35,6 +54,15 @@ public class CTTourLabelRepository
 				.orderBy(I_CT_TourLabel.COLUMNNAME_CT_PieceNo)
 				.create()
 				.listImmutable(I_CT_TourLabel.class);
+	}
+
+	/** @return the label with the given label ID ({@code DocumentNo}) */
+	public Optional<I_CT_TourLabel> getByLabelId(@NonNull final String labelId)
+	{
+		return queryBL.createQueryBuilder(I_CT_TourLabel.class)
+				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_DocumentNo, labelId)
+				.create()
+				.firstOnlyOptional(I_CT_TourLabel.class);
 	}
 
 	public I_CT_TourLabel create(@NonNull final I_M_Delivery_Planning planning, final int pieceNo, @NonNull final String labelId)
@@ -62,4 +90,55 @@ public class CTTourLabelRepository
 				.create()
 				.deleteDirectly();
 	}
+
+	/**
+	 * Where the pieces of each given shipment schedule are picked from: the steps of the schedule in its newest picking job that is not voided (an
+	 * aborted job keeps its steps; an earlier, completed job picked earlier pieces), in step order.
+	 */
+	public ImmutableListMultimap<ShipmentScheduleId, PickStep> getPickSteps(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
+	{
+		if (scheduleIds.isEmpty())
+		{
+			return ImmutableListMultimap.of();
+		}
+
+		final List<I_M_Picking_Job_Step> steps = queryBL.createQueryBuilder(I_M_Picking_Job_Step.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_Picking_Job_Step.COLUMNNAME_M_ShipmentSchedule_ID, scheduleIds)
+				.addInSubQueryFilter(I_M_Picking_Job_Step.COLUMNNAME_M_Picking_Job_ID, I_M_Picking_Job.COLUMNNAME_M_Picking_Job_ID,
+						queryBL.createQueryBuilder(I_M_Picking_Job.class)
+								.addNotEqualsFilter(I_M_Picking_Job.COLUMNNAME_DocStatus, X_M_Picking_Job.DOCSTATUS_Voided)
+								.create())
+				.orderBy(I_M_Picking_Job_Step.COLUMNNAME_M_Picking_Job_ID)
+				.orderBy(I_M_Picking_Job_Step.COLUMNNAME_M_Picking_Job_Step_ID)
+				.create()
+				.list(I_M_Picking_Job_Step.class);
+
+		final Map<Integer, String> locatorValues = warehouseDAO.getLocatorByIds(warehouseDAO.getLocatorIdsByRepoId(steps.stream()
+						.map(I_M_Picking_Job_Step::getPickFrom_Locator_ID)
+						.filter(id -> id > 0)
+						.collect(ImmutableSet.toImmutableSet())))
+				.stream()
+				.collect(Collectors.toMap(I_M_Locator::getM_Locator_ID, I_M_Locator::getValue));
+
+		// per schedule only the steps of its newest job
+		final Map<Integer, Integer> newestJobIdBySchedule = steps.stream()
+				.collect(Collectors.toMap(I_M_Picking_Job_Step::getM_ShipmentSchedule_ID, I_M_Picking_Job_Step::getM_Picking_Job_ID, Math::max));
+		return steps.stream()
+				.filter(step -> step.getM_Picking_Job_ID() == newestJobIdBySchedule.get(step.getM_ShipmentSchedule_ID()))
+				.sorted(Comparator.comparingInt(I_M_Picking_Job_Step::getM_Picking_Job_Step_ID))
+				.collect(ImmutableListMultimap.toImmutableListMultimap(
+						step -> ShipmentScheduleId.ofRepoId(step.getM_ShipmentSchedule_ID()),
+						step -> new PickStep(step.getQtyToPick(), UomId.ofRepoIdOrNull(step.getC_UOM_ID()), locatorValues.get(step.getPickFrom_Locator_ID()))));
+	}
+
+	/** One picking job step: how much it picks, in which unit, and the value of the locator it picks from */
+	@Value
+	public static class PickStep
+	{
+		@NonNull BigDecimal qtyToPick;
+		@Nullable UomId uomId;
+		@Nullable String locatorValue;
+	}
+
 }
