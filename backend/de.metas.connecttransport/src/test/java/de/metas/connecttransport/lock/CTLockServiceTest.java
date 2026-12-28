@@ -1,5 +1,6 @@
 package de.metas.connecttransport.lock;
 
+import de.metas.connecttransport.send.CTRunTours;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
@@ -120,7 +121,7 @@ public class CTLockServiceTest
 		service = new CTLockService(
 				planningEnsurer,
 				deliveryPlanningService,
-				new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()),
+				new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository())),
 				commentsRepository,
 				runLock,
 				new CTDeliveryPlanningRepository(),

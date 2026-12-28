@@ -5,13 +5,13 @@ import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTRunTours;
 import de.metas.connecttransport.tour.CTTourId;
-import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +26,7 @@ import java.util.function.Function;
  * send picks their schedules up again.
  */
 @Service
+@RequiredArgsConstructor
 public class CTReEntryService
 {
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
@@ -34,15 +35,6 @@ public class CTReEntryService
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTRunTours runTours;
 
-	public CTReEntryService(
-			@NonNull final CTRunLock runLock,
-			@NonNull final CTDeliveryPlanningRepository planningRepository,
-			@NonNull final CTTourRepository tourRepository)
-	{
-		this.runLock = runLock;
-		this.planningRepository = planningRepository;
-		this.runTours = new CTRunTours(planningRepository, tourRepository);
-	}
 
 	/**
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
