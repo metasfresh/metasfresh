@@ -6,13 +6,11 @@ import { LoginPage } from "../utils/pages/LoginPage";
 import { DashboardPage } from "../utils/pages/DashboardPage";
 import { FRONTEND_BASE_URL, VERY_SLOW_ACTION_TIMEOUT } from "../utils/common";
 import { openWindowOnOwnRows } from "../utils/WebAPISetup";
+import { WEBAPI_BASE_URL } from "../utils/WebAPIValidation";
 import {
   CT_PENDING_RESULT_WINDOW_ID,
   CT_TOUR_WINDOW_ID,
 } from "../utils/WindowIds";
-
-/** AD_Tab_ID of the tab "Stopps" (M_Delivery_Planning) of the tour window */
-const STOPS_TAB_ID = 549671;
 
 /** the date-time columns of the tab Stopps */
 const STOPS_DATE_TIME_COLUMNS = [
@@ -87,21 +85,10 @@ const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
  */
 const openTourAndReadStops = async ({ page, ctTourId, expectedCount }) =>
   await test.step(`Open tour ${ctTourId} and read its tab Stopps`, async () => {
-    const stopsTabLoaded = page.waitForResponse(
-      (response) =>
-        response.request().method() === "GET" &&
-        response
-          .url()
-          .includes(
-            `/window/${CT_TOUR_WINDOW_ID}/${ctTourId}/AD_Tab-${STOPS_TAB_ID}`,
-          ) &&
-        response.ok(),
-      { timeout: VERY_SLOW_ACTION_TIMEOUT },
-    );
+    // waits for the rows on the page, not for the tab's response (a response wait can be missed: claude-docs/selectors-and-gotchas.md)
     await page.goto(
       `${FRONTEND_BASE_URL}/window/${CT_TOUR_WINDOW_ID}/${ctTourId}`,
     );
-    await stopsTabLoaded;
 
     // the tour window has one grid: its tab Stopps
     const rows = page.locator('tr[data-testid^="table-row-"]');
@@ -219,6 +206,7 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
           (response) =>
             response.url().includes("/field/CT_Tour_ID/zoomInto") &&
             response.status() === 200,
+          { timeout: VERY_SLOW_ACTION_TIMEOUT },
         );
         // a grid zoom opens the target in a new tab
         const tourTabOpened = page.context().waitForEvent("page");
@@ -240,19 +228,26 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
       });
 
       await test.step("The waiting-results window opens with its default filter Processed = No", async () => {
-        const viewCreated = page.waitForResponse(
-          (response) =>
-            response.request().method() === "POST" &&
-            response
-              .url()
-              .endsWith(`/documentView/${CT_PENDING_RESULT_WINDOW_ID}`) &&
-            response.ok(),
-          { timeout: VERY_SLOW_ACTION_TIMEOUT },
-        );
+        // Read the list the window created by its viewId in the URL (the frontend sets it once the view exists) and then the view
+        // through the web API, rather than catching the creating POST in flight, which can be missed
+        // (claude-docs/selectors-and-gotchas.md; same reading as purchase-cockpit-horizon-jump.spec.js).
+        const viewIdOf = (url) =>
+          new URL(url.toString()).searchParams.get("viewId");
+        const previousViewId = viewIdOf(page.url());
         await page.goto(
           `${FRONTEND_BASE_URL}/window/${CT_PENDING_RESULT_WINDOW_ID}`,
         );
-        const view = await (await viewCreated).json();
+        await page.waitForURL(
+          (url) => !!viewIdOf(url) && viewIdOf(url) !== previousViewId,
+          { timeout: VERY_SLOW_ACTION_TIMEOUT },
+        );
+        const viewResponse = await page.request.get(
+          `${WEBAPI_BASE_URL}/documentView/${CT_PENDING_RESULT_WINDOW_ID}/${viewIdOf(page.url())}?firstRow=0&pageLength=1`,
+        );
+        expect(viewResponse.ok(), "the list of the window can be read").toBe(
+          true,
+        );
+        const view = await viewResponse.json();
 
         const processedParameters = (view.filters || []).flatMap((filter) =>
           (filter.parameters || []).filter(
