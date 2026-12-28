@@ -9,12 +9,12 @@ import de.metas.attachments.AttachmentEntryId;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.AttachmentEntryService.AttachmentEntryQuery;
 import de.metas.attachments.AttachmentTags;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.ToString;
 import lombok.Value;
 import lombok.RequiredArgsConstructor;
-import de.metas.connecttransport.model.I_M_ReturnPickup;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Component;
 
