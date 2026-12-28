@@ -1,16 +1,17 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.google.common.collect.ImmutableSet;
-import de.metas.connecttransport.rest.JsonCTPortalLookupResponse;
-import de.metas.connecttransport.rest.JsonCTPortalOrder;
-import de.metas.connecttransport.rest.JsonCTPortalProduct;
-import de.metas.connecttransport.rest.JsonCTPortalStop;
-import de.metas.connecttransport.rest.JsonCTPortalStopStatus;
-import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
+import de.metas.connecttransport.portal.json.JsonCTPortalLookupResponse;
+import de.metas.connecttransport.portal.json.JsonCTPortalOrder;
+import de.metas.connecttransport.portal.json.JsonCTPortalProduct;
+import de.metas.connecttransport.portal.json.JsonCTPortalStop;
+import de.metas.connecttransport.portal.json.JsonCTPortalStopStatus;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
-import de.metas.cucumber.stepdefs.context.TestContext;
+import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.api.APIResponse;
+import de.metas.cucumber.stepdefs.context.TestContext;
+import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -23,7 +24,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Step definitions of the portal lookup of Connect-Transport (AC28): the answers of {@code GET /api/v2/connecttransport/portal/…}, called with the generic
+ * Step definitions of the portal lookup of Connect-Transport: the answers of {@code GET /api/v2/connecttransport/portal/…}, called with the generic
  * REST steps. A stop is named by its shipment schedule, as in {@link CT_Result_StepDef}.
  */
 @RequiredArgsConstructor
@@ -96,7 +97,7 @@ public class CT_Portal_StepDef
 			final JsonCTPortalStop stop = order.getStops().get(i);
 			assertThat(stop.getOrderKey()).as("key of stop %s", i).isEqualTo(resultStepDef.getStopKey(row.getAsString(COLUMN_ShipmentSchedule)));
 			assertThat(stop.getStatus()).as("status of stop %s", i).isEqualTo(JsonCTPortalStopStatus.valueOf(row.getAsString(COLUMN_Status)));
-			row.getAsOptionalString(COLUMN_TourRef).ifPresent(tourRef -> assertThat(stop.getTourRef()).as("tour of stop %s", i).isEqualTo(nullIfNullToken(tourRef)));
+			row.getAsOptionalString(COLUMN_TourRef).ifPresent(tourRef -> assertThat(stop.getTourRef()).as("tour of stop %s", i).isEqualTo(DataTableUtil.nullToken2Null(tourRef)));
 			row.getAsOptionalString(COLUMN_StopNo).ifPresent(stopNo -> assertThat(stop.getStopNo()).as("position of stop %s", i).isEqualTo(toIntegerOrNull(stopNo)));
 			row.getAsOptionalString(COLUMN_ResultCode).ifPresent(code -> assertThat(stop.getResultCode()).as("result code of stop %s", i).isEqualTo(toIntegerOrNull(code)));
 			row.getAsOptionalString(COLUMN_DeliveryNoteContains).ifPresent(text -> assertThat(stop.getDeliveryNote()).as("delivery note of stop %s", i).contains(text));
@@ -125,13 +126,9 @@ public class CT_Portal_StepDef
 		assertThat(response.getContent()).startsWith("%PDF-");
 	}
 
-	private static String nullIfNullToken(final String value)
-	{
-		return "null".equals(value) ? null : value;
-	}
-
 	private static Integer toIntegerOrNull(final String value)
 	{
-		return "null".equals(value) ? null : Integer.valueOf(value);
+		final String valueOrNull = DataTableUtil.nullToken2Null(value);
+		return valueOrNull != null ? Integer.valueOf(valueOrNull) : null;
 	}
 }

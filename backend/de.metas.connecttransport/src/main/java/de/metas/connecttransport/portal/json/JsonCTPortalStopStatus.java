@@ -1,4 +1,4 @@
-package de.metas.connecttransport.rest;
+package de.metas.connecttransport.portal.json;
 
 import de.metas.connecttransport.send.CTPlanningStatus;
 import lombok.NonNull;

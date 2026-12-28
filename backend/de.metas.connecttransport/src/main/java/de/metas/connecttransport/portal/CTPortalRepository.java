@@ -6,6 +6,7 @@ import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTSendId;
 import com.google.common.collect.ImmutableMap;
 import lombok.Value;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -14,6 +15,7 @@ import java.util.function.Function;
 import de.metas.connecttransport.send.CTSendStatus;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.order.OrderId;
+import de.metas.security.permissions.Access;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -31,11 +33,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What the portal lookup reads: the sales orders of the logged-in client and their outgoing delivery plannings. Read only.
+ * What the portal lookup reads: the sales orders and their outgoing delivery plannings that the role of the logged-in API user may read
+ * ({@link Access#READ}: client, organisations, record access), and the sends the plannings went out in. Read only.
  * <p>
- * Repository Tables: C_Order (read), M_Delivery_Planning (read), CT_Send_Planning (read), CT_Send (sub-query filter only)
- * Repository Cluster: CTPortalRepository, CTDeliveryPlanningRepository, CTSendRepository, OrderDAO
- * (read only and filtered on the client of the API user, which {@link CTDeliveryPlanningRepository} does not do)
+ * Repository Tables: C_Order (read), M_Delivery_Planning (read), CT_Send_Planning (read), CT_Send (read: the run of a send, and sub-query filter)
+ * Repository Cluster: CTPortalRepository, CTDeliveryPlanningRepository, DeliveryPlanningRepository, CTSendRepository, CTTourInstanceRepository, OrderDAO
+ * (read only and filtered on the role's access, which {@link CTDeliveryPlanningRepository} does not do)
  */
 @Repository
 public class CTPortalRepository
@@ -48,6 +51,7 @@ public class CTPortalRepository
 		return querySalesOrders()
 				.addEqualsFilter(I_C_Order.COLUMNNAME_DocumentNo, documentNo)
 				.create()
+				.setRequiredAccess(Access.READ)
 				.list(I_C_Order.class);
 	}
 
@@ -63,7 +67,9 @@ public class CTPortalRepository
 				.setJoinOr()
 				.addEqualsFilter(I_C_Order.COLUMNNAME_POReference, customerReference)
 				.addEqualsFilter(I_C_Order.COLUMNNAME_ExternalId, customerReference);
-		return queryBuilder.create().list(I_C_Order.class);
+		return queryBuilder.create()
+				.setRequiredAccess(Access.READ)
+				.list(I_C_Order.class);
 	}
 
 	@NonNull
@@ -76,6 +82,7 @@ public class CTPortalRepository
 		return querySalesOrders()
 				.addInArrayFilter(I_C_Order.COLUMNNAME_C_Order_ID, orderIds)
 				.create()
+				.setRequiredAccess(Access.READ)
 				.list(I_C_Order.class);
 	}
 
@@ -105,6 +112,7 @@ public class CTPortalRepository
 				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
+				.setRequiredAccess(Access.READ)
 				.list(I_M_Delivery_Planning.class);
 	}
 
@@ -119,6 +127,7 @@ public class CTPortalRepository
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
+				.setRequiredAccess(Access.READ)
 				.list(I_M_Delivery_Planning.class);
 	}
 
@@ -135,14 +144,14 @@ public class CTPortalRepository
 				.addNotNull(I_CT_Send_Planning.COLUMNNAME_CT_StopKey)
 				.create()
 				.list(I_CT_Send_Planning.class);
-		final Map<Integer, I_CT_Send> sendsById = InterfaceWrapperHelper.loadByIds(
-						rows.stream().map(I_CT_Send_Planning::getCT_Send_ID).collect(ImmutableSet.toImmutableSet()), I_CT_Send.class)
+		final Map<CTSendId, I_CT_Send> sendsById = InterfaceWrapperHelper.loadByRepoIdAwares(
+						rows.stream().map(row -> CTSendId.ofRepoId(row.getCT_Send_ID())).collect(ImmutableSet.toImmutableSet()), I_CT_Send.class)
 				.stream()
-				.collect(ImmutableMap.toImmutableMap(I_CT_Send::getCT_Send_ID, Function.identity()));
+				.collect(ImmutableMap.toImmutableMap(send -> CTSendId.ofRepoId(send.getCT_Send_ID()), Function.identity()));
 		return rows.stream()
 				.collect(ImmutableSetMultimap.toImmutableSetMultimap(
 						row -> DeliveryPlanningId.ofRepoId(row.getM_Delivery_Planning_ID()),
-						row -> new SentStop(row.getCT_StopKey().trim(), CTRun.ofSend(sendsById.get(row.getCT_Send_ID())).getTourDay())));
+						row -> new SentStop(row.getCT_StopKey().trim(), CTRun.ofSend(sendsById.get(CTSendId.ofRepoId(row.getCT_Send_ID()))).getTourDay())));
 	}
 
 	/** a key under which a planning went out in a final send, and the day its tour drives */
@@ -192,6 +201,7 @@ public class CTPortalRepository
 				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, planningIds)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
+				.setRequiredAccess(Access.READ)
 				.list(I_M_Delivery_Planning.class);
 	}
 

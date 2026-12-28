@@ -2,6 +2,8 @@ package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSetMultimap;
+import com.google.common.collect.Multimaps;
 import com.google.common.hash.Hashing;
 import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryCreateRequest;
@@ -11,9 +13,10 @@ import de.metas.attachments.AttachmentEntryService.AttachmentEntryQuery;
 import de.metas.attachments.AttachmentTags;
 import lombok.Builder;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.Value;
-import lombok.RequiredArgsConstructor;
+import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Component;
 
@@ -156,14 +159,12 @@ public class CTPodAttachments
 				.max(YOUNGEST_LAST);
 	}
 
-	/** @return every entry of any stop and document kind that is linked to the record (one query); filter with {@link #youngestOf} */
+	/** @return per record, every entry of any stop and document kind linked to it, read for all records together; filter with {@link #youngestOf} */
 	@NonNull
-	public List<AttachmentEntry> getAllStopEntries(@NonNull final Object record)
+	public ImmutableSetMultimap<TableRecordReference, AttachmentEntry> getAllStopEntries(@NonNull final Collection<?> records)
 	{
-		return attachmentEntryService.getByQuery(AttachmentEntryQuery.builder()
-				.referencedRecord(record)
-				.tagSetToAnyValue(TAG_STOP)
-				.build());
+		final ImmutableSetMultimap<TableRecordReference, AttachmentEntry> entries = attachmentEntryService.getByReferencedRecords(TableRecordReference.ofCollection(records));
+		return ImmutableSetMultimap.copyOf(Multimaps.filterValues(entries, entry -> entry.getTags().getTagValueOrNull(TAG_STOP) != null));
 	}
 
 	/** @return of the entries, the youngest of the stop's document kind */

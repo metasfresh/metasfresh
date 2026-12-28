@@ -3,6 +3,7 @@ package de.metas.connecttransport.rest;
 import com.google.common.collect.ImmutableList;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.common.util.time.SystemTime;
+import de.metas.common.rest_api.v2.JsonError;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
@@ -14,6 +15,11 @@ import org.compiere.model.X_C_Order;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.portal.CTPortalLookupService;
 import de.metas.connecttransport.portal.CTPortalRepository;
+import de.metas.connecttransport.portal.json.JsonCTPortalLookupResponse;
+import de.metas.connecttransport.portal.json.JsonCTPortalOrder;
+import de.metas.connecttransport.portal.json.JsonCTPortalProduct;
+import de.metas.connecttransport.portal.json.JsonCTPortalStop;
+import de.metas.connecttransport.portal.json.JsonCTPortalStopStatus;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.result.CTEventApplierImpl;
 import de.metas.connecttransport.result.CTIssueReporter;
@@ -56,9 +62,12 @@ import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
@@ -66,7 +75,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The portal lookup (AC28): an order looked up by its number, by the customer's reference or by a stop key gives every stop of the order with its
+ * The portal lookup: an order looked up by its number, by the customer's reference or by a stop key gives every stop of the order with its
  * products, status, tour, times, result and delivery note; the proof of delivery of a stop is downloaded by its key.
  */
 public class CTPortalRestControllerTest
@@ -90,7 +99,7 @@ public class CTPortalRestControllerTest
 	private CTPortalRestController controller;
 	private I_C_UOM uom;
 	private I_C_BPartner customer;
-	private final java.util.Map<String, I_M_Product> products = new java.util.HashMap<>();
+	private final Map<String, I_M_Product> products = new HashMap<>();
 
 	@BeforeEach
 	public void init()
@@ -137,8 +146,9 @@ public class CTPortalRestControllerTest
 		SystemTime.resetTimeSource();
 	}
 
+	/** The lookup by the metasfresh order no. */
 	@Nested
-	class Lookup
+	class ByDocumentNo
 	{
 		/** A delivered stop: tour, position, expected times, result code and text, result time, delivery note, PoD, products. */
 		@Test
@@ -167,7 +177,7 @@ public class CTPortalRestControllerTest
 			assertThat(stop.getExpectedDone()).isNotNull();
 			assertThat(stop.getResultCode()).isEqualTo(29999);
 			assertThat(stop.getResultCodeText()).isEqualTo("Abschluss (grüner Stopp): Abstellgenehmigung");
-			assertThat(stop.getResultAt()).isEqualTo(java.time.Instant.ofEpochMilli(T_FINISHED));
+			assertThat(stop.getResultAt()).isEqualTo(Instant.ofEpochMilli(T_FINISHED));
 			assertThat(stop.getDeliveryNote()).contains("Vor der Garage abgestellt");
 			assertThat(stop.isProofOfDeliveryAvailable()).isTrue();
 			assertThat(stop.getProducts()).containsExactly(JsonCTPortalProduct.builder().productNo("P-100").qty(new BigDecimal("4")).uomCode("PCE").build());
@@ -190,41 +200,12 @@ public class CTPortalRestControllerTest
 			assertThat(jsonOrder.getStops().get(1).isProofOfDeliveryAvailable()).isFalse();
 			assertThat(jsonOrder.getStops().get(1).getDeliveryNote()).isNull();
 		}
+	}
 
-		/** A stop carries the goods of all orders of the address: the lookup of one order shows only its own products. */
-		@Test
-		public void stopWithTwoOrders_onlyTheOrdersOwnProducts()
-		{
-			final I_C_Order order = order("1003", null);
-			final I_C_Order otherOrder = order("1004", null);
-			planning(order, "P-100", "2", KEY_1, RUN_DATE);
-			planning(otherOrder, "P-200", "7", KEY_1, RUN_DATE);
-
-			final JsonCTPortalOrder jsonOrder = onlyOrder(byDocumentNo("1003"));
-
-			assertThat(jsonOrder.getStops()).hasSize(1);
-			assertThat(jsonOrder.getStops().get(0).getProducts()).extracting(JsonCTPortalProduct::getProductNo).containsExactly("P-100");
-		}
-
-		/** An order that was not sent yet (or re-entered after a red stop): one entry without a key, with what is known. */
-		@Test
-		public void notOnAStop_oneEntryWithoutKey()
-		{
-			final I_C_Order order = order("1005", null);
-			final I_M_Delivery_Planning planning = planning(order, "P-100", "2", null, null);
-			planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
-			planning.setCT_ResultCode(1220);
-			saveRecord(planning);
-
-			final JsonCTPortalStop stop = onlyOrder(byDocumentNo("1005")).getStops().get(0);
-
-			assertThat(stop.getOrderKey()).isNull();
-			assertThat(stop.getStatus()).isEqualTo(JsonCTPortalStopStatus.WAITING_FOR_TOUR);
-			assertThat(stop.getResultCode()).isEqualTo(1220);
-			assertThat(stop.getResultCodeText()).isEqualTo("Abbruch (roter Stopp): Notiz");
-			assertThat(stop.getProducts()).extracting(JsonCTPortalProduct::getProductNo).containsExactly("P-100");
-		}
-
+	/** The lookup by the customer's own references: POReference or ExternalId. */
+	@Nested
+	class ByCustomerReference
+	{
 		@Test
 		public void byCustomerReference_POReference()
 		{
@@ -274,6 +255,21 @@ public class CTPortalRestControllerTest
 			assertThat(response.getBody().getOrders()).extracting(JsonCTPortalOrder::getDocumentNo).containsExactly("1007", "1008");
 		}
 
+		/** A reference with a slash is an ordinary value. */
+		@Test
+		public void byCustomerReference_withSlash()
+		{
+			order("1019", "2026/123");
+
+			assertThat(onlyOrder(byCustomerReference("2026/123")).getDocumentNo()).isEqualTo("1019");
+		}
+	
+	}
+
+	/** The lookup by the stop key. */
+	@Nested
+	class ByOrderKey
+	{
 		/** The key as in the file ({@code Z_} prefix, any case): every order on that stop, with all its stops. */
 		@Test
 		public void byOrderKey_withSidePrefixAnyCase_ordersOfTheStopWithAllTheirStops()
@@ -287,6 +283,55 @@ public class CTPortalRestControllerTest
 
 			assertThat(jsonOrder.getDocumentNo()).isEqualTo("1009");
 			assertThat(jsonOrder.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly(KEY_1, KEY_2);
+		}
+
+		/** Two orders on the stop: the key finds both. */
+		@Test
+		public void byOrderKey_twoOrdersOnTheStop_both()
+		{
+			planning(order("1014", null), "P-100", "1", KEY_1, RUN_DATE);
+			planning(order("1015", null), "P-200", "1", KEY_1, RUN_DATE);
+
+			assertThat(byOrderKey(KEY_1).getBody().getOrders()).extracting(JsonCTPortalOrder::getDocumentNo).containsExactly("1014", "1015");
+		}
+	}
+
+	/** What every lookup answers, whatever it was looked up by. */
+	@Nested
+	class Lookup
+	{
+		/** A stop carries the goods of all orders of the address: the lookup of one order shows only its own products. */
+		@Test
+		public void stopWithTwoOrders_onlyTheOrdersOwnProducts()
+		{
+			final I_C_Order order = order("1003", null);
+			final I_C_Order otherOrder = order("1004", null);
+			planning(order, "P-100", "2", KEY_1, RUN_DATE);
+			planning(otherOrder, "P-200", "7", KEY_1, RUN_DATE);
+
+			final JsonCTPortalOrder jsonOrder = onlyOrder(byDocumentNo("1003"));
+
+			assertThat(jsonOrder.getStops()).hasSize(1);
+			assertThat(jsonOrder.getStops().get(0).getProducts()).extracting(JsonCTPortalProduct::getProductNo).containsExactly("P-100");
+		}
+
+		/** An order that was not sent yet (or re-entered after a red stop): one entry without a key, with what is known. */
+		@Test
+		public void notOnAStop_oneEntryWithoutKey()
+		{
+			final I_C_Order order = order("1005", null);
+			final I_M_Delivery_Planning planning = planning(order, "P-100", "2", null, null);
+			planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+			planning.setCT_ResultCode(1220);
+			saveRecord(planning);
+
+			final JsonCTPortalStop stop = onlyOrder(byDocumentNo("1005")).getStops().get(0);
+
+			assertThat(stop.getOrderKey()).isNull();
+			assertThat(stop.getStatus()).isEqualTo(JsonCTPortalStopStatus.WAITING_FOR_TOUR);
+			assertThat(stop.getResultCode()).isEqualTo(1220);
+			assertThat(stop.getResultCodeText()).isEqualTo("Abbruch (roter Stopp): Notiz");
+			assertThat(stop.getProducts()).extracting(JsonCTPortalProduct::getProductNo).containsExactly("P-100");
 		}
 
 		@Test
@@ -328,7 +373,7 @@ public class CTPortalRestControllerTest
 			final JsonCTPortalStop redStop = afterTheCancel.getStops().get(0);
 			assertThat(redStop.getStatus()).isEqualTo(JsonCTPortalStopStatus.FAILED);
 			assertThat(redStop.getDeliveryNote()).contains("Kunde nicht angetroffen");
-			assertThat(redStop.getResultAt()).isEqualTo(java.time.Instant.ofEpochMilli(T_FINISHED));
+			assertThat(redStop.getResultAt()).isEqualTo(Instant.ofEpochMilli(T_FINISHED));
 			final JsonCTPortalStop waiting = afterTheCancel.getStops().get(1);
 			assertThat(waiting.getStatus()).isEqualTo(JsonCTPortalStopStatus.WAITING_FOR_TOUR);
 			assertThat(waiting.getResultCode()).isEqualTo(1220);
@@ -393,16 +438,6 @@ public class CTPortalRestControllerTest
 			assertThat(onlyOrder(byDocumentNo("1021")).getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly((String)null);
 		}
 
-		/** Two orders on the stop: the key finds both. */
-		@Test
-		public void byOrderKey_twoOrdersOnTheStop_both()
-		{
-			planning(order("1014", null), "P-100", "1", KEY_1, RUN_DATE);
-			planning(order("1015", null), "P-200", "1", KEY_1, RUN_DATE);
-
-			assertThat(byOrderKey(KEY_1).getBody().getOrders()).extracting(JsonCTPortalOrder::getDocumentNo).containsExactly("1014", "1015");
-		}
-
 		/** Two lines of one product on the stop: one product line with the sum. An inactive planning does not count. */
 		@Test
 		public void sameProductTwice_summed_inactivePlanningIgnored()
@@ -440,17 +475,10 @@ public class CTPortalRestControllerTest
 		public void notExactlyOneParameter_400()
 		{
 			assertThat(controller.getOrders(null, null, null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+			assertThat(controller.getOrders(null, null, null).getBody())
+					.isInstanceOfSatisfying(JsonError.class, error -> assertThat(error.getErrors().get(0).getMessage()).contains("documentNo, customerReference, orderKey"));
 			assertThat(controller.getOrders(" ", null, null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 			assertThat(controller.getOrders("1", "PO", null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-		}
-
-		/** A reference with a slash is an ordinary value. */
-		@Test
-		public void byCustomerReference_withSlash()
-		{
-			order("1019", "2026/123");
-
-			assertThat(onlyOrder(byCustomerReference("2026/123")).getDocumentNo()).isEqualTo("1019");
 		}
 	}
 
@@ -486,17 +514,24 @@ public class CTPortalRestControllerTest
 
 	private ResponseEntity<JsonCTPortalLookupResponse> byDocumentNo(final String documentNo)
 	{
-		return controller.getOrders(documentNo, null, null);
+		return lookup(documentNo, null, null);
 	}
 
 	private ResponseEntity<JsonCTPortalLookupResponse> byCustomerReference(final String customerReference)
 	{
-		return controller.getOrders(null, customerReference, null);
+		return lookup(null, customerReference, null);
 	}
 
 	private ResponseEntity<JsonCTPortalLookupResponse> byOrderKey(final String orderKey)
 	{
-		return controller.getOrders(null, null, orderKey);
+		return lookup(null, null, orderKey);
+	}
+
+	/** the answer of a lookup; its body is a {@link JsonCTPortalLookupResponse} except for a 400 */
+	@SuppressWarnings("unchecked")
+	private ResponseEntity<JsonCTPortalLookupResponse> lookup(final String documentNo, final String customerReference, final String orderKey)
+	{
+		return (ResponseEntity<JsonCTPortalLookupResponse>)controller.getOrders(documentNo, customerReference, orderKey);
 	}
 
 	private static JsonCTPortalOrder onlyOrder(final ResponseEntity<JsonCTPortalLookupResponse> response)

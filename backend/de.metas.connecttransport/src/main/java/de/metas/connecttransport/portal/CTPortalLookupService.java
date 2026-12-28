@@ -7,16 +7,17 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.Multimaps;
 import de.metas.attachments.AttachmentEntry;
+import de.metas.attachments.AttachmentEntryId;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.service.IBPartnerBL;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Tour;
-import de.metas.connecttransport.rest.JsonCTPortalLookupResponse;
-import de.metas.connecttransport.rest.JsonCTPortalOrder;
-import de.metas.connecttransport.rest.JsonCTPortalProduct;
-import de.metas.connecttransport.rest.JsonCTPortalStop;
-import de.metas.connecttransport.rest.JsonCTPortalStopStatus;
+import de.metas.connecttransport.portal.json.JsonCTPortalLookupResponse;
+import de.metas.connecttransport.portal.json.JsonCTPortalOrder;
+import de.metas.connecttransport.portal.json.JsonCTPortalProduct;
+import de.metas.connecttransport.portal.json.JsonCTPortalStop;
+import de.metas.connecttransport.portal.json.JsonCTPortalStopStatus;
 import de.metas.connecttransport.result.CTPodAttachments;
 import de.metas.connecttransport.result.CTResultCode;
 import de.metas.connecttransport.send.CTPlanningStatus;
@@ -25,6 +26,8 @@ import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.order.OrderId;
+import de.metas.organization.IOrgDAO;
+import de.metas.organization.OrgId;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.uom.IUOMDAO;
@@ -44,6 +47,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -58,7 +62,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The portal lookup of the customer's sales orders (AC28): by the metasfresh order no., by the customer's own references ({@code C_Order.POReference}, the
+ * The portal lookup of the customer's sales orders: by the metasfresh order no., by the customer's own references ({@code C_Order.POReference}, the
  * customer order reference, or {@code C_Order.ExternalId}, the supplier order reference from the order candidate's {@code externalHeaderId}) or by a
  * stop key ({@code ORDER_KEY}), every stop of each completed, closed or reactivated order with the order's products on it, the status, tour, times and result
  * Connect-Transport reported, the delivery note, and the proof-of-delivery PDF of a stop.
@@ -74,8 +78,9 @@ import java.util.regex.Pattern;
  * driven without a result, so it is listed then. The key of a listed past stop still finds the order and its PDF.</li>
  * <li>The status, tour and times of a current stop are those of its plannings that Connect-Transport reported last ({@code CT_LastEventAt}). A result is shown
  * only for a delivered or cancelled stop: a re-sent planning keeps the columns of its old red result.</li>
- * <li>The delivery note and the PDF are the stop's attachments ({@link CTPodAttachments}), the youngest of each.</li>
- * <li>Only orders and plannings of the client of the logged-in API user; reading only.</li>
+ * <li>The delivery note and the PDF are the stop's attachments ({@link CTPodAttachments}), the youngest of each; the attachments of all plannings of a lookup
+ * and the texts of their notes are read together, not per planning or stop.</li>
+ * <li>Only orders and plannings the role of the logged-in API user may read (client, organisations, record access); reading only.</li>
  * </ul>
  */
 @Service
@@ -87,6 +92,7 @@ public class CTPortalLookupService
 	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
+	private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 
 	@NonNull private final CTPortalRepository portalRepository;
 	@NonNull private final CTPodAttachments stopAttachments;
@@ -121,7 +127,7 @@ public class CTPortalLookupService
 		{
 			return Optional.empty();
 		}
-		final StopEntries entries = StopEntries.of(getPlanningsOfStop(orderKey), stopAttachments);
+		final StopEntries entries = StopEntries.load(getPlanningsOfStop(orderKey), stopAttachments, attachmentEntryService, false);
 		return entries.youngest(stopKey, CTPodAttachments.DOC_POD)
 				.map(entry -> new ProofOfDelivery(entry.getFilename(), attachmentEntryService.retrieveData(entry.getId())));
 	}
@@ -142,9 +148,9 @@ public class CTPortalLookupService
 		{
 			return ImmutableList.of();
 		}
-		final Map<Integer, I_M_Delivery_Planning> plannings = new LinkedHashMap<>();
-		portalRepository.getPlanningsOfStop(parts.getRunDate(), stopKey).forEach(planning -> plannings.put(planning.getM_Delivery_Planning_ID(), planning));
-		portalRepository.getPlanningsByIds(portalRepository.getPlanningIdsFinallySentAs(stopKey)).forEach(planning -> plannings.putIfAbsent(planning.getM_Delivery_Planning_ID(), planning));
+		final Map<DeliveryPlanningId, I_M_Delivery_Planning> plannings = new LinkedHashMap<>();
+		portalRepository.getPlanningsOfStop(parts.getRunDate(), stopKey).forEach(planning -> plannings.put(idOf(planning), planning));
+		portalRepository.getPlanningsByIds(portalRepository.getPlanningIdsFinallySentAs(stopKey)).forEach(planning -> plannings.putIfAbsent(idOf(planning), planning));
 		return ImmutableList.copyOf(plannings.values());
 	}
 
@@ -167,8 +173,9 @@ public class CTPortalLookupService
 				planning -> OrderId.ofRepoId(planning.getC_Order_ID()));
 		final ImmutableMap<CTTourId, I_CT_Tour> toursById = loadTours(planningsByOrderId.values());
 		final ImmutableSetMultimap<DeliveryPlanningId, CTPortalRepository.SentStop> sentStops = portalRepository.getFinallySentStops(planningsByOrderId.values().stream()
-				.map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
+				.map(CTPortalLookupService::idOf)
 				.collect(ImmutableSet.toImmutableSet()));
+		final StopEntries entries = StopEntries.load(planningsByOrderId.values(), stopAttachments, attachmentEntryService, true);
 
 		final JsonCTPortalLookupResponse.JsonCTPortalLookupResponseBuilder response = JsonCTPortalLookupResponse.builder();
 		for (final I_C_Order order : orders)
@@ -179,7 +186,7 @@ public class CTPortalLookupService
 					.poReference(StringUtils.trimBlankToNull(order.getPOReference()))
 					.externalId(StringUtils.trimBlankToNull(order.getExternalId()))
 					.bpartnerNo(bpartnerBL.getBPartnerValue(BPartnerId.ofRepoId(order.getC_BPartner_ID())))
-					.stops(toStops(plannings, StopEntries.of(plannings, stopAttachments), sentStops, toursById))
+					.stops(toStops(plannings, entries, sentStops, toursById))
 					.build());
 		}
 		return response.build();
@@ -221,11 +228,12 @@ public class CTPortalLookupService
 		final Map<String, String> pastStopKeysAsSent = new LinkedHashMap<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			for (final CTPortalRepository.SentStop sentStop : sentStops.get(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
+			final LocalDate today = SystemTime.asLocalDate(orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(planning.getAD_Org_ID())));
+			for (final CTPortalRepository.SentStop sentStop : sentStops.get(idOf(planning)))
 			{
 				final String sentKey = sentStop.getStopKey();
 				final String upperKey = sentKey.toUpperCase(Locale.ROOT);
-				if (!currentStops.containsKey(upperKey) && wasDriven(sentStop, entries))
+				if (!currentStops.containsKey(upperKey) && wasDriven(sentStop, entries, today))
 				{
 					pastStops.computeIfAbsent(upperKey, key -> new ArrayList<>()).add(planning);
 					pastStopKeysAsSent.putIfAbsent(upperKey, sentKey);
@@ -247,12 +255,21 @@ public class CTPortalLookupService
 		return ImmutableList.copyOf(stops);
 	}
 
-	/** a stop that the order left counts as a delivery of the order only if it was driven: it has a delivery note or a PDF, or the day of its tour is over */
-	private static boolean wasDriven(final CTPortalRepository.SentStop sentStop, final StopEntries entries)
+	/**
+	 * A stop that the order left counts as a delivery of the order only if it was driven: it has a delivery note or a PDF, or the day of its tour is over.
+	 *
+	 * @param today the date in the time zone of the planning's org
+	 */
+	private static boolean wasDriven(final CTPortalRepository.SentStop sentStop, final StopEntries entries, final LocalDate today)
 	{
 		return entries.youngest(sentStop.getStopKey(), CTPodAttachments.DOC_NOTE).isPresent()
 				|| entries.youngest(sentStop.getStopKey(), CTPodAttachments.DOC_POD).isPresent()
-				|| sentStop.getTourDay().isBefore(SystemTime.asLocalDate());
+				|| sentStop.getTourDay().isBefore(today);
+	}
+
+	private static DeliveryPlanningId idOf(final I_M_Delivery_Planning planning)
+	{
+		return DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID());
 	}
 
 	private JsonCTPortalStop toCurrentStop(final List<I_M_Delivery_Planning> plannings, final StopEntries entries, final Map<CTTourId, I_CT_Tour> toursById)
@@ -272,7 +289,7 @@ public class CTPortalLookupService
 				.stopNo(reported.getCT_StopSeqNo() > 0 ? reported.getCT_StopSeqNo() : null)
 				.expectedArrival(toInstant(reported.getCT_ETA_Arrived()))
 				.expectedDone(toInstant(reported.getCT_ETA_Done()))
-				.deliveryNote(entries.readText(stopKey, CTPodAttachments.DOC_NOTE, attachmentEntryService))
+				.deliveryNote(entries.getNoteText(stopKey))
 				.proofOfDeliveryAvailable(entries.youngest(stopKey, CTPodAttachments.DOC_POD).isPresent())
 				.products(toProducts(plannings));
 		if (hasResult)
@@ -285,19 +302,35 @@ public class CTPortalLookupService
 	/** a stop the plannings left: not delivered there; its result is the one of its delivery note */
 	private JsonCTPortalStop toPastStop(final String stopKey, final List<I_M_Delivery_Planning> plannings, final StopEntries entries)
 	{
-		final Optional<AttachmentEntry> note = entries.youngest(stopKey, CTPodAttachments.DOC_NOTE);
+		final AttachmentEntry note = entries.youngest(stopKey, CTPodAttachments.DOC_NOTE).orElse(null);
 		return JsonCTPortalStop.builder()
 				.orderKey(stopKey)
 				.runDate(CTStopKey.parse(stopKey).map(CTStopKey.Parts::getRunDate).orElse(null))
 				.status(JsonCTPortalStopStatus.FAILED)
-				.resultAt(note.map(entry -> entry.getTags().getTagValueOrNull(CTPodAttachments.TAG_EVENT))
-						.map(StringUtils::trimBlankToNull)
-						.map(millis -> Instant.ofEpochMilli(Long.parseLong(millis)))
-						.orElse(null))
-				.deliveryNote(entries.readText(stopKey, CTPodAttachments.DOC_NOTE, attachmentEntryService))
+				.resultAt(note != null ? getEventTime(note) : null)
+				.deliveryNote(entries.getNoteText(stopKey))
 				.proofOfDeliveryAvailable(entries.youngest(stopKey, CTPodAttachments.DOC_POD).isPresent())
 				.products(toProducts(plannings))
 				.build();
+	}
+
+	/** @return the time of the result the note was made of (its {@value CTPodAttachments#TAG_EVENT} tag); {@code null} if the tag is missing or not a number */
+	@Nullable
+	private static Instant getEventTime(@NonNull final AttachmentEntry note)
+	{
+		final String millis = StringUtils.trimBlankToNull(note.getTags().getTagValueOrNull(CTPodAttachments.TAG_EVENT));
+		if (millis == null)
+		{
+			return null;
+		}
+		try
+		{
+			return Instant.ofEpochMilli(Long.parseLong(millis));
+		}
+		catch (final NumberFormatException ex)
+		{
+			return null;
+		}
 	}
 
 	/** the plannings on no stop: the result they still carry is the one of the red stop they came back from */
@@ -362,29 +395,41 @@ public class CTPortalLookupService
 		@NonNull UomId uomId;
 	}
 
-	/** the stop attachments of plannings, loaded with one query per planning */
+	/** the stop attachments of plannings and (if asked for) the texts of their delivery notes, each read with a fixed number of queries */
 	@Value
 	private static class StopEntries
 	{
-		@NonNull ImmutableListMultimap<Integer, AttachmentEntry> entriesByPlanningId;
+		@NonNull ImmutableList<AttachmentEntry> entries;
+		@NonNull ImmutableMap<AttachmentEntryId, byte[]> noteData;
 
-		static StopEntries of(final List<I_M_Delivery_Planning> plannings, final CTPodAttachments stopAttachments)
+		static StopEntries load(
+				final Collection<I_M_Delivery_Planning> plannings,
+				final CTPodAttachments stopAttachments,
+				final AttachmentEntryService attachmentEntryService,
+				final boolean withNoteTexts)
 		{
-			final ImmutableListMultimap.Builder<Integer, AttachmentEntry> entries = ImmutableListMultimap.builder();
-			plannings.forEach(planning -> entries.putAll(planning.getM_Delivery_Planning_ID(), stopAttachments.getAllStopEntries(planning)));
-			return new StopEntries(entries.build());
+			final ImmutableList<AttachmentEntry> entries = ImmutableList.copyOf(stopAttachments.getAllStopEntries(plannings).values());
+			final ImmutableMap<AttachmentEntryId, byte[]> noteData = withNoteTexts
+					? attachmentEntryService.retrieveData(entries.stream()
+							.filter(entry -> entry.getTags().hasTagSetToString(CTPodAttachments.TAG_DOC, CTPodAttachments.DOC_NOTE))
+							.map(AttachmentEntry::getId)
+							.collect(ImmutableSet.toImmutableSet()))
+					: ImmutableMap.of();
+			return new StopEntries(entries, noteData);
 		}
 
 		Optional<AttachmentEntry> youngest(final String stopKey, final String docKind)
 		{
-			return CTPodAttachments.youngestOf(entriesByPlanningId.values(), stopKey, docKind);
+			return CTPodAttachments.youngestOf(entries, stopKey, docKind);
 		}
 
+		/** @return the text of the stop's youngest delivery note */
 		@Nullable
-		String readText(final String stopKey, final String docKind, final AttachmentEntryService attachmentEntryService)
+		String getNoteText(final String stopKey)
 		{
-			return youngest(stopKey, docKind)
-					.map(entry -> new String(attachmentEntryService.retrieveData(entry.getId()), StandardCharsets.UTF_8))
+			return youngest(stopKey, CTPodAttachments.DOC_NOTE)
+					.map(entry -> noteData.get(entry.getId()))
+					.map(content -> new String(content, StandardCharsets.UTF_8))
 					.orElse(null);
 		}
 	}

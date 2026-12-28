@@ -1,4 +1,4 @@
-package de.metas.connecttransport.rest;
+package de.metas.connecttransport.portal.json;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.google.common.collect.ImmutableList;

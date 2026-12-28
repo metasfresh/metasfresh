@@ -139,6 +139,38 @@ public class AD_Role_StepDef
 	}
 
 	/**
+	 * Creates a client+org-level role that may read no organisation: no {@code AD_Role_OrgAccess}, not all organisations, no included role. Records of an
+	 * organisation are invisible to it wherever a query applies the role's access ({@code IQuery#setRequiredAccess}); a valid API token is all it has.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>AD_Role_ID</b> — (required, identifier-ref) alias for cross-step reference; the name is generated from it, unique per run<br>
+	 * @cucumber.depends StepDefData: AD_Role_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And metasfresh contains AD_Roles without organisation access:
+	 *   | AD_Role_ID  |
+	 *   | noOrgAccess |
+	 * </pre>
+	 */
+	@Given("metasfresh contains AD_Roles without organisation access:")
+	public void create_AD_Roles_without_org_access(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable)
+				.setAdditionalRowIdentifierColumnName(I_AD_Role.COLUMNNAME_AD_Role_ID)
+				.forEach(row -> {
+					final I_AD_Role roleRecord = InterfaceWrapperHelper.newInstance(I_AD_Role.class);
+					roleRecord.setAD_Org_ID(OrgId.ANY.getRepoId());
+					roleRecord.setName(row.suggestValueAndName().getName());
+					roleRecord.setUserLevel(TableAccessLevel.ClientPlusOrganization.getUserLevelString());
+					roleRecord.setIsAccessAllOrgs(false);
+					roleRecord.setIsManual(true); // no org access is generated for it
+					InterfaceWrapperHelper.saveRecord(roleRecord);
+					roleTable.putOrReplace(row.getAsIdentifier(I_AD_Role.COLUMNNAME_AD_Role_ID), roleRecord);
+				});
+	}
+
+	/**
 	 * Assigns an existing role to an existing user (creates the {@code AD_User_Roles} link). Idempotent:
 	 * re-running with the same (user, role) pair upserts the existing link rather than adding a duplicate,
 	 * so the step is replay-safe against the same DB.
