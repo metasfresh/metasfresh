@@ -12,6 +12,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.lock.CTLockService;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.send.CTShipperGateway;
 import de.metas.connecttransport.send.CTStopJsonMapper;
 import de.metas.order.OrderId;
@@ -110,6 +111,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -142,7 +145,9 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
-	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "direction", "depotPlaceId", "dropOffPermission", "itemCount", "orderReferences", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID, I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID);
+	/** {@code {pickup:<identifier>}} in an expected {@code orderReference} stands for the reference of that return pickup, {@code R<M_ReturnPickup_ID>} */
+	private static final Pattern PICKUP_PLACEHOLDER = Pattern.compile("^\\{pickup:(.+)}$");
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -167,6 +172,7 @@ public class CT_Send_StepDef
 	@NonNull private final M_Tour_StepDefData tourTable;
 	@NonNull private final ExternalSystem_Config_ScriptedExportConversion_StepDefData scriptedCfgTable;
 	@NonNull private final C_Invoice_Candidate_StepDefData invoiceCandidateTable;
+	@NonNull private final M_ReturnPickup_StepDefData returnPickupTable;
 
 	/** The highest {@code CT_Send_ID} that a "the new sends are" step has already reported. */
 	private int lastReportedSendId = 0;
@@ -183,7 +189,7 @@ public class CT_Send_StepDef
 	/**
 	 * Removes the Connect-Transport state of earlier scenarios (this feature on a re-run, or a failed run), so that the selection of a run
 	 * only sees the records of this scenario: every Connect-Transport shipper loses its gateway, the tours lose their tour type,
-	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Send_Planning} and {@code CT_Send} rows are deleted and
+	 * the delivery plannings that carry CT data and all return pickups are deactivated and forget their {@code CT_Send}, all {@code CT_Send_Planning} and {@code CT_Send} rows are deleted and
 	 * the scripted-export config and drop-off permission sysconfigs are emptied. Put it at the start of the {@code Background}.
 	 *
 	 * @cucumber.stepdef
@@ -228,6 +234,14 @@ public class CT_Send_StepDef
 				.create()
 				.updateDirectly()
 				.addSetColumnValue(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID, null)
+				.execute();
+
+		// a return pickup remembers the CT_Send that keyed it (FK) as well; a pickup of an earlier scenario is never selected again
+		queryBL.createQueryBuilder(I_M_ReturnPickup.class)
+				.create()
+				.updateDirectly()
+				.addSetColumnValue(I_M_ReturnPickup.COLUMNNAME_IsActive, false)
+				.addSetColumnValue(I_M_ReturnPickup.COLUMNNAME_CT_Send_ID, null)
 				.execute();
 
 		queryBL.createQueryBuilder(I_CT_Send_Planning.class).create().deleteDirectly(); // the sends' snapshots reference the sends (FK)
@@ -656,11 +670,16 @@ public class CT_Send_StepDef
 	 * @cucumber.columns
 	 *   <b>stopKey</b> — (optional) expected stop key, with the identifier of the delivery location, see {@link CTStopKeyExpectation}<br>
 	 *   <b>tourType</b> — (optional) expected tour type of the stop ({@code N}, {@code T})<br>
+	 *   <b>direction</b> — (optional) {@code D} delivery or {@code P} return pickup<br>
+	 *   <b>depotPlaceId</b> — (optional) expected place id of the depot; {@code null} = none<br>
+	 *   <b>dropOffPermission</b> — (optional) expected drop-off permission text ({@code Z_ASG}); {@code null} = none<br>
 	 *   <b>itemCount</b> — (optional) expected number of items<br>
-	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order<br>
+	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order,
+	 *   {@code {pickup:<identifier>}} for the reference {@code R<M_ReturnPickup_ID>} of that return pickup<br>
+	 *   <b>M_ReturnPickup_ID</b> — (optional) identifiers of the return pickups of the items, comma separated, in order; {@code null} = no item is a pickup<br>
 	 *   <b>latitude</b>, <b>longitude</b> — (optional) expected coordinates of the delivery address; {@code null} = the stop carries none<br>
 	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
-	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
+	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData, M_ReturnPickup_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Then CT: the upload file of send "hourlyN" has stops:
@@ -688,11 +707,18 @@ public class CT_Send_StepDef
 					.ifPresent(expected -> softly.assertThat(stop.path("stopKey").asText(null)).as(what + "stopKey").isEqualTo(expected));
 			row.getAsOptionalString("tourType")
 					.ifPresent(expected -> softly.assertThat(stop.path("tourType").asText(null)).as(what + "tourType").isEqualTo(expected));
+			row.getAsOptionalString("direction")
+					.ifPresent(expected -> softly.assertThat(stop.path("direction").asText(null)).as(what + "direction").isEqualTo(expected));
+			assertNullableText(softly, what + "depotPlaceId", stop.path("depotPlaceId"), row.getAsOptionalString("depotPlaceId"));
+			assertNullableText(softly, what + "dropOffPermission", stop.path("dropOffPermission"), row.getAsOptionalString("dropOffPermission"));
 			row.getAsOptionalInt("itemCount")
 					.ifPresent(expected -> softly.assertThat(stop.path("items").size()).as(what + "items").isEqualTo(expected));
 			row.getAsOptionalString("orderReferences")
 					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("items"), "orderReference")).as(what + "orderReference of the items")
-							.containsExactlyElementsOf(splitAndResolveOrderDocumentNos(expected)));
+							.containsExactlyElementsOf(splitAndResolveOrderReferences(expected)));
+			row.getAsOptionalString(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
+					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("items"), "returnPickupId")).as(what + "returnPickupId of the items")
+							.containsExactlyElementsOf(resolveReturnPickupIds(expected, stop.path("items").size())));
 			assertCoordinate(softly, what + "latitude", stop.path("latitude"), row.getAsOptionalString("latitude"));
 			assertCoordinate(softly, what + "longitude", stop.path("longitude"), row.getAsOptionalString("longitude"));
 			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
@@ -778,14 +804,44 @@ public class CT_Send_StepDef
 		return texts;
 	}
 
-	private List<String> splitAndResolveOrderDocumentNos(final String commaSeparated)
+	private List<String> splitAndResolveOrderReferences(final String commaSeparated)
 	{
 		final List<String> result = new ArrayList<>();
 		for (final String part : commaSeparated.split(","))
 		{
-			result.add(CTOrderPlaceholders.resolve(part.trim(), orderTable));
+			final Matcher pickupPlaceholder = PICKUP_PLACEHOLDER.matcher(part.trim());
+			result.add(pickupPlaceholder.matches()
+					? "R" + StepDefDataIdentifier.ofString(pickupPlaceholder.group(1)).lookupNotNullIn(returnPickupTable).getM_ReturnPickup_ID()
+					: CTOrderPlaceholders.resolve(part.trim(), orderTable));
 		}
 		return result;
+	}
+
+	/** the ids of the given pickups, in order; {@code null} = no item of the stop is a pickup ({@code itemCount} nulls) */
+	private List<String> resolveReturnPickupIds(final String expected, final int itemCount)
+	{
+		final List<String> result = new ArrayList<>();
+		if (DataTableUtil.isNullPlaceholder(expected))
+		{
+			for (int i = 0; i < itemCount; i++)
+			{
+				result.add(null);
+			}
+			return result;
+		}
+		for (final StepDefDataIdentifier identifier : StepDefDataIdentifier.ofCommaSeparatedString(expected))
+		{
+			result.add(String.valueOf(identifier.lookupNotNullIn(returnPickupTable).getM_ReturnPickup_ID()));
+		}
+		return result;
+	}
+
+	/** {@code null} in the cell asserts that the JSON has no value */
+	private static void assertNullableText(final SoftAssertions softly, final String what, final JsonNode actual, final Optional<String> expected)
+	{
+		expected.ifPresent(expectedText -> softly.assertThat(actual.isMissingNode() || actual.isNull() ? null : actual.asText())
+				.as(what)
+				.isEqualTo(DataTableUtil.nullToken2Null(expectedText)));
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
