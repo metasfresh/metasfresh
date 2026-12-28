@@ -20,6 +20,10 @@ public class JsonCreateShipperRequest
 	// Primitive boolean: an omitted JSON value defaults to false.
 	boolean isApiCarrierAdvise;
 
+	// When true, M_Shipper.IsCreateDeliveryPlanning='Y': a shipment schedule of this shipper gets its delivery planning (async).
+	// Primitive boolean: an omitted JSON value defaults to false.
+	boolean isCreateDeliveryPlanning;
+
 	// DHL-specific config (optional — only needed when gateway=dhl)
 	@Nullable DhlConfig dhlConfig;
 
