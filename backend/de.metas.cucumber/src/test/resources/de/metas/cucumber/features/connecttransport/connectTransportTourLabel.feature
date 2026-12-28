@@ -5,7 +5,7 @@
 Feature: Connect-Transport tour labels - one label per piece, printed at the later of picking start and tour assignment
   ## The labels of a Connect-Transport stop (one per piece, 100 x 50 mm) print by themselves when a picking job for one of its orders has started and
   ## Connect-Transport's tour assignment (tour_assigned) for the stop has arrived, whichever comes later; each label once, archived for its label record
-  ## and queued for the label printer. The mobile UI's job start is tested by e2e/mobile-webui/tests/spec/picking/connectTransportTourLabel.spec.js.
+  ## and queued for the label printer. The picking job is started through the mobile UI's REST endpoint (the mobile UI itself is unchanged).
   ## Run day in all scenarios: Monday 2026-11-23, cut-off 14:30, final send 14:40.
 
   Background:
@@ -118,13 +118,15 @@ Feature: Connect-Transport tour labels - one label per piece, printed at the lat
     When the CT upload of send "finalN" is reported OK
     And CT: the sales order order1 is released for picking without Connect-Transport
     And start picking job for sales order identified by order1
-    Then CT: the sales order order1 has no tour labels
+    Then after not more than 60s, CT: no tour label print is pending
+    And CT: the sales order order1 has no printed tour labels
 
     Given metasfresh has date and time 2026-11-23T15:00:00+01:00[Europe/Berlin]
     When CT: the feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is posted for its stops:
       | FileStop                     | ShipmentSchedule |
       | 20261201-N-1000101-D-0-12345 | schedule1        |
-    Then after not more than 60s, CT: the sales order order1 has 4 tour labels, each printed 1 time
+    Then after not more than 60s, CT: no tour label print is pending
+    And after not more than 60s, CT: the sales order order1 has 4 tour labels, each printed 1 time
 
 
   # ##########################################################################################################################
@@ -154,7 +156,8 @@ Feature: Connect-Transport tour labels - one label per piece, printed at the lat
     When CT: the feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is posted for its stops:
       | FileStop                     | ShipmentSchedule |
       | 20261201-N-1000101-D-0-12345 | schedule1        |
-    Then CT: the sales order order1 has no tour labels
+    Then after not more than 60s, CT: no tour label print is pending
+    And CT: the sales order order1 has no printed tour labels
 
     When start picking job for sales order identified by order1
     Then after not more than 60s, CT: the sales order order1 has 4 tour labels, each printed 1 time
@@ -162,4 +165,5 @@ Feature: Connect-Transport tour labels - one label per piece, printed at the lat
     When CT: the feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is posted for its stops:
       | FileStop                     | ShipmentSchedule |
       | 20261201-N-1000101-D-0-12345 | schedule1        |
-    Then after not more than 60s, CT: the sales order order1 has 4 tour labels, each printed 1 time
+    Then after not more than 60s, CT: no tour label print is pending
+    And after not more than 60s, CT: the sales order order1 has 4 tour labels, each printed 1 time

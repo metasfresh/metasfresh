@@ -1,5 +1,8 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
+import de.metas.async.model.I_C_Queue_PackageProcessor;
+import de.metas.async.model.I_C_Queue_WorkPackage;
+import de.metas.connecttransport.label.async.CTTourLabelPrintWorkpackageProcessor;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.connecttransport.picking.CTPickingReleaseService;
 import de.metas.cucumber.stepdefs.StepDefUtil;
@@ -52,13 +55,39 @@ public class CT_TourLabel_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>{@code
-	 * Then CT: the sales order order1 has no tour labels
+	 * Then CT: the sales order order1 has no printed tour labels
+	 * }</pre>
+	 * Meant after the label print work packages are done: see the step "no tour label print is pending".
+	 */
+	@Then("^CT: the sales order (\\S+) has no printed tour labels$")
+	public void assertNoPrintedLabels(@NonNull final String orderIdentifier)
+	{
+		assertThat(getLabels(orderTable.get(orderIdentifier))).as("printed tour labels of the sales order")
+				.allSatisfy(label -> assertThat(label.getCT_PrintCount()).isZero());
+	}
+
+	/**
+	 * Waits until no tour label print (work package) is waiting or running, so that a following negative assertion cannot pass before a wrong
+	 * print could have happened.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * And after not more than 60s, CT: no tour label print is pending
 	 * }</pre>
 	 */
-	@Then("^CT: the sales order (\\S+) has no tour labels$")
-	public void assertNoLabels(@NonNull final String orderIdentifier)
+	@Then("^after not more than (\\d+)s, CT: no tour label print is pending$")
+	public void assertNoPrintPending(final int timeoutSec) throws InterruptedException
 	{
-		assertThat(getLabels(orderTable.get(orderIdentifier))).as("tour labels of the sales order").isEmpty();
+		StepDefUtil.tryAndWait(timeoutSec, 500, () -> queryBL.createQueryBuilder(I_C_Queue_WorkPackage.class)
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_Processed, false)
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_IsError, false)
+				.addInSubQueryFilter(I_C_Queue_WorkPackage.COLUMNNAME_C_Queue_PackageProcessor_ID, I_C_Queue_PackageProcessor.COLUMNNAME_C_Queue_PackageProcessor_ID,
+						queryBL.createQueryBuilder(I_C_Queue_PackageProcessor.class)
+								.addEqualsFilter(I_C_Queue_PackageProcessor.COLUMNNAME_Classname, CTTourLabelPrintWorkpackageProcessor.class.getName())
+								.create())
+				.create()
+				.count() == 0);
 	}
 
 	/**

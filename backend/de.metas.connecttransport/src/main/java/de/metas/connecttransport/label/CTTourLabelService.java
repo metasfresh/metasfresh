@@ -7,7 +7,6 @@ import com.google.common.collect.Multimaps;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
-import org.adempiere.service.ClientId;
 import de.metas.connecttransport.label.async.CTTourLabelPrintEnqueuer;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.I_CT_TourLabel;
@@ -37,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.service.ClientId;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Order;
@@ -115,6 +115,9 @@ public class CTTourLabelService
 				}
 				else
 				{
+					// the labels exist from the job start on (never printed): the assignment prints them, also if the job is completed by then
+					// own transaction on purpose: called after the job start's commit, no caller transaction to join
+					trxManager.runInNewTrx(() -> ensureLabels(started));
 					getOrderNos(started).forEach(notifier::notifyLabelsWaitForTourAssignment);
 				}
 			}
@@ -140,7 +143,7 @@ public class CTTourLabelService
 			for (final List<I_M_Delivery_Planning> stopPlannings : groupByStop(plannings.stream().filter(CTTourLabelService::isAssigned).collect(ImmutableList.toImmutableList())).values())
 			{
 				final List<I_M_Delivery_Planning> allOfStop = getStopPlannings(stopPlannings.get(0));
-				if (!labelRepository.getScheduleIdsInOpenPickingJob(getScheduleIds(allOfStop)).isEmpty())
+				if (!labelRepository.getScheduleIdsInOpenPickingJob(getScheduleIds(allOfStop)).isEmpty() || hasNeverPrintedLabels(allOfStop))
 				{
 					printEnqueuer.enqueue(stopPlannings.get(0));
 				}
@@ -150,6 +153,14 @@ public class CTTourLabelService
 		{
 			notifyPrintFailed(plannings, ex);
 		}
+	}
+
+	/** Labels created at a job start before the assignment and never printed: that picking belongs to this stop (an earlier delivery's labels were printed). */
+	private boolean hasNeverPrintedLabels(@NonNull final Collection<I_M_Delivery_Planning> plannings)
+	{
+		return labelRepository.getByPlanningIds(plannings.stream().map(CTTourLabelService::planningId).collect(ImmutableSet.toImmutableSet()))
+				.stream()
+				.anyMatch(label -> label.getCT_PrintCount() == 0);
 	}
 
 	private void notifyOutdatedLabels(@NonNull final List<TourAssignment> assignments)
@@ -351,17 +362,32 @@ public class CTTourLabelService
 	{
 		final Instant printTime = SystemTime.asInstant();
 		final Map<String, I_CT_TourLabel> labelsById = labels.stream().collect(Collectors.toMap(I_CT_TourLabel::getDocumentNo, Function.identity()));
+		final Map<DeliveryPlanningId, StopPosition> printedPositions = new HashMap<>();
+		planningRepository.getByIds(labels.stream().map(label -> DeliveryPlanningId.ofRepoId(label.getM_Delivery_Planning_ID())).collect(ImmutableSet.toImmutableSet()))
+				.forEach(planning -> printedPositions.put(planningId(planning), StopPosition.of(planning)));
+
 		for (final CTTourLabelData data : getPrintData(labels, printTime))
 		{
 			printer.print(data);
 
 			final I_CT_TourLabel label = labelsById.get(data.getLabelId());
+			final DeliveryPlanningId planningId = DeliveryPlanningId.ofRepoId(label.getM_Delivery_Planning_ID());
 			// own transaction on purpose: the print is committed already (see above), its mark must not depend on the caller's transaction
-			trxManager.runInNewTrx(() -> {
+			final I_M_Delivery_Planning movedPlanning = trxManager.callInNewTrx(() -> {
+				final I_M_Delivery_Planning planning = planningRepository.getByIds(ImmutableSet.of(planningId)).stream().findFirst().orElse(null);
+				if (planning != null && !StopPosition.of(planning).equals(printedPositions.get(planningId)))
+				{
+					return planning; // moved or re-entered while the label was printed: the label shows the old position, it stays due
+				}
 				label.setCT_PrintCount(label.getCT_PrintCount() + 1);
 				label.setCT_LastPrintedAt(Timestamp.from(printTime));
 				labelRepository.save(label);
+				return null;
 			});
+			if (movedPlanning != null && isAssigned(movedPlanning) && printedPositions.put(planningId, StopPosition.of(movedPlanning)) != null)
+			{
+				notifier.notifyLabelsOutdated(data.getOrderNo(), tourRepository.getById(CTTourId.ofRepoId(movedPlanning.getCT_Tour_ID())).getTourRef(), toStopNo(movedPlanning));
+			}
 		}
 	}
 

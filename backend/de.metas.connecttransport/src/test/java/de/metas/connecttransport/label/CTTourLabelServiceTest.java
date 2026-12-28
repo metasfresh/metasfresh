@@ -9,6 +9,7 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.label.async.CTTourLabelPrintEnqueuer;
 import de.metas.connecttransport.send.CTMasterDataLoader;
 import de.metas.document.sequence.IDocumentNoBuilderFactory;
+import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.X_M_Picking_Job;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
@@ -106,7 +107,7 @@ public class CTTourLabelServiceTest
 		service.onPickingStarted(scheduleIds(planning1));
 
 		Mockito.verifyZeroInteractions(printer);
-		assertThat(allLabels()).isEmpty();
+		assertThat(allLabels()).as("created at the job start, not printed").hasSize(4).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isZero());
 		Mockito.verify(notifier).notifyLabelsWaitForTourAssignment("SO-1");
 
 		// tour_assigned arrives; picking has started for the order
@@ -144,6 +145,38 @@ public class CTTourLabelServiceTest
 		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
 
 		Mockito.verifyZeroInteractions(printer);
+	}
+
+	/** picking started before the assignment and completed before it arrived: the labels still print at the assignment */
+	@Test
+	public void pickingStartedAndCompletedBeforeTheAssignment_labelsPrintAtTheAssignment()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, null, 0, "P-100", "Winterreifen", "2", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
+		service.onPickingStarted(scheduleIds(planning1));
+		completeAllPickingJobs();
+
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		assertThat(printedLabelIds()).hasSize(2);
+	}
+
+	/** the stop moved while its labels were rendered: the labels printed with the old position stay due, the dispatcher is told */
+	@Test
+	public void stopMovedDuringThePrint_labelStaysDue_andOutdatedNotice()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "1", null);
+		Mockito.doAnswer(invocation -> {
+			assign(planning1, tour, 5); // a tour_assigned committed while the label was rendered
+			return null;
+		}).when(printer).print(any());
+
+		service.onPickingStarted(scheduleIds(planning1));
+
+		assertThat(allLabels()).allSatisfy(label -> assertThat(label.getCT_LastPrintedAt()).isNull());
+		Mockito.verify(notifier).notifyLabelsOutdated("SO-1", "T-4711", 50);
 	}
 
 	/** a label printed before a later one fails stays printed, with its label ID; the next print prints only the rest */
@@ -327,6 +360,14 @@ public class CTTourLabelServiceTest
 
 		Mockito.verify(notifier).notifyLabelPrintFailed(Mockito.eq("SO-1"), Mockito.contains("printer config missing"));
 		assertThat(allLabels()).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isZero());
+	}
+
+	private static void completeAllPickingJobs()
+	{
+		Services.get(IQueryBL.class).createQueryBuilder(I_M_Picking_Job.class).create().list(I_M_Picking_Job.class).forEach(job -> {
+			job.setDocStatus(X_M_Picking_Job.DOCSTATUS_Completed);
+			saveRecord(job);
+		});
 	}
 
 	private static void assign(final I_M_Delivery_Planning planning, final I_CT_Tour tour, final int stopSeqNo)
