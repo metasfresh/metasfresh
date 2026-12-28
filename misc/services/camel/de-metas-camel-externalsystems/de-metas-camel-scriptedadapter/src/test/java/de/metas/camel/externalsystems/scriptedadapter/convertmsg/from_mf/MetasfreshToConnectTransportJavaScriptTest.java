@@ -196,8 +196,8 @@ class MetasfreshToConnectTransportJavaScriptTest
 
 		assertThat(first.get(header.indexOf("ITEM_ERP_REF"))).isEqualTo("R4711-10009-90000010-28.12.2026");
 		assertThat(second.get(header.indexOf("ITEM_ERP_REF"))).isEqualTo("R4712-10009-90000011-28.12.2026");
-		assertThat(first.get(header.indexOf("A_ORDER_ERP_REF"))).isEqualTo("R4711/R4712-10009-");
-		assertThat(first.get(header.indexOf("Z_ORDER_ERP_REF"))).isEqualTo("R4711/R4712-10009-");
+		assertThat(first.get(header.indexOf("A_ORDER_ERP_REF"))).isEqualTo("R4711/R4712");
+		assertThat(first.get(header.indexOf("Z_ORDER_ERP_REF"))).isEqualTo("R4711/R4712");
 		assertThat(first.get(header.indexOf("ITEM_DESCRIPTION"))).startsWith("/ R4711 / 2x 90000010");
 		assertThat(String.join("|", first)).doesNotContain("undefined").doesNotContain("null");
 	}

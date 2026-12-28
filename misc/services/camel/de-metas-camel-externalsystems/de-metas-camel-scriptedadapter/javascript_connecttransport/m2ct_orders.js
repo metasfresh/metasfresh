@@ -160,7 +160,8 @@ function itemErpRefId(item) {
 
 function buildRow(stop, item) {
 	var isPickup = stop.direction === 'P';
-	var orderErpRef = stop.orderNos.join('/') + '-' + stop.customerNo + '-';
+	// a delivery: its order numbers and the customer number; a pickup: its pickup numbers (R<id>) only
+	var orderErpRef = isPickup ? stop.orderNos.join('/') : stop.orderNos.join('/') + '-' + stop.customerNo + '-';
 
 	var row = {
 		TOUR_NAME: tourName(stop),
