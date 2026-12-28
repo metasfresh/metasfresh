@@ -133,6 +133,26 @@ public class CTReUploadTest
 		Mockito.verifyZeroInteractions(notifier);
 	}
 
+	/** Only a tour assignment of this run counts: one of another run date or of the other tour type does not refuse the re-upload. */
+	@Test
+	public void notRefused_byATourAssignedOfAnotherRun()
+	{
+		stampFinalSentAt();
+		final I_CT_Send finalSend = newSend();
+		pickingStarted(finallySent(newPlanning(newSchedule(newOrder("ORD-A")), finalSend))); // the next check refuses: proves this one passed
+		final I_M_Delivery_Planning otherRunDate = tourAssigned(newPlanning(newSchedule(newOrder("ORD-B")), finalSend));
+		otherRunDate.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE.minusDays(1)));
+		saveRecord(otherRunDate);
+		final I_M_Delivery_Planning otherTourType = tourAssigned(newPlanning(newSchedule(newOrder("ORD-C")), finalSend));
+		otherTourType.setCT_TourType(X_CT_Send.CT_TOURTYPE_Day);
+		saveRecord(otherTourType);
+
+		assertThatThrownBy(() -> sendService.reUpload(finalDueSend()))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPickingStarted.toAD_Message())
+				.hasMessageNotContaining(CTFinalSendNow.MSG_ReUploadTourAssigned.toAD_Message());
+	}
+
 	@Test
 	public void reUploadError_orderInPicking_noNotice()
 	{

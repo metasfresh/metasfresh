@@ -110,7 +110,7 @@ public class CTSendService
 	 * Re-uploads a finally sent run in an upload file of its own: a final send that ignores the lock and carries every open order of the run
 	 * except those that left it.
 	 *
-	 * @throws AdempiereException if the run has no successful final send yet, once Connect-Transport assigned a tour of the run, or once picking
+	 * @throws AdempiereException if the run has no successful final send yet, while a planning of the run carries a tour assignment of Connect-Transport, or once picking
 	 *                            started for one of its finally sent orders (all checked under the run's lock)
 	 */
 	public CTSendResult reUpload(@NonNull final CTDueSend dueSend)
@@ -402,7 +402,8 @@ public class CTSendService
 
 	/**
 	 * Called under the run's lock. A {@code tour_assigned} comes only for a tour already planned in Connect-Transport, and Connect-Transport
-	 * takes no file that touches a planned tour: once a planning of the run received one, the run is not re-uploaded any more.
+	 * takes no file that touches a planned tour: while a planning of the run carries one ({@code CT_AssignedReceivedAt}), the run is not
+	 * re-uploaded. A planning that leaves its tour or its run forgets it.
 	 *
 	 * @throws AdempiereException {@link CTFinalSendNow#MSG_ReUploadTourAssigned}
 	 */
