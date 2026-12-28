@@ -281,7 +281,11 @@ public class M_ReturnPickup_GoodsReceivedTest
 		rim.setName("Rim");
 		rim.setC_UOM_ID(pieceUom.getC_UOM_ID());
 		saveRecord(rim);
-		final I_M_InOutLine shipmentLine = shipmentLine(-1);
+		final I_C_Order order = newInstance(I_C_Order.class);
+		order.setC_BPartner_ID(customer.getC_BPartner_ID());
+		order.setIsSOTrx(true);
+		saveRecord(order);
+		final I_M_InOutLine shipmentLine = shipmentLine(order.getC_Order_ID());
 		shipmentLine.setM_Product_ID(rim.getM_Product_ID());
 		saveRecord(shipmentLine);
 		final I_M_ReturnPickup pickup = pickup(ReturnPickupStatus.PICKED_UP, true);
@@ -294,6 +298,7 @@ public class M_ReturnPickup_GoodsReceivedTest
 		final I_M_InOut customerReturn = load(pickup.getReturn_InOut_ID(), I_M_InOut.class);
 		assertThat(linesOf(customerReturn).get(0).getM_Product_ID()).isEqualTo(tyre.getM_Product_ID());
 		assertThat(linesOf(customerReturn).get(0).getReturn_Origin_InOutLine_ID()).isLessThanOrEqualTo(0);
+		assertThat(customerReturn.getC_Order_ID()).as("nor at the order of that line").isLessThanOrEqualTo(0);
 	}
 
 	/** a send of a later-delivering run re-keyed the pickup between the decision and the write: refused, the send's state stays */
