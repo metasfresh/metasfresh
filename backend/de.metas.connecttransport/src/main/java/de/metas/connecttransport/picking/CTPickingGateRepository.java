@@ -5,13 +5,16 @@ import de.metas.connecttransport.send.CTShipperGateway;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_Packageable_V;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryFilter;
 import org.adempiere.ad.dao.impl.TypedSqlQueryFilter;
 import org.springframework.stereotype.Repository;
 
+import javax.annotation.Nullable;
 import java.util.Optional;
 import java.util.Set;
 
@@ -26,7 +29,8 @@ import java.util.Set;
  * and Connect-Transport did not report its stop delivered. Schedules of other shippers are released.
  * <p>
  * Repository Tables: M_ShipmentSchedule, M_Shipper, M_Delivery_Planning, CT_Tour, M_Tour_Instance, M_Packageable_V (all read only, in the filter)
- * Repository Cluster: CTPickingGateRepository, CTDeliveryPlanningRepository, CTTourRepository, CTTourInstanceRepository
+ * Repository Cluster: CTPickingGateRepository, CTDeliveryPlanningRepository, CTTourRepository, CTTourInstanceRepository, ShipmentScheduleRepository,
+ * ShipperRepository, DeliveryPlanningRepository (read only, in the filter; core does not name this downstream class by design)
  */
 @Repository
 public class CTPickingGateRepository
@@ -45,7 +49,7 @@ public class CTPickingGateRepository
 			+ " JOIN M_Tour_Instance ct_ti ON ct_ti.M_Tour_Instance_ID = ct_t.M_Tour_Instance_ID"
 			+ " WHERE ct_t.CT_Tour_ID = ct_p.CT_Tour_ID AND ct_ti.CT_FinalSentAt < ct_p.CT_AssignedReceivedAt)))))";
 
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	/** @return the filter on {@code M_Packageable_V} that keeps the rows released for picking */
 	@NonNull
@@ -56,7 +60,7 @@ public class CTPickingGateRepository
 
 	/** @return of the given schedules, the first one (by order, then by ID) that is not released for picking */
 	@NonNull
-	public Optional<I_M_ShipmentSchedule> getFirstNotReleased(@NonNull final Set<ShipmentScheduleId> shipmentScheduleIds)
+	public Optional<NotReleasedSchedule> getFirstNotReleased(@NonNull final Set<ShipmentScheduleId> shipmentScheduleIds)
 	{
 		if (shipmentScheduleIds.isEmpty())
 		{
@@ -68,7 +72,16 @@ public class CTPickingGateRepository
 				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID)
 				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
 				.create()
-				.firstOptional(I_M_ShipmentSchedule.class);
+				.firstOptional(I_M_ShipmentSchedule.class)
+				.map(schedule -> NotReleasedSchedule.of(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()), OrderId.ofRepoIdOrNull(schedule.getC_Order_ID())));
+	}
+
+	/** A schedule that is not released for picking, and its order (if it has one) */
+	@Value(staticConstructor = "of")
+	public static class NotReleasedSchedule
+	{
+		@NonNull ShipmentScheduleId shipmentScheduleId;
+		@Nullable OrderId orderId;
 	}
 
 	private static <T> IQueryFilter<T> releasedForPicking(@NonNull final String shipmentScheduleIdSql, final boolean isNegated)

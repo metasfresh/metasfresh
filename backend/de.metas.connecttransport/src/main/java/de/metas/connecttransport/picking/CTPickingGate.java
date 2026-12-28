@@ -3,7 +3,6 @@ package de.metas.connecttransport.picking;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_Packageable_V;
-import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderBL;
 import de.metas.order.OrderId;
 import de.metas.picking.api.PickingGate;
@@ -27,7 +26,7 @@ public class CTPickingGate implements PickingGate
 {
 	public static final AdMessageKey MSG_OrderNotReleasedForPicking = AdMessageKey.of("de.metas.connecttransport.OrderNotReleasedForPicking");
 
-	private final IOrderBL orderBL = Services.get(IOrderBL.class);
+	@NonNull private final IOrderBL orderBL = Services.get(IOrderBL.class);
 	@NonNull private final CTPickingGateRepository repository;
 
 	@Override
@@ -43,14 +42,14 @@ public class CTPickingGate implements PickingGate
 	@Override
 	public void assertReleasedForPicking(@NonNull final Set<ShipmentScheduleId> shipmentScheduleIds)
 	{
-		final I_M_ShipmentSchedule notReleased = repository.getFirstNotReleased(shipmentScheduleIds).orElse(null);
+		final CTPickingGateRepository.NotReleasedSchedule notReleased = repository.getFirstNotReleased(shipmentScheduleIds).orElse(null);
 		if (notReleased == null)
 		{
 			return;
 		}
 
-		final OrderId orderId = OrderId.ofRepoIdOrNull(notReleased.getC_Order_ID());
-		final String orderDocumentNo = orderId != null ? orderBL.getDocumentNoById(orderId) : String.valueOf(notReleased.getM_ShipmentSchedule_ID());
+		final OrderId orderId = notReleased.getOrderId();
+		final String orderDocumentNo = orderId != null ? orderBL.getDocumentNoById(orderId) : String.valueOf(notReleased.getShipmentScheduleId().getRepoId());
 		throw new AdempiereException(MSG_OrderNotReleasedForPicking, orderDocumentNo).markAsUserValidationError();
 	}
 }
