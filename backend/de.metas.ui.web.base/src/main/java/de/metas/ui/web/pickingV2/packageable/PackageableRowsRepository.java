@@ -121,6 +121,7 @@ final class PackageableRowsRepository
 		final ZonedDateTime zonedDateTime = asZonedDateTime();
 		final PackageableQuery.PackageableQueryBuilder builder = PackageableQuery.builder()
 				.onlyFromSalesOrder(true)
+				.onlyReleasedForPicking(true)
 				.onlyShipmentScheduleIds(onlyShipmentScheduleIds)
 				.salesOrderId(filterVO.getSalesOrderId())
 				.warehouseId(filterVO.getWarehouseId())

@@ -94,6 +94,8 @@ public class PickingJobCreateCommand
 		final ScheduledPackageableList items = getItemsToPick();
 
 		final ShipmentScheduleAndJobScheduleIdSet scheduleIds = items.getScheduleIds();
+		// the list the picker chose from may be older than the picking gates' state
+		shipmentScheduleService.assertReleasedForPicking(scheduleIds.getShipmentScheduleIds());
 		pickingJobLockService.lockSchedules(scheduleIds, request.getPickerId());
 		try
 		{

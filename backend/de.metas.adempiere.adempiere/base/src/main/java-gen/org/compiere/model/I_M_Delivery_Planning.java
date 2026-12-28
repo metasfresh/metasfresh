@@ -475,6 +475,29 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_CT_LastEventAt = "CT_LastEventAt";
 
 	/**
+	 * Set Released for picking without CT.
+	 * Time at which the back office released the order for picking without Connect-Transport.
+	 *
+	 * <br>Type: DateTime
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_PickingReleasedAt (@Nullable java.sql.Timestamp CT_PickingReleasedAt);
+
+	/**
+	 * Get Released for picking without CT.
+	 * Time at which the back office released the order for picking without Connect-Transport.
+	 *
+	 * <br>Type: DateTime
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getCT_PickingReleasedAt();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_PickingReleasedAt = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_PickingReleasedAt", null);
+	String COLUMNNAME_CT_PickingReleasedAt = "CT_PickingReleasedAt";
+
+	/**
 	 * Set CT re-entry from run.
 	 * Run date the order was taken out of by a cancel, a failure or a release;
  no later send of that run (hourly, final, re-upload) carries it. Cleared when a later run includes it.
