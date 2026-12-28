@@ -85,7 +85,7 @@ const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
  */
 const openTourAndReadStops = async ({ page, ctTourId, expectedCount }) =>
   await test.step(`Open tour ${ctTourId} and read its tab Stopps`, async () => {
-    // waits for the rows on the page, not for the tab's response (a response wait can be missed: claude-docs/selectors-and-gotchas.md)
+    // waits for the rows on the page, not for the tab's response, which can arrive before a response listener is registered
     await page.goto(
       `${FRONTEND_BASE_URL}/window/${CT_TOUR_WINDOW_ID}/${ctTourId}`,
     );
@@ -229,8 +229,7 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
 
       await test.step("The waiting-results window opens with its default filter Processed = No", async () => {
         // Read the list the window created by its viewId in the URL (the frontend sets it once the view exists) and then the view
-        // through the web API, rather than catching the creating POST in flight, which can be missed
-        // (claude-docs/selectors-and-gotchas.md; same reading as purchase-cockpit-horizon-jump.spec.js).
+        // through the web API, rather than catching the creating POST in flight, which can complete before a listener is registered.
         const viewIdOf = (url) =>
           new URL(url.toString()).searchParams.get("viewId");
         const previousViewId = viewIdOf(page.url());

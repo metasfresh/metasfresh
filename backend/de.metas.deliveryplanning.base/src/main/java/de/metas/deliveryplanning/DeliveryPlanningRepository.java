@@ -595,12 +595,11 @@ public class DeliveryPlanningRepository
 	}
 
 	/**
-	 * Saves a planning record its caller changed in columns that {@link DeliveryPlanning} does not carry, e.g. the integration state of
-	 * Connect-Transport set by the test data of the frontend-testing masterdata. A change of planning state goes through {@link #updateById}.
+	 * Saves a planning record that was changed in columns {@link DeliveryPlanning} does not carry. A change of planning state goes through {@link #updateById}.
 	 */
 	public void save(@NonNull final I_M_Delivery_Planning record)
 	{
-		InterfaceWrapperHelper.saveRecord(record);
+		saveRecord(record);
 	}
 
 	public Stream<I_M_Delivery_Planning> retrieveForOrderLine(@NonNull final OrderLineId orderLineId)
