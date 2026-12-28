@@ -2,7 +2,9 @@ package de.metas.connecttransport.pickup.process;
 
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupCancelService;
+import de.metas.connecttransport.pickup.ReturnPickupConstants;
 import de.metas.connecttransport.pickup.ReturnPickupId;
+import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.JavaProcess;
@@ -12,7 +14,7 @@ import org.compiere.SpringContextHolder;
 
 /**
  * "Stornieren" in the window "Rückholung": cancels the selected return pickup ({@link ReturnPickupCancelService}). Offered for one selected
- * pickup; the rules are checked when it runs, with a message why it is refused.
+ * open or sent pickup; the rules of a sent one are checked when it runs, with a message why it is refused.
  */
 public class M_ReturnPickup_Cancel extends JavaProcess implements IProcessPrecondition
 {
@@ -28,6 +30,11 @@ public class M_ReturnPickup_Cancel extends JavaProcess implements IProcessPrecon
 		if (!context.isSingleSelection())
 		{
 			return ProcessPreconditionsResolution.rejectBecauseNotSingleSelection();
+		}
+		final ReturnPickupStatus status = ReturnPickupStatus.ofCode(context.getSelectedModel(I_M_ReturnPickup.class).getReturnPickupStatus());
+		if (!ReturnPickupCancelService.isCancellableStatus(status))
+		{
+			return ProcessPreconditionsResolution.rejectWithInternalReason(ReturnPickupConstants.MSG_ReturnPickupNotCancellable);
 		}
 		return ProcessPreconditionsResolution.accept();
 	}

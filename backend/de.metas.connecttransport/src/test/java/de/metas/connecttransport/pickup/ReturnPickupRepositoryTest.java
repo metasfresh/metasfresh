@@ -284,6 +284,19 @@ class ReturnPickupRepositoryTest
 		assertThat(stored.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
 	}
 
+	@Test
+	void markCancelled_reKeyedToAnotherRun_false()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		final CTRun laterRun = CTRun.of(RUN_DATE.plusDays(1), CTTourType.NIGHT, RUN_DATE.plusDays(2));
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, laterRun)).isTrue();
+
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT, RUN)).isFalse();
+		assertSentWith(repository.getById(idOf(pickup)), KEY, laterRun);
+
+		assertThat(repository.markCancelled(idOf(pickup), ReturnPickupStatus.SENT, laterRun)).isTrue();
+	}
+
 	private static void assertSentWith(final I_M_ReturnPickup pickup, final CTStopKey key, final CTRun run)
 	{
 		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());

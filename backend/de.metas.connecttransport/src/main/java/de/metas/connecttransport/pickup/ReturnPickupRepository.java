@@ -338,8 +338,19 @@ public class ReturnPickupRepository
 	/** Cancels the pickup if its stored status is the expected one: status cancelled, key cleared (the next file of its run leaves it out). */
 	public boolean markCancelled(@NonNull final ReturnPickupId id, @NonNull final ReturnPickupStatus expectedStatus)
 	{
+		return markCancelled(id, expectedStatus, null);
+	}
+
+	/**
+	 * Cancels the pickup if its stored status is the expected one and - if given - it is still keyed to the expected run (a send of a
+	 * later-delivering run may have re-keyed it since it was read): status cancelled, key cleared.
+	 */
+	public boolean markCancelled(@NonNull final ReturnPickupId id, @NonNull final ReturnPickupStatus expectedStatus, @Nullable final CTRun expectedRun)
+	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
-		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus()))
+		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
+		if (!expectedStatus.getCode().equals(stored.getReturnPickupStatus())
+				|| (expectedRun != null && (storedRun == null || !storedRun.isSameRun(expectedRun))))
 		{
 			return false;
 		}

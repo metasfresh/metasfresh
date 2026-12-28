@@ -8,6 +8,7 @@ import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTFinalSends;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
@@ -38,8 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * "Stornieren" of a return pickup (decision 13 of the pickup plan): allowed when open, when sent before the final send, and when finally sent
- * but its delivery date passed without a result; refused otherwise.
+ * "Stornieren" of a return pickup: allowed when open, when sent before the final send, and when sent with the final send but its delivery date
+ * passed; refused otherwise.
  */
 public class M_ReturnPickup_CancelTest
 {
@@ -50,6 +51,7 @@ public class M_ReturnPickup_CancelTest
 	private OrgId orgId;
 	private ReturnPickupRepository repository;
 	private CTRunLock runLock;
+	private CTFinalSends finalSends;
 	private ReturnPickupCancelService service;
 
 	@BeforeEach
@@ -59,7 +61,8 @@ public class M_ReturnPickup_CancelTest
 		orgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
 		repository = Mockito.spy(new ReturnPickupRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
-		service = new ReturnPickupCancelService(repository, runLock);
+		finalSends = Mockito.mock(CTFinalSends.class);
+		service = new ReturnPickupCancelService(repository, runLock, finalSends);
 		today(RUN_DATE);
 	}
 
@@ -114,6 +117,61 @@ public class M_ReturnPickup_CancelTest
 		assertThat(pickup.getCT_StopKey()).isNull();
 	}
 
+	/** the pickup's org is far ahead of the system's zone: at 00:30 there it is the day after the delivery date, in the system's zone still the delivery date */
+	@Test
+	public void finallySent_dayAfterDeliveryDateInOrgZone_cancelled()
+	{
+		final I_M_ReturnPickup pickup = sent(true);
+		final ZoneId farAheadZone = ZoneId.of("Pacific/Auckland");
+		pickup.setAD_Org_ID(AdempiereTestHelper.createOrgWithTimeZone(farAheadZone).getRepoId());
+		saveRecord(pickup);
+		SystemTime.setFixedTimeSource(RUN.getDeliveryDate().plusDays(1).atTime(0, 30).atZone(farAheadZone).withZoneSameInstant(ORG_ZONE));
+		assertThat(SystemTime.asLocalDate()).as("the system's date").isEqualTo(RUN.getDeliveryDate());
+
+		service.cancel(idOf(pickup));
+
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.CANCELLED.getCode());
+	}
+
+	/** the final send of its run is pending (or its upload result not yet stored): Connect-Transport may have the file, no later file leaves it out */
+	@Test
+	public void sentWithPendingFinalSend_beforeDeliveryDate_refused()
+	{
+		final I_M_ReturnPickup pickup = sent(false);
+		Mockito.when(finalSends.exists(RUN)).thenReturn(true);
+
+		assertRefused(pickup, ReturnPickupConstants.MSG_ReturnPickupFinallySent);
+	}
+
+	/** a send keyed the open pickup between the decision and the write: the decision is taken again on the new state */
+	@Test
+	public void keyedMeanwhile_decidedAgain_cancelled()
+	{
+		final I_M_ReturnPickup pickup = pickup(ReturnPickupStatus.OPEN);
+		final boolean[] keyed = { false };
+		Mockito.doAnswer(invocation -> {
+			if (!keyed[0])
+			{
+				keyed[0] = true;
+				final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
+				stored.setReturnPickupStatus(ReturnPickupStatus.SENT.getCode());
+				stored.setCT_StopKey("20261123-N-4711-P-0-55500");
+				stored.setCT_RunDate(TimeUtil.asTimestamp(RUN.getRunDate()));
+				stored.setCT_DeliveryDate(TimeUtil.asTimestamp(RUN.getDeliveryDate()));
+				stored.setCT_TourType(RUN.getTourType().getCode());
+				saveRecord(stored);
+			}
+			return invocation.callRealMethod();
+		}).when(repository).markCancelled(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
+
+		service.cancel(idOf(pickup));
+
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.CANCELLED.getCode());
+		assertThat(pickup.getCT_StopKey()).isNull();
+	}
+
 	@Test
 	public void pickedUpReceivedOrCancelled_refused()
 	{
@@ -134,7 +192,7 @@ public class M_ReturnPickup_CancelTest
 		Mockito.verify(runLock).readUnderRunLocksOfRuns(reader.capture(), runsOf.capture());
 		assertThat(runsOf.getValue().apply(reader.getValue().get())).as("the run the pickup is keyed to").containsExactly(RUN);
 		// the decision is taken on the state read under the lock, and the write is the compare-and-set on the stored row
-		Mockito.verify(repository).markCancelled(idOf(pickup), ReturnPickupStatus.SENT);
+		Mockito.verify(repository).markCancelled(idOf(pickup), ReturnPickupStatus.SENT, RUN);
 	}
 
 	/** CT reported it picked up after the cancel read the pickup: the cancel is refused and does not overwrite the new status */
@@ -147,7 +205,7 @@ public class M_ReturnPickup_CancelTest
 			stored.setReturnPickupStatus(ReturnPickupStatus.PICKED_UP.getCode());
 			saveRecord(stored);
 			return invocation.callRealMethod();
-		}).when(repository).markCancelled(ArgumentMatchers.any(), ArgumentMatchers.any());
+		}).when(repository).markCancelled(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
 
 		assertThatThrownBy(() -> service.cancel(idOf(pickup)))
 				.isInstanceOf(AdempiereException.class)
