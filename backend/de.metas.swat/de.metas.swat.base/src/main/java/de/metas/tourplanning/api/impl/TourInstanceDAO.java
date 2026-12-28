@@ -40,6 +40,14 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.organization.OrgId;
+import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourInstanceId;
+import lombok.NonNull;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.util.TimeUtil;
+
+import java.time.LocalDate;
 
 public class TourInstanceDAO implements ITourInstanceDAO
 {
@@ -186,5 +194,17 @@ public class TourInstanceDAO implements ITourInstanceDAO
 				.create()
 				.firstOnly(I_M_Tour_Instance.class);
 
+	}
+
+	@Override
+	@NonNull
+	public TourInstanceId createTourInstance(@NonNull final TourId tourId, @NonNull final LocalDate deliveryDate, @NonNull final OrgId orgId)
+	{
+		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
+		tourInstance.setAD_Org_ID(orgId.getRepoId());
+		tourInstance.setM_Tour_ID(tourId.getRepoId());
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
+		InterfaceWrapperHelper.saveRecord(tourInstance);
+		return TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID());
 	}
 }

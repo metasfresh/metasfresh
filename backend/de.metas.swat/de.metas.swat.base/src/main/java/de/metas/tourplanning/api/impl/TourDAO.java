@@ -25,7 +25,9 @@ import de.metas.util.time.generator.DateSequenceGenerator;
 import de.metas.util.time.generator.Frequency;
 import de.metas.util.time.generator.FrequencyType;
 import de.metas.util.time.generator.IDateShifter;
+import de.metas.organization.OrgId;
 import lombok.NonNull;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
@@ -61,6 +63,17 @@ import static org.adempiere.model.InterfaceWrapperHelper.load;
 public class TourDAO implements ITourDAO
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+	@Override
+	@NonNull
+	public TourId createTour(@NonNull final String name, @NonNull final OrgId orgId)
+	{
+		final I_M_Tour tour = InterfaceWrapperHelper.newInstance(I_M_Tour.class);
+		tour.setAD_Org_ID(orgId.getRepoId());
+		tour.setName(name);
+		InterfaceWrapperHelper.saveRecord(tour);
+		return TourId.ofRepoId(tour.getM_Tour_ID());
+	}
 
 	@Override
 	public I_M_Tour getById(@NonNull final TourId tourId)
