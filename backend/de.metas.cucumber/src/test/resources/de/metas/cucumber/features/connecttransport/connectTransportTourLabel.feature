@@ -78,6 +78,9 @@ Feature: Connect-Transport tour labels - one label per piece, printed at the lat
       | stock_tyreA | stock          | tyreA        | PCE          | 1000     | 0       |
       | stock_tyreB | stock          | tyreB        | PCE          | 1000     | 0       |
     And the inventory identified by stock is completed
+    And after not more than 60s, there are added M_HUs for inventory
+      | M_InventoryLine_ID | M_HU_ID |
+      | stock_tyreA        | huTyreA |
 
     And metasfresh contains ExternalSystem_Config with ScriptedExportConversion
       | ExternalSystem_Config_ID | ExternalSystem_Config_ScriptedExportConversion_ID | AD_Process_OutboundData_ID.Value | TableName |
@@ -96,8 +99,8 @@ Feature: Connect-Transport tour labels - one label per piece, printed at the lat
   # ##########################################################################################################################
 
   @Id:S34380_TC80
-  Scenario: Picking started before the tour assignment: no labels yet; the labels print when tour_assigned arrives
-  _Given an order finally sent and released for picking by hand, so the picker starts its job before Connect-Transport assigned the tour
+  Scenario: Picked before the tour assignment: no labels yet; the labels of all pieces print when tour_assigned arrives
+  _Given an order finally sent and released for picking by hand, so the picker starts its job and picks all 4 pieces before Connect-Transport assigned the tour
   _When Connect-Transport's tour assignment arrives after the job start
   _Then the order's 4 pieces get 4 labels, each printed once
     Given metasfresh contains C_Orders:
@@ -118,6 +121,14 @@ Feature: Connect-Transport tour labels - one label per piece, printed at the lat
     When the CT upload of send "finalN" is reported OK
     And CT: the sales order order1 is released for picking without Connect-Transport
     And start picking job for sales order identified by order1
+    # the 4 pieces are picked before the assignment: the schedule's quantity to deliver drops to 0, the labels count the quantity sent
+    And metasfresh contains M_PickingSlot:
+      | Identifier | PickingSlot | IsDynamic |
+      | ctSlot     | CT-TL-1     | Y         |
+    And scan picking slot identified by ctSlot
+    And pick lines
+      | PickingLine.byProduct | PickFromHU | QtyPicked |
+      | tyreA                 | huTyreA    | 4         |
     Then after not more than 60s, CT: no tour label print is pending
     And CT: the sales order order1 has no printed tour labels
 
