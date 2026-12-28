@@ -1,5 +1,11 @@
 package de.metas.connecttransport.result;
 
+import java.util.Objects;
+import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTDirection;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
+import com.google.common.collect.ImmutableSet;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.util.Services;
@@ -44,6 +50,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 	@NonNull private final CTPendingResultService pendingResultService;
 	@NonNull private final CTIssueReporter issueReporter;
 	@NonNull private final CTShipmentAttachmentService shipmentAttachmentService;
+	@NonNull private final ReturnPickupRepository returnPickupRepository;
 
 	@Override
 	public void attach(@NonNull final String fileName, @NonNull final byte[] content)
@@ -68,6 +75,11 @@ public class CTPodAttacherImpl implements CTPodAttacher
 		}
 
 		final boolean isCustomerSide = keyParts.getDirection().isCustomerSide(nameMatcher.group(1));
+		if (keyParts.getDirection() == CTDirection.PICKUP)
+		{
+			attachToReturnPickups(fileName, content, stopKey, keyParts, isCustomerSide);
+			return;
+		}
 		final String docKind = isCustomerSide ? CTPodAttachments.DOC_POD : CTPodAttachments.DOC_DEPOT_POC;
 
 		final boolean isAttachedToStop = trxManager.callInNewTrx(() -> {
@@ -99,6 +111,40 @@ public class CTPodAttacherImpl implements CTPodAttacher
 			// after the commit: a result that arrived meanwhile has its row committed too (it was written under the same run lock)
 			pendingResultService.applyOfStop(stopKey);
 		}
+	}
+
+	/**
+	 * The customer-side PDF of a pickup stop is the confirmation of the pickup: attached to the stop's return pickups as their proof, under the lock of
+	 * their run. Their result is applied without waiting for it. The depot-side PDF is the delivery of the goods at the depot: kept by the poller only.
+	 */
+	private void attachToReturnPickups(
+			final String fileName,
+			final byte[] content,
+			final String stopKey,
+			final CTStopKey.Parts keyParts,
+			final boolean isCustomerSide)
+	{
+		if (!isCustomerSide)
+		{
+			log.debug("Connect-Transport file {} is the depot leg of pickup stop {}: kept, not the confirmation of the pickup", fileName, stopKey);
+			return;
+		}
+		trxManager.runInNewTrx(() -> {
+			final List<I_M_ReturnPickup> pickups = runLock.readUnderRunLocksOfRuns(
+					() -> returnPickupRepository.getByStopKey(keyParts.getRunDate(), stopKey),
+					read -> read.stream().map(CTRun::ofReturnPickupOrNull).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
+			if (pickups.isEmpty())
+			{
+				issueReporter.report(CTPodAttacherImpl.class, "confirmation " + fileName + " for stop " + stopKey + " has no return pickup");
+				return;
+			}
+			podAttachments.attach(pickups, CTPodAttachments.StopDocument.builder()
+					.stopKey(stopKey)
+					.fileName(fileName)
+					.content(content)
+					.docKind(CTPodAttachments.DOC_POD)
+					.build());
+		});
 	}
 
 	/** The key of the waiting result that names this file, else the one the file name holds */

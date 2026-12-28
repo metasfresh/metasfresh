@@ -54,11 +54,12 @@ public class CTPodAttachments
 	}
 
 	/**
-	 * Attaches the PDF as a document of the kind ({@link #DOC_POD} or {@link #DOC_DEPOT_POC}) to every planning that does not have it yet (same content).
+	 * Attaches the PDF as a document of the kind ({@link #DOC_POD} or {@link #DOC_DEPOT_POC}) to every record of the stop (its delivery plannings, or its
+	 * return pickups) that does not have it yet (same content).
 	 *
-	 * @return false if all plannings had it already
+	 * @return false if all records had it already
 	 */
-	public boolean attach(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final StopDocument document)
+	public boolean attach(@NonNull final Collection<?> plannings, @NonNull final StopDocument document)
 	{
 		final String stopKey = document.getStopKey();
 		final String fileName = document.getFileName();
@@ -67,9 +68,9 @@ public class CTPodAttachments
 		final String sha256 = sha256Of(content);
 
 		// one attachment query per planning: the attachment API queries one record at a time, and a stop has 1-3 plannings
-		final ImmutableList.Builder<I_M_Delivery_Planning> withoutPdf = ImmutableList.builder();
+		final ImmutableList.Builder<Object> withoutPdf = ImmutableList.builder();
 		AttachmentEntry existingEntry = null;
-		for (final I_M_Delivery_Planning planning : plannings)
+		for (final Object planning : plannings)
 		{
 			final AttachmentEntry entry = getEntries(planning, docKind).stream()
 					.filter(candidate -> sha256.equals(candidate.getTags().getTagValueOrNull(TAG_SHA256)))
@@ -85,7 +86,7 @@ public class CTPodAttachments
 			}
 		}
 
-		final List<I_M_Delivery_Planning> toLink = withoutPdf.build();
+		final List<Object> toLink = withoutPdf.build();
 		if (toLink.isEmpty())
 		{
 			return false;

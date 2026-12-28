@@ -1,5 +1,8 @@
 package de.metas.connecttransport.result;
 
+import java.math.BigDecimal;
+import de.metas.connecttransport.pickup.ReturnPickupStatus;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTRunTours;
 import com.google.common.collect.ImmutableList;
@@ -123,7 +126,7 @@ public class CTPodAttacherTest
 				new CTSendRepository(),
 				new ReturnPickupRepository());
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
-		attacher = new CTPodAttacherImpl(runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService);
+		attacher = new CTPodAttacherImpl(runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService, new ReturnPickupRepository());
 	}
 
 	@AfterEach
@@ -998,6 +1001,65 @@ public class CTPodAttacherTest
 				.resultText(text)
 				.pdfFileName("Z_" + key + ".pdf")
 				.build();
+	}
+
+	// ---------------------------------------------------------------- return pickups
+
+	private static final String KEY_PICKUP = "20261201-N-" + LOCATION_1 + "-P-0-12345";
+
+	@Test
+	public void pickupKeyCustomerSide_attachedToPickups()
+	{
+		final I_M_ReturnPickup pickup = sentPickup();
+		final I_M_ReturnPickup sameStop = sentPickup();
+		final I_M_Delivery_Planning delivery = sentPlanning(KEY_1);
+
+		attacher.attach("A_" + KEY_PICKUP + ".pdf", PDF_BYTES);
+
+		for (final I_M_ReturnPickup stopPickup : ImmutableList.of(pickup, sameStop))
+		{
+			assertThat(attachmentService.getByReferencedRecord(stopPickup))
+					.extracting(entry -> entry.getFilename() + " " + entry.getTags().getTagValueOrNull("ct-doc"))
+					.containsExactly("A_" + KEY_PICKUP + ".pdf pod");
+		}
+		assertThat(podEntries(delivery)).as("the delivery of the address does not get it").isEmpty();
+		assertThat(pendingRows()).isEmpty();
+		assertThat(issues()).isEmpty();
+	}
+
+	/** the depot side of a pickup stop is the delivery of the goods at the depot: kept by the poller, not the pickup's confirmation */
+	@Test
+	public void pickupKeyDepotSide_ignoredWithoutIssue()
+	{
+		final I_M_ReturnPickup pickup = sentPickup();
+
+		attacher.attach("Z_" + KEY_PICKUP + ".pdf", PDF_BYTES);
+
+		assertThat(attachmentService.getByReferencedRecord(pickup)).isEmpty();
+		assertThat(issues()).isEmpty();
+	}
+
+	@Test
+	public void pickupKeyWithoutRecord_issue()
+	{
+		attacher.attach("A_" + KEY_PICKUP + ".pdf", PDF_BYTES);
+
+		assertThat(issues()).hasSize(1);
+		assertThat(issues().get(0).getIssueSummary()).contains(KEY_PICKUP).contains("no return pickup");
+	}
+
+	private static I_M_ReturnPickup sentPickup()
+	{
+		final I_M_ReturnPickup pickup = newInstance(I_M_ReturnPickup.class);
+		pickup.setC_BPartner_Location_ID(LOCATION_1);
+		pickup.setQty(BigDecimal.ONE);
+		pickup.setReturnPickupStatus(ReturnPickupStatus.SENT.getCode());
+		pickup.setCT_StopKey(KEY_PICKUP);
+		pickup.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		pickup.setCT_DeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
+		pickup.setCT_TourType(CTTourType.NIGHT.getCode());
+		saveRecord(pickup);
+		return pickup;
 	}
 
 	private List<AttachmentEntry> podEntries(final I_M_Delivery_Planning planning)
