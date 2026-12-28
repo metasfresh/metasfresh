@@ -22,6 +22,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
+import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -125,12 +126,12 @@ public class ReturnPickupRepository
 				.list(I_M_ReturnPickup.class);
 	}
 
-	/** @return the sent pickups keyed for the run (run date and tour type) whose run was not finally sent */
+	/** @return the sent pickups keyed for the run (run date and tour type) whose run was not finally sent, active or not */
 	@NonNull
 	public Stream<I_M_ReturnPickup> streamSentNotFinallySent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
+		// also an inactive one: it is in no file any more, so it must leave the run as well
 		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
-				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_ReturnPickupStatus, ReturnPickupStatus.SENT.getCode())
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_TourType, tourType.getCode())
@@ -174,19 +175,33 @@ public class ReturnPickupRepository
 	}
 
 	/**
-	 * The pickup leaves its run, the caller holds the run's lock: back to open, without key, run date, delivery date, tour type, send and final
-	 * flag, so a later delivery to its address takes it.
+	 * The pickup leaves its run, compare-and-set on the stored row under its row lock: only if it is still sent with the given run, not finally
+	 * sent and - if given - keyed by the given send (a send of a later-delivering run may have re-keyed it since the caller read it). It goes
+	 * back to open, without key, run date, delivery date, tour type and send, so a later delivery to its address takes it.
+	 *
+	 * @return {@code false} if the pickup was left as it is
 	 */
-	public void leaveRun(@NonNull final I_M_ReturnPickup pickup)
+	public boolean leaveRun(@NonNull final ReturnPickupId id, @NonNull final CTRun run, @Nullable final CTSendId keyedBySend)
 	{
-		pickup.setReturnPickupStatus(ReturnPickupStatus.OPEN.getCode());
-		pickup.setCT_StopKey(null);
-		pickup.setCT_RunDate(null);
-		pickup.setCT_DeliveryDate(null);
-		pickup.setCT_TourType(null);
-		pickup.setCT_Send_ID(CTSendId.toRepoId(null));
-		pickup.setIsCT_FinalSent(false);
-		save(pickup);
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		final CTRun storedRun = CTRun.ofReturnPickupOrNull(stored);
+		if (!ReturnPickupStatus.SENT.getCode().equals(stored.getReturnPickupStatus())
+				|| stored.isCT_FinalSent()
+				|| storedRun == null
+				|| !storedRun.isSameRun(run)
+				|| (keyedBySend != null && stored.getCT_Send_ID() != keyedBySend.getRepoId()))
+		{
+			return false;
+		}
+
+		stored.setReturnPickupStatus(ReturnPickupStatus.OPEN.getCode());
+		stored.setCT_StopKey(null);
+		stored.setCT_RunDate(null);
+		stored.setCT_DeliveryDate(null);
+		stored.setCT_TourType(null);
+		stored.setCT_Send_ID(CTSendId.toRepoId(null));
+		save(stored);
+		return true;
 	}
 
 	/** @return {@code true} if a send's snapshot ({@code CT_Send_Planning}) names the pickup, i.e. it was sent at least once */

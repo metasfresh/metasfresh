@@ -11,7 +11,6 @@ import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
-import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.connecttransport.tour.CTTourId;
@@ -276,10 +275,8 @@ public class CTSendService
 				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()) && !planning.isCT_FinalSent()));
 		// the same for the pickups that went with a left-out delivery
 		sendRepository.deleteSnapshotLinesOfPickups(send, pickupIds);
-		returnPickupRepository.getByIds(pickupIds).stream()
-				.filter(pickup -> pickup.getCT_Send_ID() == send.getCT_Send_ID())
-				.filter(pickup -> ReturnPickupStatus.SENT.getCode().equals(pickup.getReturnPickupStatus()) && !pickup.isCT_FinalSent())
-				.forEach(returnPickupRepository::leaveRun);
+		// not if a later send of the run keyed it meanwhile; never a finally sent pickup
+		pickupIds.forEach(pickupId -> returnPickupRepository.leaveRun(pickupId, toDueSend(send).getRun(), ctSendId));
 		send.setCT_StopCount(stopCountInFile);
 		sendRepository.save(send);
 
@@ -783,7 +780,7 @@ public class CTSendService
 			dropped = keyed.filter(pickup -> !sentPickupIds.contains(ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID())))
 					.collect(ImmutableList.toImmutableList());
 		}
-		dropped.forEach(returnPickupRepository::leaveRun);
+		dropped.forEach(pickup -> returnPickupRepository.leaveRun(ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID()), dueSend.getRun(), null));
 	}
 
 	/** The plannings leave the run: they lose all their CT stop fields and their tour; a tour left without a stop is deactivated. */

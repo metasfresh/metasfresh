@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.inout.InOutId;
@@ -187,6 +188,49 @@ class ReturnPickupRepositoryTest
 		assertThat(received.getReturn_InOut_ID()).isEqualTo(4711);
 
 		assertThat(repository.markReceived(idOf(pickup), ReturnPickupStatus.PICKED_UP, customerReturnId)).as("received is final").isFalse();
+	}
+
+	@Test
+	void leaveRun_sentWithThatRun_backToOpenWithoutKey()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+
+		assertThat(repository.leaveRun(idOf(pickup), RUN, null)).isTrue();
+
+		final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
+		assertThat(stored.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
+		assertThat(stored.getCT_StopKey()).isNull();
+		assertThat(stored.getCT_RunDate()).isNull();
+	}
+
+	/** a send of a later-delivering run re-keyed the pickup after the caller read it: the stored row is left as it is */
+	@Test
+	void leaveRun_reKeyedToAnotherRunMeanwhile_false()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		final CTRun laterRun = CTRun.of(RUN_DATE.plusDays(1), CTTourType.NIGHT, RUN_DATE.plusDays(2));
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, laterRun)).isTrue();
+
+		assertThat(repository.leaveRun(idOf(pickup), RUN, null)).isFalse();
+
+		assertSentWith(repository.getById(idOf(pickup)), KEY, laterRun);
+	}
+
+	@Test
+	void leaveRun_finallySentOrOtherSend_false()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+		repository.setSendId(idOf(pickup), CTSendId.ofRepoId(10));
+
+		assertThat(repository.leaveRun(idOf(pickup), RUN, CTSendId.ofRepoId(11))).as("keyed by another send of the run").isFalse();
+
+		final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
+		stored.setIsCT_FinalSent(true);
+		saveRecord(stored);
+		assertThat(repository.leaveRun(idOf(pickup), RUN, null)).as("finally sent").isFalse();
+		assertThat(repository.getById(idOf(pickup)).getCT_StopKey()).isEqualTo(KEY.getAsString());
 	}
 
 	private static void assertSentWith(final I_M_ReturnPickup pickup, final CTStopKey key, final CTRun run)

@@ -51,17 +51,21 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Return pickups in the sends of a run (decisions 8 and 9 of the pickup plan, without the final lock and the re-upload): a pickup goes with a delivery to its
@@ -172,15 +176,15 @@ public class CTSendServicePickupTest
 		assertThat(pickup.getCT_Send_ID()).as("the pickup remembers the send that keyed it").isEqualTo(result.getSendId().getRepoId());
 		assertThat(snapshotRowsOf(pickup))
 				.extracting(I_CT_Send_Planning::getCT_Send_ID, I_CT_Send_Planning::getCT_StopKey, I_CT_Send_Planning::getM_Delivery_Planning_ID)
-				.containsExactly(org.assertj.core.groups.Tuple.tuple(result.getSendId().getRepoId(), pickupKey, 0));
+				.containsExactly(tuple(result.getSendId().getRepoId(), pickupKey, 0));
 		assertThat(new CTSendRepository().existsInSnapshotByStopKey(pickupKey)).as("a result for the pickup key is one metasfresh issued").isTrue();
 		assertThat(sendOf(result).getCT_StopCount()).as("the delivery stop and the pickup stop").isEqualTo(2);
 
 		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
 		assertThat(stops).extracting(stop -> stop.getStopKey().getAsString(), JsonCTStop::getDirection)
 				.containsExactly(
-						org.assertj.core.groups.Tuple.tuple("20261123-N-" + delivery.location.getC_BPartner_Location_ID() + "-D-0-90001", "D"),
-						org.assertj.core.groups.Tuple.tuple(pickupKey, "P"));
+						tuple("20261123-N-" + delivery.location.getC_BPartner_Location_ID() + "-D-0-90001", "D"),
+						tuple(pickupKey, "P"));
 		assertThat(stops.get(1).getItems()).extracting(JsonCTStopItem::getReturnPickupId).containsExactly(pickup.getM_ReturnPickup_ID());
 	}
 
@@ -233,9 +237,110 @@ public class CTSendServicePickupTest
 		saveRecord(delivery.schedule);
 
 		assertThat(service.getStopsJson(result.getSendId())).as("neither the delivery nor the pickup that goes with it").isEmpty();
-		assertThat(snapshotRowsOf(pickup)).as("still in the snapshot until the export removes it").hasSize(1);
+		assertThat(snapshotRowsOf(pickup)).as("the JSON view writes nothing").hasSize(1);
+
+		// the export builds the file: the left-out pickup leaves the snapshot and the run
+		assertThat(service.getFileStopsJson(result.getSendId())).isEmpty();
+		assertThat(snapshotRowsOf(pickup)).isEmpty();
+		assertLeftTheRun(pickup);
+		assertThat(sendOf(result).getCT_StopCount()).isZero();
+	}
+
+	@Test
+	public void fileRebuild_oneOfTwoAddressesQtyZero_onlyItsPickupLeavesTheFile()
+	{
+		final Delivery zeroed = new Delivery();
+		final Delivery other = new Delivery();
+		final I_M_ReturnPickup pickupOfZeroed = pickup(zeroed.location, "2");
+		final I_M_ReturnPickup pickupOfOther = pickup(other.location, "1");
+		final CTSendResult result = service.send(due(false));
+		assertThat(sendOf(result).getCT_StopCount()).isEqualTo(4);
+
+		zeroed.schedule.setQtyToDeliver(BigDecimal.ZERO);
+		saveRecord(zeroed.schedule);
+
+		assertThat(service.getFileStopsJson(result.getSendId()).stream().flatMap(stop -> stop.getItems().stream()).map(JsonCTStopItem::getReturnPickupId).filter(Objects::nonNull))
+				.containsExactly(pickupOfOther.getM_ReturnPickup_ID());
+		assertThat(sendOf(result).getCT_StopCount()).as("the other address's delivery and pickup").isEqualTo(2);
+		assertLeftTheRun(pickupOfZeroed);
+		assertThat(snapshotRowsOf(pickupOfOther)).hasSize(1);
+		refresh(pickupOfOther);
+		assertThat(pickupOfOther.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+	}
+
+	/**
+	 * The pickup was keyed with the depot of the lowest warehouse of its address; if that delivery has nothing to deliver at the export, the pickup
+	 * is not put under the other depot's key (a key metasfresh never stored, so CT's result would match nothing): it leaves the file and the run.
+	 */
+	@Test
+	public void fileRebuild_twoDepots_keyedDepotLeft_pickupNotMovedToOtherDepot()
+	{
+		final I_M_Warehouse secondDepot = newInstance(I_M_Warehouse.class);
+		secondDepot.setValue("DEPOT2");
+		secondDepot.setName("Depot Sued");
+		secondDepot.setCarrierPlaceId("0-90002");
+		secondDepot.setC_Location_ID(newCLocation("Depotweg 2", "55501").getC_Location_ID());
+		saveRecord(secondDepot);
+		final Delivery fromFirstDepot = new Delivery();
+		new Delivery(fromFirstDepot, secondDepot);
+		final I_M_ReturnPickup pickup = pickup(fromFirstDepot.location, "2");
+		final CTSendResult result = service.send(due(false));
 		refresh(pickup);
-		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(pickup.getCT_StopKey()).endsWith("-P-0-90001");
+
+		fromFirstDepot.schedule.setQtyToDeliver(BigDecimal.ZERO);
+		saveRecord(fromFirstDepot.schedule);
+
+		assertThat(service.getFileStopsJson(result.getSendId())).extracting(JsonCTStop::getDirection).containsExactly("D");
+		assertLeftTheRun(pickup);
+	}
+
+	/** Only the sent, not finally sent pickups of the send's run leave it when their address has no delivery in the send. */
+	@Test
+	public void droppedPickups_onlySentNotFinalOfThisRun_backToOpen()
+	{
+		new Delivery();
+		final I_C_BPartner_Location noDeliveryAddress = new Delivery().location;
+		InterfaceWrapperHelper.delete(Services.get(IQueryBL.class).createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Location_ID, noDeliveryAddress.getC_BPartner_Location_ID())
+				.create().firstOnly(I_M_ShipmentSchedule.class));
+		final I_M_ReturnPickup sameRun = sentWith(pickup(noDeliveryAddress, "1"), MON, false);
+		final I_M_ReturnPickup sameRunFinal = sentWith(pickup(noDeliveryAddress, "1"), MON, true);
+		final I_M_ReturnPickup otherRun = sentWith(pickup(noDeliveryAddress, "1"), TUE, false);
+
+		service.send(due(false));
+
+		assertLeftTheRun(sameRun);
+		refresh(sameRunFinal);
+		assertThat(sameRunFinal.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(sameRunFinal.getCT_StopKey()).isEqualTo("key");
+		refresh(otherRun);
+		assertThat(otherRun.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(TimeUtil.asLocalDate(otherRun.getCT_RunDate())).isEqualTo(TUE);
+	}
+
+	private static I_M_ReturnPickup sentWith(final I_M_ReturnPickup pickup, final LocalDate runDate, final boolean finallySent)
+	{
+		pickup.setReturnPickupStatus(ReturnPickupStatus.SENT.getCode());
+		pickup.setCT_StopKey("key");
+		pickup.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		pickup.setCT_DeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1)));
+		pickup.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
+		pickup.setIsCT_FinalSent(finallySent);
+		saveRecord(pickup);
+		return pickup;
+	}
+
+	private static void assertLeftTheRun(final I_M_ReturnPickup pickup)
+	{
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
+		assertThat(pickup.getCT_StopKey()).isNull();
+		assertThat(pickup.getCT_RunDate()).isNull();
+		assertThat(pickup.getCT_DeliveryDate()).isNull();
+		assertThat(pickup.getCT_TourType()).isNull();
+		assertThat(pickup.getCT_Send_ID()).isLessThanOrEqualTo(0);
+		assertThat(pickup.isCT_FinalSent()).isFalse();
 	}
 
 	// ---------------------------------------------------------------- helpers
@@ -247,7 +352,7 @@ public class CTSendServicePickupTest
 				.deliveryDate(TUE)
 				.tourType(CTTourType.NIGHT)
 				.isFinal(isFinal)
-				.slotStart(java.time.Instant.parse("2026-11-23T05:30:00Z"))
+				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
 				.build();
 	}
 
@@ -256,7 +361,7 @@ public class CTSendServicePickupTest
 		return service.getStopsJson(result.getSendId()).stream()
 				.flatMap(stop -> stop.getItems().stream())
 				.map(JsonCTStopItem::getReturnPickupId)
-				.filter(java.util.Objects::nonNull)
+				.filter(Objects::nonNull)
 				.collect(Collectors.toList());
 	}
 
@@ -324,16 +429,32 @@ public class CTSendServicePickupTest
 	/** an open order line of 4 tyres for today's Nachttour, to an address on an every-day customer Nachttour */
 	private class Delivery
 	{
-		final I_C_BPartner_Location location = newInstance(I_C_BPartner_Location.class);
+		final I_C_BPartner_Location location;
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 
 		Delivery()
 		{
-			final I_C_Location cLocation = newCLocation("Musterstrasse 5", "12345");
-			location.setC_BPartner_ID(bpartner.getC_BPartner_ID());
-			location.setC_Location_ID(cLocation.getC_Location_ID());
-			saveRecord(location);
-			CTTourMasterTestHelper.replaceEveryDayTour(new ArrayList<I_M_TourVersionLine>(), location, X_CT_Send.CT_TOURTYPE_Night);
+			this(null, warehouse);
+		}
+
+		/** @param sameAddressAs a delivery to the same address, from another depot; {@code null}: a new address */
+		Delivery(@Nullable final Delivery sameAddressAs, final I_M_Warehouse depot)
+		{
+			final I_C_Location cLocation;
+			if (sameAddressAs == null)
+			{
+				cLocation = newCLocation("Musterstrasse 5", "12345");
+				location = newInstance(I_C_BPartner_Location.class);
+				location.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+				location.setC_Location_ID(cLocation.getC_Location_ID());
+				saveRecord(location);
+				CTTourMasterTestHelper.replaceEveryDayTour(new ArrayList<I_M_TourVersionLine>(), location, X_CT_Send.CT_TOURTYPE_Night);
+			}
+			else
+			{
+				location = sameAddressAs.location;
+				cLocation = InterfaceWrapperHelper.load(location.getC_Location_ID(), I_C_Location.class);
+			}
 
 			final I_C_Order order = newInstance(I_C_Order.class);
 			order.setAD_Org_ID(orgId.getRepoId());
@@ -351,7 +472,7 @@ public class CTSendServicePickupTest
 			schedule.setC_OrderLine_ID(orderLine.getC_OrderLine_ID());
 			schedule.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			schedule.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
-			schedule.setM_Warehouse_ID(warehouse.getM_Warehouse_ID());
+			schedule.setM_Warehouse_ID(depot.getM_Warehouse_ID());
 			schedule.setM_Product_ID(product.getM_Product_ID());
 			schedule.setM_Shipper_ID(ctShipper.getM_Shipper_ID());
 			schedule.setDeliveryDate(TimeUtil.asTimestamp(MON.atTime(8, 0).atZone(ORG_ZONE)));

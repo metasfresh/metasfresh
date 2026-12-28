@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
@@ -68,24 +69,28 @@ public class CTPickupSelector
 	}
 
 	/**
-	 * For the file of a send, rebuilt at its export: the given pickups of the send's snapshot go into the file only while their address has a
-	 * delivery stop in it.
+	 * For the file of a send, rebuilt at its export: the given pickups of the send's snapshot go into the file only while a delivery stop to their
+	 * address from the depot they were keyed with is in it. Under another depot's key CT's result would match no key metasfresh stored, so such a
+	 * pickup is left out (and leaves the run; the next send keys it with the depot then delivering).
 	 *
-	 * @return one line per given pickup at an address of the given delivery stops, in pickup id order
+	 * @return one line per given pickup that goes into the file, in pickup id order, each with the key the pickup was sent with
 	 */
 	public List<CTScheduleLine> getLinesOfFile(
 			@NonNull final List<I_M_ReturnPickup> pickupsOfSnapshot,
 			@NonNull final CTDueSend dueSend,
 			@NonNull final List<CTStop> deliveryStops)
 	{
-		final Map<Integer, CTStop> deliveryStopByLocation = deliveryStopByLocation(deliveryStops);
-		return toLines(
-				pickupsOfSnapshot.stream()
-						.filter(pickup -> deliveryStopByLocation.containsKey(pickup.getC_BPartner_Location_ID()))
-						.sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID))
-						.collect(ImmutableList.toImmutableList()),
-				deliveryStopByLocation,
-				dueSend);
+		final ImmutableList.Builder<CTScheduleLine> lines = ImmutableList.builder();
+		for (final I_M_ReturnPickup pickup : pickupsOfSnapshot.stream().sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID)).collect(ImmutableList.toImmutableList()))
+		{
+			deliveryStops.stream()
+					.filter(stop -> stop.getDirection() == CTDirection.DELIVERY && stop.getBpartnerLocationId().getRepoId() == pickup.getC_BPartner_Location_ID())
+					.map(stop -> toLines(ImmutableList.of(pickup), ImmutableMap.of(pickup.getC_BPartner_Location_ID(), stop), dueSend).get(0))
+					.filter(line -> CTStopBuilder.keyOf(line).getAsString().equalsIgnoreCase(pickup.getCT_StopKey()))
+					.findFirst()
+					.ifPresent(lines::add);
+		}
+		return lines.build();
 	}
 
 	/** with two depots for one address: the stop of the lowest {@code M_Warehouse_ID} */
