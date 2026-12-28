@@ -2,8 +2,9 @@ import { expect } from '@playwright/test';
 import { test } from '../../playwright.config';
 import { allure } from 'allure-playwright';
 import { FRONTEND_BASE_URL, FAST_ACTION_TIMEOUT, newUnique, SLOW_ACTION_TIMEOUT } from '../utils/common';
-import { assertRecordIsValid, getRecordData, getValidationStatus } from '../utils/WebAPIValidation';
+import { assertRecordIsValid, getFieldLabelFromLayout, getRecordData, getValidationStatus, getWindowLayout } from '../utils/WebAPIValidation';
 import { Backend } from '../utils/Backend';
+import { recordRejectedSaveReasons } from '../utils/ContractWindowHelpers';
 import { LoginPage } from '../utils/pages/LoginPage';
 import { loginWithMasterdataUser } from '../utils/LoginHelper';
 import { columnTextsByFieldName, exportRecordsToExcel, fetchViewGridFieldNames, readXlsx } from '../utils/ExcelParser';
@@ -35,6 +36,10 @@ import * as fs from 'node:fs';
  * 9. Switching transport away and back (LOCAL_FILE <-> SFTP) leaves no foreign transport values behind
  * 10. Switching HTTP + Basic -> SFTP + PASSWORD keeps the password, because both configurations show it
  * 11. The LOCAL_FILE field labels render in German and in English
+ * 12. AuthType=FormToken -> response timeout and upload settings (file name pattern, charset) shown; file upload and array
+ *     fan-out hidden; the content type stays offered but starts empty; the token is mandatory; switching the saved endpoint
+ *     back shows the flags again, clears the timeout and the upload settings and keeps a chosen content type; an unknown upload charset is
+ *     refused on save with the translated message (German and English)
  */
 
 const EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID = 541967;
@@ -862,6 +867,269 @@ they cannot see is the only thing the clearing exists to prevent.
     expect(emptyish(sshKeyRecord.fieldsByName.Password.value), 'the password must be cleared once the window stops showing it').toBe(true);
 
     await saveStill(page, 'endpoint-window-switched-SFTP-to-ssh-key.png');
+  });
+});
+
+/** Tick an unticked checkbox field the way a user does (click on its box); waits for the PATCH. */
+async function tickCheckbox(page, fieldName) {
+  const checkbox = page.locator(`.form-field-${fieldName} input[type="checkbox"]`);
+  await commitField(page, fieldName, () => page.locator(`.form-field-${fieldName} label.input-checkbox`).click());
+  await expect(checkbox, `${fieldName} is ticked`).toBeChecked();
+}
+
+/** The fields an HTTP endpoint offers for every authentication type but FormToken. */
+const NOT_OFFERED_FOR_FORM_TOKEN = ['IsFileUpload', 'IsArrayFanOut'];
+
+/** The fields an HTTP endpoint offers for FormToken only: the response timeout and the settings of the uploaded file. */
+const OFFERED_FOR_FORM_TOKEN_ONLY = ['FormTokenReadTimeoutSec', 'HttpFilenamePattern', 'HttpCharset'];
+
+async function expectAuthTypeFields(page, { formToken }) {
+  for (const fieldName of OFFERED_FOR_FORM_TOKEN_ONLY) {
+    const field = page.locator(`.form-field-${fieldName}`);
+    if (formToken) {
+      await expect(field, `${fieldName} is offered for FormToken`).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+    } else {
+      await expect(field, `${fieldName} is offered for FormToken only`).toBeHidden({ timeout: SLOW_ACTION_TIMEOUT });
+    }
+  }
+  for (const fieldName of NOT_OFFERED_FOR_FORM_TOKEN) {
+    const field = page.locator(`.form-field-${fieldName}`);
+    if (formToken) {
+      await expect(field, `${fieldName} is not offered for FormToken`).toBeHidden({ timeout: SLOW_ACTION_TIMEOUT });
+    } else {
+      await expect(field, `${fieldName} is offered`).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+    }
+  }
+  // the token itself is sent by both authentication types this scenario switches between, and both have a content type
+  // (of the request body, or under FormToken of the uploaded file)
+  await expect(page.locator('.form-field-AuthToken')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+  await expect(page.locator('.form-field-ContentType')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+}
+
+/** The input of the content type dropdown: it shows the caption of the chosen value, and nothing when none is chosen. */
+function contentTypeInput(page) {
+  return page.locator('.form-field-ContentType input');
+}
+
+/** The start of the refusal of the upload charset "no-such-charset" (AD_Message 546129), per login language */
+const UNKNOWN_CHARSET_REFUSAL = {
+  de_DE: 'Upload-Zeichensatz "no-such-charset" ist kein Zeichensatz, in dem dieses System schreiben kann',
+  en_US: 'Upload charset "no-such-charset" is no charset this system can write in',
+};
+
+const FORM_TOKEN_CASES = [
+  { language: 'de_DE', label: 'German' },
+  { language: 'en_US', label: 'English' },
+];
+
+test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
+  // the caption check below is about a desktop screen: at the default 1280 px most captions of this column are cut off
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  FORM_TOKEN_CASES.forEach(({ language, label }) => {
+    test(`switching to FormToken and back shows and hides its fields, and saves (${label})`, async ({ page }) => {
+      allure.epic('E0292: EDI');
+      allure.tag('F00380: ExternalSystem Scripted-Import-Processor');
+      allure.tag('F00380');
+      allure.story('AuthType FormToken display and mandatory logic');
+      allure.severity('critical');
+
+      allure.description(`
+## ExternalSystem_Endpoint — AuthType=FormToken (${label})
+
+0. On a new endpoint (content type application/json) tick array fan-out and file upload, then choose FormToken -> the content
+   type is empty at once, before the first save; saved with both flags unticked and no content type; choosing Basic fills in
+   application/json, choosing FormToken again empties it and it is not saved
+1. Save an HTTP + Basic endpoint with content type application/xml, choose FormToken (content type empty, not saved) and Basic
+   again -> application/xml is shown and stays stored
+   Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout or upload settings
+2. Switch to FormToken -> response timeout and upload settings shown; file upload and array fan-out hidden and reset; the content
+   type emptied (empty = text/plain)
+3. Remove the token -> the endpoint is invalid; type it again, a timeout and the upload settings (file name pattern, charset,
+   content type text/csv) -> saved; the unknown charset "no-such-charset" is refused on save with the translated message;
+   choosing SFTP and HTTP again before saving keeps text/csv
+4. Switch back to Token -> the hidden flags are back, the timeout and the upload settings are gone and cleared, the content type
+   text/csv is kept
+      `);
+
+      test.setTimeout(240000);
+
+      const masterdata = await Backend.createMasterdata({
+        request: { login: { user: { language } } },
+      });
+      await LoginPage.goto();
+      await LoginPage.login(masterdata.login.user);
+      await LoginPage.expectLoggedIn();
+
+      await test.step('A flag ticked on a new endpoint before FormToken is chosen is not kept', async () => {
+        await openNewEndpoint(page);
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await tickCheckbox(page, 'IsArrayFanOut');
+        await tickCheckbox(page, 'IsFileUpload');
+        // the new record starts at the column default, the content type of a JSON request body
+        await expect(contentTypeInput(page), 'a new HTTP endpoint shows the content type default').toHaveValue(/application\/json/);
+        await selectListValue(page, 'AuthType', 'FormToken');
+        // before the first save (endpoint URL, method and token are still missing): no content type was chosen for the file
+        await expect(contentTypeInput(page), 'choosing FormToken empties the content type at once').toHaveValue('');
+        await selectListValue(page, 'OutboundHttpMethod', 'POST');
+        await fillTextField(page, 'HttpEndPoint', 'https://example.com/api/upload');
+        await fillTextField(page, 'AuthToken', 'new-record-token');
+        const newRecordId = await savedRecordId(page);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, newRecordId, 'after saving the new FormToken endpoint');
+        const fields = (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), newRecordId)).fieldsByName;
+        expect(fields.IsArrayFanOut.value, 'the hidden array fan-out flag must not be saved ticked').toBe(false);
+        expect(fields.IsFileUpload.value, 'the hidden file-upload flag must not be saved ticked').toBe(false);
+        expect(emptyish(fields.ContentType.value), 'a new FormToken endpoint has no content type (the upload sends text/plain)').toBe(true);
+
+        // Basic (not saved: user name and password are missing) needs a content type, so the window fills in the default; choosing
+        // FormToken again takes it away, and the endpoint is saved without one
+        await selectListValue(page, 'AuthType', 'Basic');
+        await expect(contentTypeInput(page), 'Basic gets the content type default').toHaveValue(/application\/json/);
+        await selectListValue(page, 'AuthType', 'FormToken');
+        await expect(contentTypeInput(page), 'choosing FormToken again empties the default filled in meanwhile').toHaveValue('');
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, newRecordId, 'after choosing Basic and FormToken again');
+        await page.reload();
+        const fieldsAfterBasic = (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), newRecordId)).fieldsByName;
+        expect(fieldsAfterBasic.AuthType.value.key).toBe('FormToken');
+        expect(emptyish(fieldsAfterBasic.ContentType.value), 'the FormToken endpoint is saved without the default filled in meanwhile').toBe(true);
+      });
+
+      await test.step('A Basic endpoint taken to FormToken and back before saving keeps its content type', async () => {
+        await openNewEndpoint(page);
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await selectListValue(page, 'AuthType', 'Basic');
+        await selectListValue(page, 'OutboundHttpMethod', 'POST');
+        await fillTextField(page, 'HttpEndPoint', 'https://example.com/api/xml');
+        await fillTextField(page, 'LoginUsername', 'basic-user');
+        await fillPasswordField(page, 'basic-secret');
+        await selectListValue(page, 'ContentType', 'application/xml');
+        const basicRecordId = await savedRecordId(page);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, basicRecordId, 'after saving the Basic endpoint');
+        await expectStoredColumnValue('the Basic endpoint stores its content type', {
+          tableName: 'ExternalSystem_Endpoint', recordId: basicRecordId, columnName: 'ContentType', expectedValue: 'application/xml',
+        });
+
+        // FormToken is not saved (the token is missing); going back to Basic gives the stored content type back, not the default
+        await selectListValue(page, 'AuthType', 'FormToken');
+        await expect(contentTypeInput(page), 'choosing FormToken empties the content type').toHaveValue('');
+        await selectListValue(page, 'AuthType', 'Basic');
+        await expect(contentTypeInput(page), 'back on Basic, the stored content type is shown again').toHaveValue(/application\/xml/);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, basicRecordId, 'after choosing FormToken and Basic again');
+        await expectStoredColumnValue('the Basic endpoint still stores its content type', {
+          tableName: 'ExternalSystem_Endpoint', recordId: basicRecordId, columnName: 'ContentType', expectedValue: 'application/xml',
+        });
+      });
+
+      let recordId;
+      await test.step('Save an HTTP + Token endpoint with file upload and array fan-out', async () => {
+        await openNewEndpoint(page);
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await selectListValue(page, 'AuthType', 'Token');
+        await selectListValue(page, 'OutboundHttpMethod', 'POST');
+        await fillTextField(page, 'HttpEndPoint', 'https://example.com/api/upload?output=json');
+        await fillTextField(page, 'AuthToken', 'first-token');
+        await tickCheckbox(page, 'IsFileUpload');
+        await tickCheckbox(page, 'IsArrayFanOut');
+        recordId = await savedRecordId(page);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after saving the HTTP + Token endpoint');
+        await expectAuthTypeFields(page, { formToken: false });
+      });
+
+      const getFields = async () => (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), recordId)).fieldsByName;
+
+      await test.step('Switch to FormToken', async () => {
+        await selectListValue(page, 'AuthType', 'FormToken');
+        await expectAuthTypeFields(page, { formToken: true });
+        await expect(contentTypeInput(page), 'switching to FormToken empties the content type of the request body').toHaveValue('');
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after switching to FormToken');
+
+        await page.reload();
+        await expectAuthTypeFields(page, { formToken: true });
+        const fields = await getFields();
+        expect(fields.IsFileUpload.value, 'the hidden file-upload flag is reset').toBe(false);
+        expect(fields.IsArrayFanOut.value, 'the hidden array fan-out flag is reset').toBe(false);
+        expect(emptyish(fields.ContentType.value), 'the content type of the request body is no content type of the file').toBe(true);
+      });
+
+      await test.step('The token is mandatory', async () => {
+        const token = page.locator('.form-field-AuthToken input[type="text"]');
+        await fillFieldLocator(page, 'AuthToken', token, '');
+        const status = await getValidationStatus(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), recordId);
+        expect(status.valid, `a FormToken endpoint without token must be invalid: ${JSON.stringify(status)}`).toBe(false);
+        expect(status.missingFields.map((missing) => missing.field)).toContain('AuthToken');
+      });
+
+      await test.step('Type the token and a response timeout, save', async () => {
+        await fillTextField(page, 'AuthToken', 'form-token');
+        await fillNumericField(page, 'FormTokenReadTimeoutSec', '120');
+        await fillTextField(page, 'HttpFilenamePattern', 'orders_{recordid}_{timestamp}.txt');
+
+        // a charset this system cannot write in is refused when it is saved, with the translated message
+        const rejectedSaves = recordRejectedSaveReasons(page, EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID);
+        await fillTextField(page, 'HttpCharset', 'no-such-charset');
+        await rejectedSaves.stop();
+        expect(rejectedSaves.reasons, 'saving an unknown upload charset is refused, with the translated message').toContainEqual(
+          expect.stringContaining(UNKNOWN_CHARSET_REFUSAL[language])
+        );
+
+        await fillTextField(page, 'HttpCharset', 'windows-1252');
+        await selectListValue(page, 'ContentType', 'text/csv');
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after saving the FormToken endpoint');
+        for (const [columnName, expectedValue] of [
+          ['HttpFilenamePattern', 'orders_{recordid}_{timestamp}.txt'],
+          ['HttpCharset', 'windows-1252'],
+          ['ContentType', 'text/csv'],
+        ]) {
+          await expectStoredColumnValue(`the FormToken endpoint stores ${columnName}`, {
+            tableName: 'ExternalSystem_Endpoint', recordId, columnName, expectedValue,
+          });
+        }
+
+        await page.reload();
+        await expect(page.locator('.form-field-FormTokenReadTimeoutSec input')).toHaveValue('120', { timeout: SLOW_ACTION_TIMEOUT });
+        await expectStoredColumnValue('the FormToken endpoint stores the token', {
+          tableName: 'ExternalSystem_Endpoint', recordId, columnName: 'AuthToken', expectedValue: 'form-token',
+        });
+
+        const timeoutLabel = page.locator('.form-field-FormTokenReadTimeoutSec label.form-control-label');
+        // the expected caption comes from the window layout in the login language, not from a literal
+        const timeoutCaption = getFieldLabelFromLayout(await getWindowLayout(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), 'FormTokenReadTimeoutSec');
+        expect(timeoutCaption, 'the timeout field must be part of the window layout').toBeTruthy();
+        await expect(timeoutLabel).toHaveText(timeoutCaption);
+        expect(
+          await timeoutLabel.evaluate((element) => element.scrollWidth <= element.clientWidth),
+          'the timeout caption must not be cut off'
+        ).toBe(true);
+        await saveStill(page, `endpoint-window-FormToken-${language}.png`);
+      });
+
+      await test.step('Choosing SFTP and HTTP again before saving keeps the content type of the file', async () => {
+        // SFTP without host, user and path is not saved; choosing HTTP again is no switch to FormToken
+        await selectListValue(page, 'TransportType', 'SFTP');
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await expect(contentTypeInput(page), 'the content type chosen for the file is still shown').toHaveValue(/text\/csv/);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after choosing SFTP and HTTP again');
+        await expectStoredColumnValue('the FormToken endpoint still stores its content type', {
+          tableName: 'ExternalSystem_Endpoint', recordId, columnName: 'ContentType', expectedValue: 'text/csv',
+        });
+      });
+
+      await test.step('Switch back to Token', async () => {
+        await selectListValue(page, 'AuthType', 'Token');
+        await expectAuthTypeFields(page, { formToken: false });
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after switching back to Token');
+
+        await page.reload();
+        await expectAuthTypeFields(page, { formToken: false });
+        const fields = await getFields();
+        expect(fields.AuthType.value.key).toBe('Token');
+        expect(emptyish(fields.FormTokenReadTimeoutSec.value), 'the hidden timeout is cleared').toBe(true);
+        expect(emptyish(fields.HttpFilenamePattern.value), 'the hidden file name pattern is cleared').toBe(true);
+        expect(emptyish(fields.HttpCharset.value), 'the hidden charset is cleared').toBe(true);
+        expect(fields.ContentType.value.key, 'a content type chosen for the file is kept').toBe('text/csv');
+        await saveStill(page, `endpoint-window-FormToken-switched-back-to-Token-${language}.png`);
+      });
+    });
   });
 });
 

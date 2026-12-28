@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSortedSet;
+import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import lombok.NonNull;
@@ -44,6 +45,12 @@ public class CTRunLock
 	public void lockById(@NonNull final TourInstanceId tourInstanceId)
 	{
 		tourInstanceRepository.lockForNoKeyUpdate(tourInstanceId);
+	}
+
+	/** Locks the run the given send belongs to; see {@link #lockById}. */
+	public void lockRunOf(@NonNull final I_CT_Send send)
+	{
+		lockById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
 	}
 
 	/**

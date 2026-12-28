@@ -1,14 +1,13 @@
 package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
-import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -54,6 +53,7 @@ public class CTReUploadTest
 
 	private CTNotifier notifier;
 	private CTSendService sendService;
+	private CTUploadResultService uploadResults;
 	private I_M_Tour_Instance tourInstance;
 
 	@BeforeEach
@@ -67,7 +67,9 @@ public class CTReUploadTest
 		SystemTime.setFixedTimeSource(NOW.atZone(ZONE));
 
 		notifier = Mockito.mock(CTNotifier.class);
-		sendService = new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
+		final CTSendTestServices services = CTSendTestServices.builder().notifier(notifier).build();
+		uploadResults = services.newUploadResultService();
+		sendService = services.newSendService(uploadResults);
 
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
 		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
@@ -116,7 +118,7 @@ public class CTReUploadTest
 		final I_CT_Send reUpload = newSend();
 		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), reUpload));
 
-		sendService.markFileError(reUpload, "SFTP down");
+		uploadResults.markFileError(reUpload, "SFTP down");
 
 		Mockito.verify(notifier).notifyUploadFailed(ArgumentMatchers.argThat(send -> send.getCT_Send_ID() == reUpload.getCT_Send_ID()));
 		Mockito.verifyNoMoreInteractions(notifier);
@@ -128,9 +130,13 @@ public class CTReUploadTest
 		final I_CT_Send finalSend = newSend();
 		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), finalSend));
 
-		sendService.markFileSuccess(finalSend);
+		uploadResults.markFileSuccess(finalSend);
 
-		Mockito.verifyZeroInteractions(notifier);
+		// only the positive "final send imported" notice: nothing about picking
+		Mockito.verify(notifier).notifyFinalImported(ArgumentMatchers.any());
+		// the final send went through: its retried rejections are forgotten (no notice)
+		Mockito.verify(notifier).forgetRetriedRejectionsOfFinalSend(ArgumentMatchers.any());
+		Mockito.verifyNoMoreInteractions(notifier);
 		refresh(tourInstance);
 		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
 	}
@@ -147,12 +153,16 @@ public class CTReUploadTest
 		// "send final now" keyed the planning last, so the planning is in its file
 		final I_M_Delivery_Planning planning = newPlanning(newSchedule(newOrder("ORD-A")), sendFinalNow);
 
-		sendService.markFileSuccess(automaticFinal);
+		uploadResults.markFileSuccess(automaticFinal);
 		pickingStarted(planning);
 		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZONE));
-		sendService.markFileSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
+		uploadResults.markFileSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
 
-		Mockito.verifyZeroInteractions(notifier);
+		// each file that was imported notifies "final send imported"; nothing about picking
+		Mockito.verify(notifier, Mockito.times(2)).notifyFinalImported(ArgumentMatchers.any());
+		// each final send that went through forgets its retried rejections (no notice)
+		Mockito.verify(notifier, Mockito.times(2)).forgetRetriedRejectionsOfFinalSend(ArgumentMatchers.any());
+		Mockito.verifyNoMoreInteractions(notifier);
 		refresh(tourInstance);
 		refresh(planning);
 		assertThat(tourInstance.getCT_FinalSentAt()).as("set by the first success only").isEqualTo(Timestamp.from(NOW));
@@ -167,7 +177,7 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = newFinalSendNow();
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, true))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
 	}
@@ -218,7 +228,7 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isTrue();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, true))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPickingStarted.toAD_Message())
 				.hasMessageContaining("ORD-A");
@@ -235,9 +245,28 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, true))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
+	}
+
+	/**
+	 * Connect-Transport takes no file that touches a tour once its planning has begun: the dispatcher confirms that it has not, and the re-upload
+	 * does not run without that confirmation (checked before any other refusal, nothing is sent).
+	 */
+	@Test
+	public void refusedWithoutReUploadConfirmation()
+	{
+		stampFinalSentAt();
+		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+		Mockito.when(calendar.getDeliveryDate(RUN_DATE, CTTourType.NIGHT)).thenReturn(RUN_DATE.plusDays(1));
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
+		final int sendCountBefore = sendCount();
+
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, false))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPlanningNotConfirmed.toAD_Message());
+		assertThat(sendCount()).as("nothing sent").isEqualTo(sendCountBefore);
 	}
 
 	/**
@@ -280,6 +309,7 @@ public class CTReUploadTest
 		send.setDeliveryDate(TimeUtil.asTimestamp(DELIVERY_DATE));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		send.setIsCT_Final(true);
+		send.setCT_StopCount(1); // an uploaded file has data rows; a file without any is not uploaded
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		saveRecord(send);
 		return send;
