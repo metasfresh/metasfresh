@@ -145,7 +145,7 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
-	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "direction", "depotPlaceId", "dropOffPermission", "itemCount", "orderReferences", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID, I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "direction", "depotPlaceId", "dropOffPermission", "itemCount", "orderReferences", "orderNos", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID, I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID);
 	/** {@code {pickup:<identifier>}} in an expected {@code orderReference} stands for the reference of that return pickup, {@code R<M_ReturnPickup_ID>} */
 	private static final Pattern PICKUP_PLACEHOLDER = Pattern.compile("^\\{pickup:(.+)}$");
 
@@ -676,6 +676,8 @@ public class CT_Send_StepDef
 	 *   <b>itemCount</b> — (optional) expected number of items<br>
 	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order,
 	 *   {@code {pickup:<identifier>}} for the reference {@code R<M_ReturnPickup_ID>} of that return pickup<br>
+	 *   <b>orderNos</b> — (optional) expected order numbers of the stop, comma separated, with the placeholders of {@code orderReferences}
+	 *   (a pickup stop has {@code R<M_ReturnPickup_ID>})<br>
 	 *   <b>M_ReturnPickup_ID</b> — (optional) identifiers of the return pickups of the items, comma separated, in order; {@code null} = no item is a pickup<br>
 	 *   <b>latitude</b>, <b>longitude</b> — (optional) expected coordinates of the delivery address; {@code null} = the stop carries none<br>
 	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
@@ -715,6 +717,9 @@ public class CT_Send_StepDef
 					.ifPresent(expected -> softly.assertThat(stop.path("items").size()).as(what + "items").isEqualTo(expected));
 			row.getAsOptionalString("orderReferences")
 					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("items"), "orderReference")).as(what + "orderReference of the items")
+							.containsExactlyElementsOf(splitAndResolveOrderReferences(expected)));
+			row.getAsOptionalString("orderNos")
+					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("orderNos"), null)).as(what + "orderNos")
 							.containsExactlyElementsOf(splitAndResolveOrderReferences(expected)));
 			row.getAsOptionalString(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
 					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("items"), "returnPickupId")).as(what + "returnPickupId of the items")

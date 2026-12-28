@@ -1725,9 +1725,14 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | hourlyN    | N           | N          | P             | 2            |
       | hourlyT    | T           | N          | P             | 0            |
     And CT: the upload file of send "hourlyN" has stops:
-      | stopKey                             | direction | latitude  | longitude | depotPlaceId | dropOffPermission  | itemCount | orderReferences | M_ReturnPickup_ID | C_Order_ID |
-      | 20261123-N-pickupLocation-D-0-55500 | D         | 50.110922 | 8.682127  | 0-55500      | Abstellgenehmigung | 1         | {order:order1}  | null              | order1     |
-      | 20261123-N-pickupLocation-P-0-55500 | P         | 50.110922 | 8.682127  | 0-55500      | null               | 1         | {pickup:pickup1} | pickup1          |            |
+      | stopKey                             | direction | latitude  | longitude | depotPlaceId | dropOffPermission  | itemCount | orderReferences  | orderNos         | M_ReturnPickup_ID | C_Order_ID |
+      | 20261123-N-pickupLocation-D-0-55500 | D         | 50.110922 | 8.682127  | 0-55500      | Abstellgenehmigung | 1         | {order:order1}   |                  | null              | order1     |
+      | 20261123-N-pickupLocation-P-0-55500 | P         | 50.110922 | 8.682127  | 0-55500      | null               | 1         | {pickup:pickup1} | {pickup:pickup1} | pickup1           |            |
+    # the pickup counts its weight (2 x 12 kg), but no space
+    And CT: the outbound JSON of send "hourlyN" has stops:
+      | stopKey                             | weightKg | space | itemCount |
+      | 20261123-N-pickupLocation-D-0-55500 | 48.00    | 4     | 1         |
+      | 20261123-N-pickupLocation-P-0-55500 | 24.00    | 0     | 1         |
     And CT: validate M_ReturnPickup:
       | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey                          | CT_RunDate | CT_TourType | IsCT_FinalSent |
       | pickup1           | S                  | 20261123-N-pickupLocation-P-0-55500 | 2026-11-23 | N           | N              |
@@ -1792,9 +1797,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
   @Id:S34380_TC63
   Scenario: When the delivery leaves the run before the final send, its return pickup leaves the next file with it and is open again
-  _Given an order and a return pickup at the same address, both in the 07:30 file
-  _When the order is voided and the 08:30 slot is due
-  _Then the next file has neither stop, and the pickup is open again without a stop key
+  _Given an order and a return pickup at the same address, and an order to another address, all in the 07:30 file
+  _When the order at the pickup's address is voided and the 08:30 slot is due
+  _Then the next file has the other order only, neither the voided order nor the pickup, and the pickup is open again without a stop key
     Given metasfresh contains C_BPartner_Locations:
       | Identifier     | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1      | Postal | City       | Latitude  | Longitude |
       | pickupLocation | customer                 | 4000000000063 | false               | false               | Rueckweg 7    | 22222  | Rueckstadt | 50.110922 | 8.682127  |
@@ -1804,13 +1809,17 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | pickupLocation                        | depot                         |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
     And metasfresh contains C_OrderLines:
       | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
       | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
     And the order identified by order1 is completed
+    And the order identified by order2 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
       | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
       | schedule_order1 | line_order1               | N             |
+      | schedule_order2 | line_order2               | N             |
     And CT: metasfresh contains M_ReturnPickups:
       | Identifier | C_BPartner_ID | C_BPartner_Location_ID | M_Product_ID | Qty |
       | pickup1    | customer      | pickupLocation         | tyreA        | 1   |
@@ -1818,7 +1827,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When CT: the scheduler ticks at 2026-11-23T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
-      | firstN     | N           | N          | P             | 2            |
+      | firstN     | N           | N          | P             | 3            |
       | firstT     | T           | N          | P             | 0            |
     And CT: validate M_ReturnPickup:
       | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey                          |
@@ -1831,8 +1840,11 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
-      | secondN    | N           | N          | P             | 0            |
+      | secondN    | N           | N          | P             | 1            |
       | secondT    | T           | N          | P             | 0            |
+    And CT: the upload file of send "secondN" has stops:
+      | stopKey                       | direction | M_ReturnPickup_ID | C_Order_ID |
+      | 20261123-N-location-D-0-55500 | D         | null              | order2     |
     And CT: validate M_ReturnPickup:
       | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey | CT_RunDate | CT_TourType | IsCT_FinalSent |
       | pickup1           | O                  | null       | null       | null        | N              |
@@ -1881,3 +1893,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                             | direction | M_ReturnPickup_ID | C_Order_ID |
       | 20261123-N-pickupLocation-D-0-55500 | D         | null              | order1     |
       | 20261123-N-pickupLocation-P-0-55500 | P         | pickup1           |            |
+    When the CT upload of send "reUploadN" is reported OK
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey                          | IsCT_FinalSent |
+      | pickup1           | S                  | 20261123-N-pickupLocation-P-0-55500 | Y              |
