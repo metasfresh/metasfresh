@@ -6,7 +6,11 @@ import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.label.async.CTTourLabelPrintEnqueuer;
 import de.metas.connecttransport.send.CTMasterDataLoader;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
@@ -22,11 +26,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 
@@ -47,10 +53,19 @@ public class CTTourLabelServiceTest
 	private I_C_Order order1;
 	private I_C_Order order2;
 
+	/** a service whose stop prints run right away (the work package of the enqueuer, without a queue) */
 	static CTTourLabelService newService(final CTTourLabelPrinter printer, final CTNotifier notifier, final CTPickingStartedChecker pickingStartedChecker)
 	{
-		return new CTTourLabelService(new CTTourLabelRepository(), new CTDeliveryPlanningRepository(), new CTTourRepository(), printer, notifier, pickingStartedChecker,
-				CTMasterDataLoader.newInstanceForUnitTesting());
+		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
+		final CTTourLabelPrintEnqueuer printEnqueuer = Mockito.mock(CTTourLabelPrintEnqueuer.class);
+		final CTTourLabelService service = new CTTourLabelService(new CTTourLabelRepository(), planningRepository, new CTTourRepository(), printer, notifier, pickingStartedChecker,
+				CTMasterDataLoader.newInstanceForUnitTesting(), new CTRunLock(new CTTourInstanceRepository(), planningRepository), printEnqueuer);
+		Mockito.doAnswer(invocation -> {
+			final I_M_Delivery_Planning planningOfStop = invocation.getArgument(0);
+			service.printDueLabelsOfStop(DeliveryPlanningId.ofRepoId(planningOfStop.getM_Delivery_Planning_ID()));
+			return null;
+		}).when(printEnqueuer).enqueue(any());
+		return service;
 	}
 
 	@BeforeEach
@@ -132,6 +147,24 @@ public class CTTourLabelServiceTest
 		assertThat(allLabels()).hasSize(4).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isEqualTo(1));
 	}
 
+	/** labels due again (their planning left its tour and was assigned anew) print again, with their label IDs */
+	@Test
+	public void labelsDueAgain_printAgain_withTheSameIds()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		final List<String> firstPrint = printedLabelIds();
+		allLabels().forEach(label -> {
+			label.setCT_LastPrintedAt(null); // what leaving the tour does
+			saveRecord(label);
+		});
+
+		service.onPickingStarted(scheduleIds(planning1));
+
+		assertThat(printedLabelIds()).containsExactlyElementsOf(ImmutableList.<String>builder().addAll(firstPrint).addAll(firstPrint).build());
+		assertThat(allLabels()).allSatisfy(label -> assertThat(label.getCT_PrintCount()).isEqualTo(2));
+	}
+
 	@Test
 	public void newerAssignmentMovingAPrintedStop_labelsOutdatedNotice()
 	{
@@ -188,16 +221,28 @@ public class CTTourLabelServiceTest
 				.isEqualTo(label.getC_OrderLine_ID() == planning1.getC_OrderLine_ID() ? 2 : 1));
 	}
 
+	/** labels exist for orders whose stop has a tour assignment (also after a failed automatic print, which left no label rows) */
 	@Test
-	public void hasLabels_onceTheStopIsPrinted()
+	public void hasLabels_onceTheStopHasATourAssignment()
 	{
-		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "1", null);
-		assertThat(service.hasLabels(OrderId.ofRepoId(order1.getC_Order_ID()))).isFalse();
-
-		service.onPickingStarted(scheduleIds(planning1));
+		testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "1", null);
+		testData.planning(order2, 10, "20270118-N-0002", null, 0, "P-200", "Felge", "1", null);
 
 		assertThat(service.hasLabels(OrderId.ofRepoId(order1.getC_Order_ID()))).isTrue();
 		assertThat(service.hasLabels(OrderId.ofRepoId(order2.getC_Order_ID()))).isFalse();
+	}
+
+	@Test
+	public void reprintOrder_afterAFailedAutomaticPrint_printsTheLabels()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+		Mockito.doThrow(new RuntimeException("printer config missing")).when(printer).print(any());
+		service.onPickingStarted(scheduleIds(planning1));
+		Mockito.reset(printer);
+
+		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null);
+
+		assertThat(printedLabelIds()).hasSize(2);
 	}
 
 	/** a planning whose quantity went down keeps the labels of its former pieces, they are not reprinted */
@@ -206,7 +251,7 @@ public class CTTourLabelServiceTest
 	{
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
 		service.onPickingStarted(scheduleIds(planning1));
-		planning1.setPlannedLoadedQuantity(new java.math.BigDecimal("2"));
+		planning1.setPlannedLoadedQuantity(new BigDecimal("2"));
 		saveRecord(planning1);
 
 		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null);
@@ -235,7 +280,7 @@ public class CTTourLabelServiceTest
 		service.onPickingStarted(scheduleIds(planning1));
 		final String labelId = printedLabelIds().get(0);
 
-		org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order2.getC_Order_ID()), labelId))
+		assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order2.getC_Order_ID()), labelId))
 				.hasMessageContaining(CTTourLabelService.MSG_LabelNotOfOrder.toAD_Message());
 	}
 

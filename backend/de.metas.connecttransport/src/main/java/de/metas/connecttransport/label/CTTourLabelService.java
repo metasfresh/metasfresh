@@ -7,6 +7,7 @@ import com.google.common.collect.Multimaps;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.label.async.CTTourLabelPrintEnqueuer;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.I_CT_TourLabel;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -14,6 +15,7 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTMasterDataLoader;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRecordsById;
+import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopJsonMapper;
 import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
@@ -29,6 +31,7 @@ import de.metas.product.ProductId;
 import de.metas.uom.UomId;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
@@ -68,8 +71,10 @@ import java.util.stream.Collectors;
  * label shows is read anew at every print (the tour and stop number as of the last tour assignment).
  * <p>
  * The labels of a stop print by themselves at the later of the start of a picking job for one of its orders ({@link #onPickingStarted}) and the
- * arrival of the stop's tour assignment ({@link #onTourAssigned}); each label once. The back office prints all labels of a tour
- * ({@link #printTour}) and reprints the labels of an order or one label ({@link #reprintOrder}).
+ * arrival of the stop's tour assignment ({@link #onTourAssigned}); each label once, or once more after the stop left its tour and came back
+ * (labels "due" = not printed since, {@code CT_LastPrintedAt} empty). That print runs asynchronously, one work package per stop
+ * ({@link CTTourLabelPrintEnqueuer}, {@link #printDueLabelsOfStop}). The back office prints all labels of a tour ({@link #printTour}) and
+ * reprints the labels of an order or one label ({@link #reprintOrder}).
  */
 @Service
 @RequiredArgsConstructor
@@ -88,6 +93,8 @@ public class CTTourLabelService
 	@NonNull private final CTNotifier notifier;
 	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTMasterDataLoader masterDataLoader;
+	@NonNull private final CTRunLock runLock;
+	@NonNull private final CTTourLabelPrintEnqueuer printEnqueuer;
 
 	// ------------------------------------------------------------------ triggers
 
@@ -98,16 +105,24 @@ public class CTTourLabelService
 	public void onPickingStarted(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
 	{
 		final Collection<I_M_Delivery_Planning> plannings = planningRepository.getCurrentPlannings(scheduleIds, CTMasterDataLoader.MAX_IDS_PER_QUERY).values();
-		for (final List<I_M_Delivery_Planning> started : groupByStop(plannings).values())
+		try
 		{
-			if (isAssigned(started.get(0)))
+			for (final List<I_M_Delivery_Planning> started : groupByStop(plannings).values())
 			{
-				printUnprintedLabelsOfStop(started.get(0));
+				final I_M_Delivery_Planning assigned = started.stream().filter(CTTourLabelService::isAssigned).findFirst().orElse(null);
+				if (assigned != null)
+				{
+					printEnqueuer.enqueue(assigned);
+				}
+				else
+				{
+					getOrderNos(started).forEach(notifier::notifyLabelsWaitForTourAssignment);
+				}
 			}
-			else
-			{
-				getOrderNos(started).forEach(notifier::notifyLabelsWaitForTourAssignment);
-			}
+		}
+		catch (final Exception ex)
+		{
+			notifyPrintFailed(plannings, ex);
 		}
 	}
 
@@ -118,20 +133,23 @@ public class CTTourLabelService
 	 */
 	public void onTourAssigned(@NonNull final List<TourAssignment> assignments)
 	{
-		notifyOutdatedLabels(assignments);
-
-		final List<I_M_Delivery_Planning> assigned = assignments.stream()
-				.map(TourAssignment::getPlanning)
-				.filter(CTTourLabelService::isAssigned)
-				.collect(ImmutableList.toImmutableList());
-		for (final List<I_M_Delivery_Planning> stopPlannings : groupByStop(assigned).values())
+		final List<I_M_Delivery_Planning> plannings = assignments.stream().map(TourAssignment::getPlanning).collect(ImmutableList.toImmutableList());
+		try
 		{
-			final List<I_M_Delivery_Planning> allOfStop = getStopPlannings(stopPlannings.get(0));
-			final Set<ShipmentScheduleId> inPicking = pickingStartedChecker.getScheduleIdsInPicking(getScheduleIds(allOfStop));
-			if (!inPicking.isEmpty())
+			notifyOutdatedLabels(assignments);
+
+			for (final List<I_M_Delivery_Planning> stopPlannings : groupByStop(plannings.stream().filter(CTTourLabelService::isAssigned).collect(ImmutableList.toImmutableList())).values())
 			{
-				printUnprintedLabelsOfStop(stopPlannings.get(0));
+				final List<I_M_Delivery_Planning> allOfStop = getStopPlannings(stopPlannings.get(0));
+				if (!pickingStartedChecker.getScheduleIdsInPicking(getScheduleIds(allOfStop)).isEmpty())
+				{
+					printEnqueuer.enqueue(stopPlannings.get(0));
+				}
 			}
+		}
+		catch (final Exception ex)
+		{
+			notifyPrintFailed(plannings, ex);
 		}
 	}
 
@@ -145,16 +163,16 @@ public class CTTourLabelService
 			return;
 		}
 
-		final Set<Integer> printedPlanningIds = labelRepository.getByPlanningIds(moved.stream().map(assignment -> planningId(assignment.getPlanning())).collect(ImmutableSet.toImmutableSet()))
+		final Set<DeliveryPlanningId> printedPlanningIds = labelRepository.getByPlanningIds(moved.stream().map(assignment -> planningId(assignment.getPlanning())).collect(ImmutableSet.toImmutableSet()))
 				.stream()
-				.filter(label -> label.getCT_PrintCount() > 0)
-				.map(I_CT_TourLabel::getM_Delivery_Planning_ID)
+				.filter(label -> label.getCT_LastPrintedAt() != null)
+				.map(label -> DeliveryPlanningId.ofRepoId(label.getM_Delivery_Planning_ID()))
 				.collect(ImmutableSet.toImmutableSet());
 		final Map<String, TourAssignment> movedPrintedByOrderNo = new LinkedHashMap<>();
 		final CTRecordsById<OrderId, I_C_Order> orders = masterDataLoader.getOrdersByIds(moved.stream().map(assignment -> OrderId.ofRepoId(assignment.getPlanning().getC_Order_ID())).collect(ImmutableSet.toImmutableSet()));
 		for (final TourAssignment assignment : moved)
 		{
-			if (printedPlanningIds.contains(assignment.getPlanning().getM_Delivery_Planning_ID()))
+			if (printedPlanningIds.contains(planningId(assignment.getPlanning())))
 			{
 				movedPrintedByOrderNo.putIfAbsent(orders.get(OrderId.ofRepoId(assignment.getPlanning().getC_Order_ID())).getDocumentNo(), assignment);
 			}
@@ -165,22 +183,47 @@ public class CTTourLabelService
 		});
 	}
 
-	/** Prints the labels of the planning's stop that were never printed; a failure is notified (an automatic print has no user to tell). */
-	private void printUnprintedLabelsOfStop(@NonNull final I_M_Delivery_Planning planningOfStop)
+	/**
+	 * Prints the due labels (not printed since) of the stop of the given planning, creating the missing ones; called by the work package of
+	 * {@link CTTourLabelPrintEnqueuer}. The stop's plannings are read under the lock of their run, so two prints of one stop do not overlap; a
+	 * failure is notified (an automatic print has no user to tell) and nothing of that print is kept.
+	 */
+	public void printDueLabelsOfStop(@NonNull final DeliveryPlanningId planningId)
 	{
-		final List<I_M_Delivery_Planning> stopPlannings = getStopPlannings(planningOfStop).stream()
-				.filter(CTTourLabelService::isAssigned)
-				.collect(ImmutableList.toImmutableList());
+		final I_M_Delivery_Planning planningOfStop = planningRepository.getByIds(ImmutableSet.of(planningId)).stream().findFirst().orElse(null);
+		if (planningOfStop == null || !isAssigned(planningOfStop))
+		{
+			return; // deleted, or left its tour meanwhile: printed with its next stop
+		}
+
+		final List<I_M_Delivery_Planning> stopPlannings = new ArrayList<>();
 		try
 		{
-			trxManager.runInNewTrx(() -> print(ensureLabels(stopPlannings).stream()
-					.filter(label -> label.getCT_PrintCount() == 0)
-					.collect(ImmutableList.toImmutableList())));
+			trxManager.runInNewTrx(() -> {
+				stopPlannings.addAll(runLock.readStopPlanningsUnderRunLocks(TimeUtil.asLocalDate(planningOfStop.getCT_RunDate()), Objects.requireNonNull(planningOfStop.getCT_StopKey())));
+				print(ensureLabels(stopPlannings.stream().filter(CTTourLabelService::isAssigned).collect(ImmutableList.toImmutableList()))
+						.stream()
+						.filter(label -> label.getCT_LastPrintedAt() == null)
+						.collect(ImmutableList.toImmutableList()));
+			});
 		}
 		catch (final Exception ex)
 		{
-			final String error = AdempiereException.extractMessage(ex);
-			getOrderNos(stopPlannings).forEach(orderNo -> notifier.notifyLabelPrintFailed(orderNo, error));
+			notifyPrintFailed(stopPlannings.isEmpty() ? ImmutableList.of(planningOfStop) : stopPlannings, ex);
+		}
+	}
+
+	/** Never throws: the trigger itself (job start, import of the assignment) is done. */
+	private void notifyPrintFailed(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final Exception ex)
+	{
+		final String error = AdempiereException.extractMessage(ex);
+		try
+		{
+			getOrderNos(plannings).forEach(orderNo -> notifier.notifyLabelPrintFailed(orderNo, error));
+		}
+		catch (final Exception notifyEx)
+		{
+			notifier.notifyLabelPrintFailed("-", error);
 		}
 	}
 
@@ -201,8 +244,8 @@ public class CTTourLabelService
 	}
 
 	/**
-	 * Reprints the labels of the order with their label IDs, or only the one with the given label ID. Only labels already printed once are
-	 * reprinted, and only while their stop has a tour assignment.
+	 * Prints the labels of the order's current pieces whose stop has a tour assignment, with their label IDs (labels missing after a failed
+	 * automatic print are created), or only the one with the given label ID.
 	 */
 	public void reprintOrder(@NonNull final OrderId orderId, @Nullable final String labelId)
 	{
@@ -222,22 +265,18 @@ public class CTTourLabelService
 		print(labels);
 	}
 
-	/** @return {@code true} if the order has tour labels that can be reprinted */
+	/** @return {@code true} if the order has pieces on a stop with a tour assignment, i.e. tour labels to (re)print */
 	public boolean hasLabels(@NonNull final OrderId orderId)
 	{
-		return !getCurrentLabels(orderId).isEmpty();
+		return planningRepository.getByOrderId(orderId).stream().anyMatch(planning -> isAssigned(planning) && getPieces(planning) > 0);
 	}
 
-	/** The labels of the order's current pieces whose stop has a tour assignment, by planning and piece no. */
+	/** The labels of the order's current pieces whose stop has a tour assignment (missing ones are created), by planning and piece no. */
 	private List<I_CT_TourLabel> getCurrentLabels(@NonNull final OrderId orderId)
 	{
-		final Map<Integer, I_M_Delivery_Planning> plannings = planningRepository.getByOrderId(orderId).stream()
+		return ensureLabels(planningRepository.getByOrderId(orderId).stream()
 				.filter(CTTourLabelService::isAssigned)
-				.collect(Collectors.toMap(I_M_Delivery_Planning::getM_Delivery_Planning_ID, Function.identity()));
-		return labelRepository.getByPlanningIds(plannings.values().stream().map(CTTourLabelService::planningId).collect(ImmutableSet.toImmutableSet()))
-				.stream()
-				.filter(label -> label.getCT_PieceNo() <= getPieces(plannings.get(label.getM_Delivery_Planning_ID())))
-				.collect(ImmutableList.toImmutableList());
+				.collect(ImmutableList.toImmutableList()));
 	}
 
 	// ------------------------------------------------------------------ labels
@@ -372,7 +411,7 @@ public class CTTourLabelService
 
 	/** The records the labels of a print show, loaded once per print */
 	@Value
-	@lombok.Builder
+	@Builder
 	private static class MasterData
 	{
 		@NonNull Map<Integer, I_CT_Tour> tours;

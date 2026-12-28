@@ -43,6 +43,45 @@ public class M_Delivery_Planning_CTTourLabelTest
 		assertThat(labelsOf(otherPlanning)).isEqualTo(1);
 	}
 
+	/** the planning leaves its tour (re-entry, dropped from the run): its printed labels are due again, with their label IDs and print count */
+	@Test
+	public void planningLeavingItsTour_labelsDueAgain()
+	{
+		final I_M_Delivery_Planning planning = planning();
+		planning.setCT_Tour_ID(4711);
+		saveRecord(planning);
+		final I_CT_TourLabel label = label(planning, 1);
+		label.setCT_PrintCount(1);
+		label.setCT_LastPrintedAt(new java.sql.Timestamp(1000));
+		saveRecord(label);
+
+		planning.setCT_Tour_ID(-1);
+		saveRecord(planning);
+
+		InterfaceWrapperHelper.refresh(label);
+		assertThat(label.getCT_LastPrintedAt()).isNull();
+		assertThat(label.getCT_PrintCount()).isEqualTo(1);
+		assertThat(label.getDocumentNo()).isEqualTo("T" + planning.getM_Delivery_Planning_ID() + "-1");
+	}
+
+	/** a move to another tour keeps the labels printed: the dispatcher gets the "labels outdated" notice instead */
+	@Test
+	public void planningMovedToAnotherTour_labelsStayPrinted()
+	{
+		final I_M_Delivery_Planning planning = planning();
+		planning.setCT_Tour_ID(4711);
+		saveRecord(planning);
+		final I_CT_TourLabel label = label(planning, 1);
+		label.setCT_LastPrintedAt(new java.sql.Timestamp(1000));
+		saveRecord(label);
+
+		planning.setCT_Tour_ID(4712);
+		saveRecord(planning);
+
+		InterfaceWrapperHelper.refresh(label);
+		assertThat(label.getCT_LastPrintedAt()).isNotNull();
+	}
+
 	private static I_M_Delivery_Planning planning()
 	{
 		final I_C_OrderLine orderLine = newInstance(I_C_OrderLine.class);
@@ -53,7 +92,7 @@ public class M_Delivery_Planning_CTTourLabelTest
 		return planning;
 	}
 
-	private static void label(final I_M_Delivery_Planning planning, final int pieceNo)
+	private static I_CT_TourLabel label(final I_M_Delivery_Planning planning, final int pieceNo)
 	{
 		final I_CT_TourLabel label = newInstance(I_CT_TourLabel.class);
 		label.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
@@ -61,6 +100,7 @@ public class M_Delivery_Planning_CTTourLabelTest
 		label.setCT_PieceNo(pieceNo);
 		label.setDocumentNo("T" + planning.getM_Delivery_Planning_ID() + "-" + pieceNo);
 		saveRecord(label);
+		return label;
 	}
 
 	private static int labelsOf(final I_M_Delivery_Planning planning)

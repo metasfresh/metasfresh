@@ -25,7 +25,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -56,15 +55,6 @@ public class CTTourLabelRepository
 				.listImmutable(I_CT_TourLabel.class);
 	}
 
-	/** @return the label with the given label ID ({@code DocumentNo}) */
-	public Optional<I_CT_TourLabel> getByLabelId(@NonNull final String labelId)
-	{
-		return queryBL.createQueryBuilder(I_CT_TourLabel.class)
-				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_DocumentNo, labelId)
-				.create()
-				.firstOnlyOptional(I_CT_TourLabel.class);
-	}
-
 	public I_CT_TourLabel create(@NonNull final I_M_Delivery_Planning planning, final int pieceNo, @NonNull final String labelId)
 	{
 		final I_CT_TourLabel label = newInstance(I_CT_TourLabel.class);
@@ -80,6 +70,18 @@ public class CTTourLabelRepository
 	public void save(@NonNull final I_CT_TourLabel label)
 	{
 		saveRecord(label);
+	}
+
+	/** The labels of the planning are due for printing again (not printed since); their label IDs and print counts stay. */
+	public void markDueAgain(@NonNull final I_M_Delivery_Planning planning)
+	{
+		queryBL.createQueryBuilder(I_CT_TourLabel.class, planning)
+				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_M_Delivery_Planning_ID, planning.getM_Delivery_Planning_ID())
+				.addNotNull(I_CT_TourLabel.COLUMNNAME_CT_LastPrintedAt)
+				.create()
+				.updateDirectly()
+				.addSetColumnValue(I_CT_TourLabel.COLUMNNAME_CT_LastPrintedAt, null)
+				.execute();
 	}
 
 	/** Deletes the tour labels of the given planning, in the planning's transaction. */

@@ -10,7 +10,7 @@ import org.compiere.model.ModelValidator;
 import org.springframework.stereotype.Component;
 
 /**
- * A delivery planning stays deletable after its tour labels were created: its labels ({@code CT_TourLabel}) are removed with it, the same
+ * The tour labels of a delivery planning follow it. A delivery planning stays deletable after its tour labels were created: its labels ({@code CT_TourLabel}) are removed with it, the same
  * way its rows in the send snapshots are ({@link de.metas.connecttransport.send.interceptor.M_Delivery_Planning_CTSendSnapshot}).
  * Paths: the shipment-schedule delete, a user delete in the window.
  */
@@ -25,5 +25,19 @@ public class M_Delivery_Planning_CTTourLabel
 	public void deleteLabels(@NonNull final I_M_Delivery_Planning planning)
 	{
 		labelRepository.deleteLabelsOf(planning);
+	}
+
+	/**
+	 * The planning left its tour (re-entry, a send that drops it or keys it for another run): its stop in a later run is a new stop, so its printed
+	 * labels are due again and print with their label IDs when that stop is assigned and picked. A move to another tour keeps them printed (the
+	 * dispatcher gets the "labels outdated" notice).
+	 */
+	@ModelChange(timings = ModelValidator.TYPE_AFTER_CHANGE, ifColumnsChanged = I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)
+	public void onLeavingTour(@NonNull final I_M_Delivery_Planning planning)
+	{
+		if (planning.getCT_Tour_ID() <= 0)
+		{
+			labelRepository.markDueAgain(planning);
+		}
 	}
 }
