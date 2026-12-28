@@ -36,7 +36,8 @@ CREATE TABLE CT_TourLabel
 
 COMMENT ON TABLE CT_TourLabel IS 'Connect-Transport tour label: one row per piece of a delivery planning; keeps the label ID for reprints.';
 
--- one label per piece of a planning; the label IDs of a planning are read by this index
+-- one label per piece of a planning; the label IDs of a planning are read by this index. Full, not partial on IsActive: a piece keeps its
+-- label ID for good (a reprint shows the same ID), the CT module never deactivates a label, it only deletes it with its planning.
 CREATE UNIQUE INDEX CT_TourLabel_Planning_Piece_UQ ON CT_TourLabel (M_Delivery_Planning_ID, CT_PieceNo);
 -- the labels of an order line (reprint per order)
 CREATE INDEX CT_TourLabel_OrderLine ON CT_TourLabel (C_OrderLine_ID);
