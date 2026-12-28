@@ -35,7 +35,6 @@ public class CTReEntryService
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTRunTours runTours;
 
-
 	/**
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
