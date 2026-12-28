@@ -18,7 +18,6 @@ import lombok.NonNull;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.MTable;
@@ -134,7 +133,7 @@ public class CreateCTTourCommand
 			stop.setCT_StopKey(runDate + "-N-" + stop.getC_BPartner_Location_ID() + "-D-" + CARRIER_PLACE_ID);
 			stop.setCT_Status(CT_STATUS_PLANNED);
 			stop.setCT_AssignedReceivedAt(TimeUtil.asTimestamp(assignedAt));
-			InterfaceWrapperHelper.saveRecord(stop);
+			deliveryPlanningRepository.save(stop);
 			planningIds.add(stop.getM_Delivery_Planning_ID());
 		}
 

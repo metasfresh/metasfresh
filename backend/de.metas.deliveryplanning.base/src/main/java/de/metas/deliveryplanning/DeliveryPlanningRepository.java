@@ -594,6 +594,15 @@ public class DeliveryPlanningRepository
 				.delete();
 	}
 
+	/**
+	 * Saves a planning record its caller changed in columns that {@link DeliveryPlanning} does not carry, e.g. the integration state of
+	 * Connect-Transport set by the test data of the frontend-testing masterdata. A change of planning state goes through {@link #updateById}.
+	 */
+	public void save(@NonNull final I_M_Delivery_Planning record)
+	{
+		InterfaceWrapperHelper.saveRecord(record);
+	}
+
 	public Stream<I_M_Delivery_Planning> retrieveForOrderLine(@NonNull final OrderLineId orderLineId)
 	{
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
