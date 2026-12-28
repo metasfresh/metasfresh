@@ -5,6 +5,12 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.connecttransport.model.X_CT_Send;
+import com.google.common.collect.ImmutableMap;
+import lombok.Value;
+import org.adempiere.model.InterfaceWrapperHelper;
+import java.util.Map;
+import java.util.function.Function;
 import de.metas.connecttransport.send.CTSendStatus;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.order.OrderId;
@@ -112,20 +118,43 @@ public class CTPortalRepository
 
 	/** @return the stop keys under which the plannings went out in a final send that reached Connect-Transport, per planning (a planning that re-entered has left the key) */
 	@NonNull
-	public ImmutableSetMultimap<DeliveryPlanningId, String> getFinallySentStopKeys(@NonNull final Collection<DeliveryPlanningId> planningIds)
+	public ImmutableSetMultimap<DeliveryPlanningId, SentStop> getFinallySentStops(@NonNull final Collection<DeliveryPlanningId> planningIds)
 	{
 		if (planningIds.isEmpty())
 		{
 			return ImmutableSetMultimap.of();
 		}
-		return queryFinallySent()
+		final List<I_CT_Send_Planning> rows = queryFinallySent()
 				.addInArrayFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, planningIds)
+				.addNotNull(I_CT_Send_Planning.COLUMNNAME_CT_StopKey)
 				.create()
+				.list(I_CT_Send_Planning.class);
+		final Map<Integer, I_CT_Send> sendsById = InterfaceWrapperHelper.loadByIds(
+						rows.stream().map(I_CT_Send_Planning::getCT_Send_ID).collect(ImmutableSet.toImmutableSet()), I_CT_Send.class)
 				.stream()
-				.filter(row -> row.getCT_StopKey() != null)
+				.collect(ImmutableMap.toImmutableMap(I_CT_Send::getCT_Send_ID, Function.identity()));
+		return rows.stream()
 				.collect(ImmutableSetMultimap.toImmutableSetMultimap(
 						row -> DeliveryPlanningId.ofRepoId(row.getM_Delivery_Planning_ID()),
-						row -> row.getCT_StopKey().trim()));
+						row -> new SentStop(row.getCT_StopKey().trim(), getTourDay(sendsById.get(row.getCT_Send_ID())))));
+	}
+
+	/** the day the tour of the send drives: a night tour on the night of its run date, a day tour on the delivery date */
+	@NonNull
+	private static LocalDate getTourDay(@NonNull final I_CT_Send send)
+	{
+		final LocalDate runDate = TimeUtil.asLocalDate(send.getCT_RunDate());
+		return X_CT_Send.CT_TOURTYPE_Day.equals(send.getCT_TourType()) && send.getDeliveryDate() != null
+				? TimeUtil.asLocalDate(send.getDeliveryDate())
+				: runDate;
+	}
+
+	/** a key under which a planning went out in a final send, and the day its tour drives */
+	@Value
+	public static class SentStop
+	{
+		@NonNull String stopKey;
+		@NonNull LocalDate tourDay;
 	}
 
 	/** @return the plannings that went out under the stop key (case-insensitive) in a final send, also those that left the stop since */

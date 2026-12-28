@@ -77,6 +77,8 @@ public class CTPortalRestControllerTest
 	private static final String KEY_1 = "20261201-N-" + LOCATION_1 + "-D-0-12345";
 	/** the stop of the remainder, one run later */
 	private static final String KEY_2 = "20261202-N-" + LOCATION_1 + "-D-0-12345";
+	/** a stop of the day tour of {@link #RUN_DATE} */
+	private static final String DAY_KEY = "20261201-T-" + LOCATION_1 + "-D-0-12345";
 	private static final String TOUR_REF = "2026_12_01_Nachttour";
 	private static final long T_ASSIGNED = 1796100000000L;
 	private static final long T_FINISHED = 1796152215069L;
@@ -347,6 +349,22 @@ public class CTPortalRestControllerTest
 			assertThat(jsonOrder.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly((String)null);
 		}
 
+		/** A day tour drives on its delivery date: a key it left before that day is no delivery yet, though its run date is over. */
+		@Test
+		public void leftKeyOfADayTour_beforeItsDeliveryDate_notListed()
+		{
+			final I_C_Order order = order("1021", null);
+			final I_M_Delivery_Planning planning = planningOnNoStop(order);
+			planning.setCT_StopKey(DAY_KEY);
+			saveRecord(planning);
+			inADayTourFinalSend(planning, RUN_DATE, NOW.toLocalDate().plusDays(1));
+			planning.setCT_StopKey(null);
+			planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+			saveRecord(planning);
+
+			assertThat(onlyOrder(byDocumentNo("1021")).getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly((String)null);
+		}
+
 		/** Two orders on the stop: the key finds both. */
 		@Test
 		public void byOrderKey_twoOrdersOnTheStop_both()
@@ -547,6 +565,19 @@ public class CTPortalRestControllerTest
 		send.setDeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1)));
 		send.setIsCT_Final(true);
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
+		saveRecord(send);
+		snapshot(send, planning);
+	}
+
+	/** the planning went out under its key in the final send of a day tour of the run, which drives on the delivery date */
+	private static void inADayTourFinalSend(final I_M_Delivery_Planning planning, final LocalDate runDate, final LocalDate deliveryDate)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Day);
+		send.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
+		send.setIsCT_Final(true);
+		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
 		saveRecord(send);
 		snapshot(send, planning);
 	}

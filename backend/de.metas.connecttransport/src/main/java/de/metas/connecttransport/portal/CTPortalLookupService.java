@@ -65,10 +65,12 @@ import java.util.regex.Pattern;
  * <li>The current stops of an order are those of its active outgoing delivery plannings: one per stop key and run date, so a remainder that went out on a
  * later stop is a second stop. The plannings that are on no stop now (never sent, or back after a red stop until the next run) are one entry without a key.</li>
  * <li>A stop the order left (the key under which a planning went out in a final send that reached Connect-Transport, {@code CT_Send_Planning}, and that it
- * does not carry any more) is a past stop if it was driven: it has a delivery note or a PDF, or its run day is over. Not delivered there (red stop, cancelled
+ * does not carry any more) is a past stop if it was driven: it has a delivery note or a PDF, or the day of its tour is over (night tour: the run date; day
+ * tour: the delivery date). Not delivered there (red stop, cancelled
  * tour, or re-entered at night), it is listed with status {@link JsonCTPortalStopStatus#FAILED}, the delivery note of its result and the time of that result
- * (none if the result had no text: the code of a red stop without a note is not kept once the order is sent again). A key left before it was driven (a
- * re-upload with another key, a release by the back office) is not listed; its key still finds the order and its PDF.</li>
+ * (none if the result had no text: the code of a red stop without a note is not kept once the order is sent again). A key left before its tour day (a
+ * re-upload with another key, a release by the back office) is not listed until that day is over; after it, nothing tells it apart from a stop that was
+ * driven without a result, so it is listed then. The key of a listed past stop still finds the order and its PDF.</li>
  * <li>The status, tour and times of a current stop are those of its plannings that Connect-Transport reported last ({@code CT_LastEventAt}). A result is shown
  * only for a delivered or cancelled stop: a re-sent planning keeps the columns of its old red result.</li>
  * <li>The delivery note and the PDF are the stop's attachments ({@link CTPodAttachments}), the youngest of each.</li>
@@ -163,7 +165,7 @@ public class CTPortalLookupService
 				portalRepository.getOutgoingPlanningsByOrderIds(orders.stream().map(order -> OrderId.ofRepoId(order.getC_Order_ID())).collect(ImmutableList.toImmutableList())),
 				planning -> OrderId.ofRepoId(planning.getC_Order_ID()));
 		final ImmutableMap<CTTourId, I_CT_Tour> toursById = loadTours(planningsByOrderId.values());
-		final ImmutableSetMultimap<DeliveryPlanningId, String> sentStopKeys = portalRepository.getFinallySentStopKeys(planningsByOrderId.values().stream()
+		final ImmutableSetMultimap<DeliveryPlanningId, CTPortalRepository.SentStop> sentStops = portalRepository.getFinallySentStops(planningsByOrderId.values().stream()
 				.map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
 				.collect(ImmutableSet.toImmutableSet()));
 
@@ -175,7 +177,7 @@ public class CTPortalLookupService
 					.documentNo(order.getDocumentNo())
 					.poReference(StringUtils.trimBlankToNull(order.getPOReference()))
 					.bpartnerNo(bpartnerBL.getBPartnerValue(BPartnerId.ofRepoId(order.getC_BPartner_ID())))
-					.stops(toStops(plannings, StopEntries.of(plannings, stopAttachments), sentStopKeys, toursById))
+					.stops(toStops(plannings, StopEntries.of(plannings, stopAttachments), sentStops, toursById))
 					.build());
 		}
 		return response.build();
@@ -195,7 +197,7 @@ public class CTPortalLookupService
 	private ImmutableList<JsonCTPortalStop> toStops(
 			final List<I_M_Delivery_Planning> plannings,
 			final StopEntries entries,
-			final ImmutableSetMultimap<DeliveryPlanningId, String> sentStopKeys,
+			final ImmutableSetMultimap<DeliveryPlanningId, CTPortalRepository.SentStop> sentStops,
 			final Map<CTTourId, I_CT_Tour> toursById)
 	{
 		final Map<String, List<I_M_Delivery_Planning>> currentStops = new LinkedHashMap<>();
@@ -217,10 +219,11 @@ public class CTPortalLookupService
 		final Map<String, String> pastStopKeysAsSent = new LinkedHashMap<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			for (final String sentKey : sentStopKeys.get(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
+			for (final CTPortalRepository.SentStop sentStop : sentStops.get(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
 			{
+				final String sentKey = sentStop.getStopKey();
 				final String upperKey = sentKey.toUpperCase(Locale.ROOT);
-				if (!currentStops.containsKey(upperKey) && wasDriven(sentKey, entries))
+				if (!currentStops.containsKey(upperKey) && wasDriven(sentStop, entries))
 				{
 					pastStops.computeIfAbsent(upperKey, key -> new ArrayList<>()).add(planning);
 					pastStopKeysAsSent.putIfAbsent(upperKey, sentKey);
@@ -242,16 +245,12 @@ public class CTPortalLookupService
 		return ImmutableList.copyOf(stops);
 	}
 
-	/** a stop that the order left counts as a delivery of the order only if it was driven: it has a delivery note or a PDF, or its run day is over */
-	private static boolean wasDriven(final String stopKey, final StopEntries entries)
+	/** a stop that the order left counts as a delivery of the order only if it was driven: it has a delivery note or a PDF, or the day of its tour is over */
+	private static boolean wasDriven(final CTPortalRepository.SentStop sentStop, final StopEntries entries)
 	{
-		if (entries.youngest(stopKey, CTPodAttachments.DOC_NOTE).isPresent() || entries.youngest(stopKey, CTPodAttachments.DOC_POD).isPresent())
-		{
-			return true;
-		}
-		return CTStopKey.parse(stopKey)
-				.map(parts -> parts.getRunDate().isBefore(SystemTime.asLocalDate()))
-				.orElse(false);
+		return entries.youngest(sentStop.getStopKey(), CTPodAttachments.DOC_NOTE).isPresent()
+				|| entries.youngest(sentStop.getStopKey(), CTPodAttachments.DOC_POD).isPresent()
+				|| sentStop.getTourDay().isBefore(SystemTime.asLocalDate());
 	}
 
 	private JsonCTPortalStop toCurrentStop(final List<I_M_Delivery_Planning> plannings, final StopEntries entries, final Map<CTTourId, I_CT_Tour> toursById)
