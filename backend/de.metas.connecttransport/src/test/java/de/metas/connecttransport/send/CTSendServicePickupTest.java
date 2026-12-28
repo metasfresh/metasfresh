@@ -432,6 +432,107 @@ public class CTSendServicePickupTest
 		assertThat(pickup.getCT_StopKey()).isNull();
 	}
 
+	@Test
+	public void finalSendSucceeded_onlyPickupsOfTheFileLocked()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup inFile = pickup(delivery.location, "2");
+		final I_M_ReturnPickup notInFile = pickup(delivery.location, "1");
+		final CTSendResult finalSend = service.send(due(true));
+		// as if another send of the run had carried it: not in this final send's snapshot
+		Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send_Planning.class)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_M_ReturnPickup_ID, notInFile.getM_ReturnPickup_ID())
+				.create().deleteDirectly();
+
+		services.newUploadResultService().markFileSuccess(sendOf(finalSend));
+
+		refresh(inFile);
+		assertThat(inFile.isCT_FinalSent()).isTrue();
+		refresh(notInFile);
+		assertThat(notInFile.isCT_FinalSent()).isFalse();
+	}
+
+	/** the re-upload carried the finally sent pickup; at its export the delivery has nothing to deliver any more */
+	@Test
+	public void reUpload_deliveryGoneAtExport_pickupBackToOpen()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup pickup = finallySentWith(delivery);
+		final CTSendResult reUpload = service.reUpload(due(true));
+		assertThat(pickupIdsInFile(reUpload)).containsExactly(pickup.getM_ReturnPickup_ID());
+
+		delivery.schedule.setQtyToDeliver(BigDecimal.ZERO);
+		saveRecord(delivery.schedule);
+		assertThat(service.getFileStopsJson(reUpload.getSendId())).isEmpty();
+
+		assertLeftTheRun(pickup);
+	}
+
+	@Test
+	public void reUpload_deactivatedFinallySentPickup_released()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup pickup = finallySentWith(delivery);
+		pickup.setIsActive(false);
+		saveRecord(pickup);
+
+		final CTSendResult reUpload = service.reUpload(due(true));
+
+		assertThat(pickupIdsInFile(reUpload)).isEmpty();
+		assertLeftTheRun(pickup);
+	}
+
+	/** the address is delivered from another depot at the re-upload: the pickup goes with that depot, still finally sent */
+	@Test
+	public void reUpload_depotSwitched_carriedWithNewDepotKey()
+	{
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup pickup = finallySentWith(delivery);
+		final I_M_Warehouse secondDepot = newDepot("DEPOT2", "0-90002");
+		delivery.schedule.setM_Warehouse_ID(secondDepot.getM_Warehouse_ID());
+		saveRecord(delivery.schedule);
+
+		final CTSendResult reUpload = service.reUpload(due(true));
+
+		final String newKey = "20261123-N-" + delivery.location.getC_BPartner_Location_ID() + "-P-0-90002";
+		assertThat(service.getStopsJson(reUpload.getSendId())).extracting(stop -> stop.getStopKey().getAsString()).contains(newKey);
+		refresh(pickup);
+		assertThat(pickup.getCT_StopKey()).isEqualTo(newKey);
+		assertThat(pickup.isCT_FinalSent()).isTrue();
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+	}
+
+	/** the open pickup has the lower id but rides along only now: the file (built at the export) lists the pickups in id order */
+	@Test
+	public void reUpload_pickupsInIdOrder()
+	{
+		final Delivery laterAddress = new Delivery();
+		laterAddress.schedule.setQtyToDeliver(BigDecimal.ZERO);
+		saveRecord(laterAddress.schedule);
+		final I_M_ReturnPickup openWithLowerId = pickup(laterAddress.location, "1");
+		final Delivery delivery = new Delivery();
+		final I_M_ReturnPickup finallySent = finallySentWith(delivery);
+		refresh(openWithLowerId);
+		assertThat(openWithLowerId.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
+
+		laterAddress.schedule.setQtyToDeliver(new BigDecimal("4"));
+		saveRecord(laterAddress.schedule);
+		final CTSendResult reUpload = service.reUpload(due(true));
+
+		assertThat(pickupIdsInFile(reUpload)).containsExactly(openWithLowerId.getM_ReturnPickup_ID(), finallySent.getM_ReturnPickup_ID());
+	}
+
+	private I_M_Warehouse newDepot(final String value, final String placeId)
+	{
+		final I_M_Warehouse depot = newInstance(I_M_Warehouse.class);
+		depot.setValue(value);
+		depot.setName(value);
+		depot.setCarrierPlaceId(placeId);
+		depot.setC_Location_ID(newCLocation("Depotweg 2", "55501").getC_Location_ID());
+		saveRecord(depot);
+		return depot;
+	}
+
 	/** the delivery and the pickup went with the run's final send, whose upload succeeded */
 	private I_M_ReturnPickup finallySentWith(final Delivery delivery)
 	{

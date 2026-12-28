@@ -112,12 +112,14 @@ public class ReturnPickupRepository
 				.list(I_M_ReturnPickup.class);
 	}
 
-	/** @return the active pickups that went with the final send of the run and are still sent ({@code S}) */
+	/**
+	 * @return the pickups, active or not, that went with the final send of the run and are still sent ({@code S}): an inactive one is in no
+	 * file any more, so the re-upload releases it
+	 */
 	@NonNull
 	public List<I_M_ReturnPickup> getFinallySentOfRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
 		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
-				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_ReturnPickupStatus, ReturnPickupStatus.SENT.getCode())
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_TourType, tourType.getCode())
@@ -218,20 +220,40 @@ public class ReturnPickupRepository
 
 	/**
 	 * The re-upload of the run leaves out a finally sent pickup (its address has no delivery in the file any more): compare-and-set, only if it is
-	 * still sent with that run and finally sent. It goes back to open, without key, run date, delivery date, tour type, send and final flag, so a
+	 * still sent with that run, finally sent and - if given - keyed by the given send. It goes back to open, without key, run date, delivery date, tour type, send and final flag, so a
 	 * later delivery to its address takes it.
 	 *
 	 * @return {@code false} if the pickup was left as it is
 	 */
-	public boolean leaveFinallySentRun(@NonNull final ReturnPickupId id, @NonNull final CTRun run)
+	public boolean leaveFinallySentRun(@NonNull final ReturnPickupId id, @NonNull final CTRun run, @Nullable final CTSendId keyedBySend)
+	{
+		final I_M_ReturnPickup stored = getForUpdate(id);
+		if (!isSentWith(stored, run)
+				|| !stored.isCT_FinalSent()
+				|| (keyedBySend != null && stored.getCT_Send_ID() != keyedBySend.getRepoId()))
+		{
+			return false;
+		}
+		stored.setIsCT_FinalSent(false);
+		clearRun(stored);
+		return true;
+	}
+
+	/**
+	 * The re-upload carries a finally sent pickup with the depot now delivering its address: compare-and-set, only if it is still sent with that
+	 * run and finally sent; the final flag stays.
+	 *
+	 * @return {@code false} if the pickup was left as it is
+	 */
+	public boolean reKeyFinallySent(@NonNull final ReturnPickupId id, @NonNull final CTRun run, @NonNull final CTStopKey stopKey)
 	{
 		final I_M_ReturnPickup stored = getForUpdate(id);
 		if (!isSentWith(stored, run) || !stored.isCT_FinalSent())
 		{
 			return false;
 		}
-		stored.setIsCT_FinalSent(false);
-		clearRun(stored);
+		stored.setCT_StopKey(stopKey.getAsString());
+		save(stored);
 		return true;
 	}
 

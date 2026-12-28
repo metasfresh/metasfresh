@@ -49,7 +49,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -277,7 +276,14 @@ public class CTSendService
 		// the same for the pickups that went with a left-out delivery
 		sendRepository.deleteSnapshotLinesOfPickups(send, pickupIds);
 		// not if a later send of the run keyed it meanwhile; never a finally sent pickup
-		pickupIds.forEach(pickupId -> returnPickupRepository.leaveRun(pickupId, toDueSend(send).getRun(), ctSendId));
+		final CTRun run = toDueSend(send).getRun();
+		pickupIds.forEach(pickupId -> {
+			if (!returnPickupRepository.leaveRun(pickupId, run, ctSendId) && send.isCT_Final())
+			{
+				// a finally sent pickup the re-upload carried
+				returnPickupRepository.leaveFinallySentRun(pickupId, run, ctSendId);
+			}
+		});
 		send.setCT_StopCount(stopCountInFile);
 		sendRepository.save(send);
 
@@ -517,9 +523,8 @@ public class CTSendService
 
 		// return pickups go only with a delivery stop of this send to their address; one changed since it was read is left out.
 		// The re-upload carries the run's finally sent pickups as they are (key and final flag), as it does the finally sent orders.
-		final List<CTScheduleLine> carriedFinallySent = isReUpload
-				? pickupSelector.getLinesOfFile(returnPickupRepository.getFinallySentOfRun(dueSend.getRunDate(), dueSend.getTourType()), dueSend, stops)
-				: ImmutableList.of();
+		// If the address is delivered from another depot now, the pickup goes with that depot, as the order does.
+		final List<CTScheduleLine> carriedFinallySent = isReUpload ? carryFinallySentPickups(dueSend, stops) : ImmutableList.of();
 		final List<CTScheduleLine> pickupLines = Stream.concat(
 						carriedFinallySent.stream(),
 						pickupSelector.select(dueSend, stops).stream()
@@ -528,7 +533,6 @@ public class CTSendService
 										Check.assumeNotNull(line.getPickupUpdatedAsRead(), "a pickup line carries the Updated it was read with: {}", line),
 										CTStopBuilder.keyOf(line),
 										dueSend.getRun())))
-				.sorted(Comparator.comparingInt(line -> line.getItemRef().getReturnPickupIdNotNull().getRepoId()))
 				.collect(ImmutableList.toImmutableList());
 		final List<CTStop> allStops = ImmutableList.<CTStop>builder().addAll(stops).addAll(stopBuilder.build(pickupLines)).build();
 
@@ -763,6 +767,24 @@ public class CTSendService
 				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status())));
 	}
 
+	/** @return the lines of the run's active finally sent pickups whose address has a delivery stop in the re-upload; a changed key is stored first */
+	private List<CTScheduleLine> carryFinallySentPickups(final CTDueSend dueSend, final List<CTStop> deliveryStops)
+	{
+		final List<I_M_ReturnPickup> finallySent = returnPickupRepository.getFinallySentOfRun(dueSend.getRunDate(), dueSend.getTourType()).stream()
+				.filter(I_M_ReturnPickup::isActive)
+				.collect(ImmutableList.toImmutableList());
+		final Map<Integer, String> storedKeyByPickupId = finallySent.stream()
+				.collect(ImmutableMap.toImmutableMap(I_M_ReturnPickup::getM_ReturnPickup_ID, I_M_ReturnPickup::getCT_StopKey));
+		return pickupSelector.getLinesForReUpload(finallySent, dueSend, deliveryStops).stream()
+				.filter(line -> {
+					final ReturnPickupId pickupId = line.getItemRef().getReturnPickupIdNotNull();
+					final CTStopKey key = CTStopBuilder.keyOf(line);
+					return key.getAsString().equalsIgnoreCase(storedKeyByPickupId.get(pickupId.getRepoId()))
+							|| returnPickupRepository.reKeyFinallySent(pickupId, dueSend.getRun(), key);
+				})
+				.collect(ImmutableList.toImmutableList());
+	}
+
 	/** @return the stop key of each sent pickup; the pickups remember this send (on the row {@code markSent} wrote, not on the selector's copy) */
 	private Map<ReturnPickupId, CTStopKey> writePickupStops(final List<CTScheduleLine> sentPickupLines, final CTSendId ctSendId)
 	{
@@ -787,7 +809,7 @@ public class CTSendService
 			returnPickupRepository.getFinallySentOfRun(dueSend.getRunDate(), dueSend.getTourType()).stream()
 					.map(pickup -> ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID()))
 					.filter(pickupId -> !sentPickupIds.contains(pickupId))
-					.forEach(pickupId -> returnPickupRepository.leaveFinallySentRun(pickupId, dueSend.getRun()));
+					.forEach(pickupId -> returnPickupRepository.leaveFinallySentRun(pickupId, dueSend.getRun(), null));
 		}
 
 		final ImmutableList<I_M_ReturnPickup> dropped;

@@ -102,6 +102,28 @@ public class CTPickupSelector
 				dueSend);
 	}
 
+	/**
+	 * For the re-upload of a run: the run's finally sent pickups go with a delivery stop to their address in the file, with the depot of that stop
+	 * (lowest warehouse with two depots), as when they were selected.
+	 *
+	 * @return one line per given pickup at an address of the given delivery stops, in pickup id order
+	 */
+	public List<CTScheduleLine> getLinesForReUpload(
+			@NonNull final List<I_M_ReturnPickup> finallySentPickups,
+			@NonNull final CTDueSend dueSend,
+			@NonNull final List<CTStop> deliveryStops)
+	{
+		final Map<Integer, CTStop> deliveryStopByLocation = deliveryStopByLocation(deliveryStops);
+		return toLines(
+				finallySentPickups.stream()
+						.filter(pickup -> deliveryStopByLocation.containsKey(pickup.getC_BPartner_Location_ID()))
+						.sorted(Comparator.comparingInt(I_M_ReturnPickup::getM_ReturnPickup_ID))
+						.collect(ImmutableList.toImmutableList()),
+				pickup -> deliveryStopByLocation.get(pickup.getC_BPartner_Location_ID()),
+				loadDepots(deliveryStopByLocation.values()),
+				dueSend);
+	}
+
 	/** @return the key a pickup at the stop's address gets with the stop's depot */
 	private static CTStopKey pickupKeyOf(@NonNull final CTStop deliveryStop, @NonNull final CTRecordsById<WarehouseId, I_M_Warehouse> depots)
 	{

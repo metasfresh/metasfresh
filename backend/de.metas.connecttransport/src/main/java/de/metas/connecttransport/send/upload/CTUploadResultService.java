@@ -4,14 +4,14 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.pickup.ReturnPickupId;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTExportInvoker;
 import de.metas.connecttransport.send.CTMasterDataLoader;
 import de.metas.connecttransport.send.CTRecordsById;
-import de.metas.connecttransport.model.I_M_ReturnPickup;
-import de.metas.connecttransport.pickup.ReturnPickupId;
-import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTSendId;
@@ -333,7 +333,7 @@ public class CTUploadResultService
 	}
 
 	/**
-	 * Marks the send as sent ({@code S} or {@code U}). A <b>final</b> send additionally locks the run: its plannings get {@code IsCT_FinalSent = Y},
+	 * Marks the send as sent ({@code S} or {@code U}). A <b>final</b> send additionally locks the run: its plannings and its return pickups get {@code IsCT_FinalSent = Y},
 	 * their shipment schedules {@code IsDeliveryDataLocked = Y} and the tour instance {@code CT_FinalSentAt = now} if it is still empty (a
 	 * re-upload, or a second final send that was pending at the same time, does not move it). An hourly send changes nothing but its status.
 	 */
@@ -451,7 +451,8 @@ public class CTUploadResultService
 	}
 
 	/**
-	 * The lock covers exactly the file of the final send: the plannings and return pickups of its snapshot ({@link CTDeliveryPlanningRepository#getPlanningsOfFile}), even if an overlapping
+	 * The lock covers exactly the file of the final send: the plannings and return pickups of its snapshot ({@link CTDeliveryPlanningRepository#getPlanningsOfFile},
+	 * {@link ReturnPickupRepository#getPickupsOfFile}), even if an overlapping
 	 * send of the run re-keyed them meanwhile; not a planning only another send carried.
 	 */
 	private void lockFinallySentRun(final I_CT_Send finalSend)

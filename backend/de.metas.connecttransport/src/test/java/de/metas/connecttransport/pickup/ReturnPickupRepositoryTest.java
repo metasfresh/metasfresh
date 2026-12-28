@@ -255,16 +255,33 @@ class ReturnPickupRepositoryTest
 	{
 		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
 		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
-		assertThat(repository.leaveFinallySentRun(idOf(pickup), RUN)).as("not finally sent").isFalse();
+		assertThat(repository.leaveFinallySentRun(idOf(pickup), RUN, null)).as("not finally sent").isFalse();
 
 		assertThat(repository.markFinallySent(idOf(pickup), RUN)).isTrue();
-		assertThat(repository.leaveFinallySentRun(idOf(pickup), RUN)).isTrue();
+		assertThat(repository.leaveFinallySentRun(idOf(pickup), RUN, null)).isTrue();
 
 		final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
 		assertThat(stored.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
 		assertThat(stored.isCT_FinalSent()).isFalse();
 		assertThat(stored.getCT_StopKey()).isNull();
 		assertThat(stored.getCT_RunDate()).isNull();
+	}
+
+	@Test
+	void reKeyFinallySent_keepsFinalFlag_onlyFinallySentWithThatRun()
+	{
+		final I_M_ReturnPickup pickup = pickupInStatus(ReturnPickupStatus.OPEN);
+		assertThat(repository.markSent(idOf(pickup), pickup.getUpdated(), KEY, RUN)).isTrue();
+		final CTStopKey otherDepotKey = CTStopKey.ofString("20261229-N-4711-P-Mitte");
+		assertThat(repository.reKeyFinallySent(idOf(pickup), RUN, otherDepotKey)).as("not finally sent").isFalse();
+
+		assertThat(repository.markFinallySent(idOf(pickup), RUN)).isTrue();
+		assertThat(repository.reKeyFinallySent(idOf(pickup), RUN, otherDepotKey)).isTrue();
+
+		final I_M_ReturnPickup stored = repository.getById(idOf(pickup));
+		assertThat(stored.getCT_StopKey()).isEqualTo(otherDepotKey.getAsString());
+		assertThat(stored.isCT_FinalSent()).isTrue();
+		assertThat(stored.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
 	}
 
 	private static void assertSentWith(final I_M_ReturnPickup pickup, final CTStopKey key, final CTRun run)
