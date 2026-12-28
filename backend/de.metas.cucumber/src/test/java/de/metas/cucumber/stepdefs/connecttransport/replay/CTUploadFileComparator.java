@@ -38,8 +38,8 @@ import java.util.regex.Pattern;
  * <li>the depot split of one reference key: {@code ORDER_WEIGHT} / {@code ORDER_SPACE} of an old key that spans several depots are compared
  * as the sum of the new per-depot stops of the same tour and address;</li>
  * <li>the {@code ORDER_WEIGHT} cap of 1000 kg is modelled (the reference file is capped, too) and the unit weights of the file are rounded: the sum may differ by 0,005 kg per unit;</li>
- * <li>the reference file's pickup rows, when the replay data was built {@code without pickups} (the caller removes them).</li>
- * <li>a pickup's {@code Z_ORDER_REMARK} and {@code Z_EMAIL} are those of the customer's address (the export script writes them for both directions).</li>
+ * <li>the reference file's pickup rows, when the replay data was built {@code without pickups} (the caller removes them);</li>
+ * <li>a pickup's {@code Z_EMAIL}, as a delivery's.</li>
  * </ul>
  */
 public final class CTUploadFileComparator

@@ -239,7 +239,7 @@ public class CT_Replay_StepDef
 		assertThat(deliveries.getRows()).as("delivery rows of CT upload file %s", fileName).isNotEmpty();
 
 		final LocalDate runDate = LocalDate.parse(runDateString);
-		for (final Row row : file.getRows())
+		for (final Row row : (pickupRows == PickupRows.REBUILT ? file : deliveries).getRows())
 		{
 			assertThat(row.getTourNameDate()).as("date of TOUR_NAME in record %s", row.getLineNo()).isEqualTo(runDate);
 		}
@@ -429,7 +429,8 @@ public class CT_Replay_StepDef
 		for (final Map.Entry<String, List<Row>> entry : rowsByProductNo.entrySet())
 		{
 			final String productNo = entry.getKey();
-			final Row first = entry.getValue().get(0);
+			// the masterdata of a delivered product comes from its delivery rows
+			final Row first = entry.getValue().stream().filter(row -> !row.isPickup()).findFirst().orElse(entry.getValue().get(0));
 			final Item item = first.getItem();
 
 			final List<String> columns = new ArrayList<>(Arrays.asList("Identifier", "Value", "Name"));
