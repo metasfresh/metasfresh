@@ -1,5 +1,10 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.CTRunTourTestHelper;
+import de.metas.connecttransport.send.CTRun;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.bpartner.BPartnerLocationId;
@@ -50,6 +55,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 
+import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
@@ -124,6 +130,28 @@ public class CTEventApplierPickupTest
 		assertThat(pickup.getCT_LastEventAt()).isEqualTo(new Timestamp(T_EVENT));
 		assertThat(pickup.getCT_StopKey()).as("a picked-up pickup keeps its key").isEqualTo(KEY);
 		assertThat(issues()).isZero();
+
+		// the same file again (a retry of the poller): nothing changes, no issue
+		applier.apply(event("order_finished", "A", "100", T_EVENT));
+		refresh(pickup);
+		assertThat(pickup.getCT_ResultCode()).isEqualTo(100);
+		assertThat(issues()).isZero();
+
+		// a newer finish of the same stop: its code counts
+		applier.apply(event("order_finished", "A", "120", T_EVENT + 1000));
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.PICKED_UP.getCode());
+		assertThat(pickup.getCT_ResultCode()).isEqualTo(120);
+		assertThat(pickup.getCT_LastEventAt()).isEqualTo(new Timestamp(T_EVENT + 1000));
+		assertThat(issues()).isZero();
+
+		// a cancel of the stop after it was picked up is odd: reported, not applied
+		applier.apply(event("order_cancelled", "A", "1110", T_EVENT + 2000));
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.PICKED_UP.getCode());
+		assertThat(pickup.getCT_ResultCode()).isEqualTo(120);
+		assertThat(issues()).isEqualTo(1);
+		Mockito.verifyZeroInteractions(notifier);
 	}
 
 	/** the depot side of a pickup stop is the delivery of the goods at the depot: not the result of the pickup */
@@ -228,7 +256,8 @@ public class CTEventApplierPickupTest
 	@Test
 	public void resultOnOpenReceivedCancelled_noChange_issueOnly()
 	{
-		for (final ReturnPickupStatus status : ImmutableList.of(ReturnPickupStatus.OPEN, ReturnPickupStatus.RECEIVED, ReturnPickupStatus.CANCELLED))
+		// a received pickup keeps its key; an open one with a key is the defensive case (a send or a result left it so by error)
+		for (final ReturnPickupStatus status : ImmutableList.of(ReturnPickupStatus.OPEN, ReturnPickupStatus.RECEIVED))
 		{
 			POJOLookupMap.get().getRecords(I_M_ReturnPickup.class).forEach(pickup -> {
 				pickup.setIsActive(false);
@@ -248,6 +277,46 @@ public class CTEventApplierPickupTest
 			assertThat(issues() - issuesBefore).as("status %s", status).isEqualTo(2);
 		}
 		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	/** a cancelled pickup has no key any more: the result finds no pickup under the key */
+	@Test
+	public void resultOnCancelledPickup_noPickupUnderTheKey_issue()
+	{
+		final I_M_ReturnPickup pickup = sentPickup();
+		pickup.setReturnPickupStatus(ReturnPickupStatus.CANCELLED.getCode());
+		pickup.setCT_StopKey(null);
+		saveRecord(pickup);
+
+		applier.apply(event("order_finished", "A", "100", T_EVENT));
+
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.CANCELLED.getCode());
+		assertThat(issues()).isEqualTo(1);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).contains("has no return pickup");
+	}
+
+	/** a cancel that was not applied before (other time or code, or another address): reported */
+	@Test
+	public void cancelForKeyWithoutPickup_notAppliedBefore_issue()
+	{
+		applier.apply(event("order_cancelled", "A", "1110", T_EVENT));
+		assertThat(issues()).isEqualTo(1);
+
+		final I_M_ReturnPickup reopenedByOtherEvent = sentPickup();
+		applier.apply(event("order_cancelled", "A", "1110", T_EVENT + 5000));
+		refresh(reopenedByOtherEvent);
+		assertThat(reopenedByOtherEvent.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.OPEN.getCode());
+
+		applier.apply(event("order_cancelled", "A", "1110", T_EVENT + 9000));
+		assertThat(issues()).as("same code, other time").isEqualTo(2);
+		applier.apply(event("order_cancelled", "A", "1120", T_EVENT + 5000));
+		assertThat(issues()).as("same time, other code").isEqualTo(3);
+
+		reopenedByOtherEvent.setC_BPartner_Location_ID(LOCATION + 1);
+		saveRecord(reopenedByOtherEvent);
+		applier.apply(event("order_cancelled", "A", "1110", T_EVENT + 5000));
+		assertThat(issues()).as("same event, the pickup at another address").isEqualTo(4);
 	}
 
 	/** without this, every tour file would report an issue per pickup: a pickup has no tour of its own in metasfresh */
@@ -285,11 +354,21 @@ public class CTEventApplierPickupTest
 	@Test
 	public void appliesUnderRunLock()
 	{
+		final I_M_Tour runTour = newInstance(I_M_Tour.class);
+		runTour.setName("Nachttour");
+		saveRecord(runTour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, runTour);
+		final I_M_Tour_Instance tourInstance = new CTTourInstanceRepository().getOrCreateByRun(CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1)));
 		final I_M_ReturnPickup pickup = sentPickup();
+		Mockito.doAnswer(invocation -> {
+			// the pickup is not written before the lock of its run is held
+			assertThat(load(pickup.getM_ReturnPickup_ID(), I_M_ReturnPickup.class).getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+			return invocation.callRealMethod();
+		}).when(runLock).lockById(ArgumentMatchers.any());
 
 		applier.apply(event("order_finished", "A", "100", T_EVENT));
 
-		Mockito.verify(runLock).readUnderRunLocksOfRuns(ArgumentMatchers.any(), ArgumentMatchers.any());
+		Mockito.verify(runLock).lockById(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
 		refresh(pickup);
 		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.PICKED_UP.getCode());
 	}

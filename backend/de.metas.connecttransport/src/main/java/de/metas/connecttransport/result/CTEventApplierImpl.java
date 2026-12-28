@@ -1,19 +1,18 @@
 package de.metas.connecttransport.result;
 
-import de.metas.connecttransport.send.CTRun;
-import de.metas.connecttransport.pickup.ReturnPickupStatus;
-import de.metas.connecttransport.model.I_M_ReturnPickup;
-import de.metas.bpartner.service.IBPartnerDAO;
-import de.metas.bpartner.BPartnerId;
-import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import de.metas.bpartner.BPartnerId;
+import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.notify.CTLateChange;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
+import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.rest.JsonCTEvent;
@@ -22,6 +21,7 @@ import de.metas.connecttransport.send.CTDeliveryPlannings;
 import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTPlanningStatus;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.connecttransport.send.CTStopKey;
@@ -52,7 +52,6 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -70,6 +69,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
+import javax.annotation.Nullable;
 
 /**
  * Applies the events of spec 1.9 ({@code order_finished}, {@code order_cancelled}, {@code tour_cancelled}, {@code tour_assigned}, {@code tour_finished}) to the
@@ -89,7 +89,13 @@ import java.util.regex.Pattern;
  * and the time received ({@link #applyTourAssigned}); {@code tour_finished} finishes the tour only. The ETAs are {@code HH:mm} without a date and the tour start is
  * local time without a zone: they get the run date ({@link CTEtaClock}) and the time zone of the run's org.</li>
  * <li>The plannings are read under the lock of their run ({@link CTRunLock#readStopPlanningsUnderRunLocks}), as every writer of a run's plannings does.</li>
- * <li>The orders re-entered by the events of one batch ({@link #applyAll}) are announced in one notification, with the result code and its text.</li>
+ * <li>A return pickup stop ({@code -P-} key) applies to the stop's return pickups, read under the lock of their run and then under their row lock: only
+ * the customer-side row ({@code A_}) counts; {@code order_finished} makes a sent or picked-up pickup picked up (P); {@code order_cancelled} /
+ * {@code tour_cancelled} take a sent pickup back to open for a later delivery to its address ({@code CT_ReEntryFromRunDate}), with the code;
+ * {@code tour_cancelled} spares a picked-up one; any other status is reported, not changed. {@code tour_assigned} / {@code tour_finished} change nothing
+ * (a pickup has no tour of its own in metasfresh).</li>
+ * <li>The orders and return pickups re-entered by the events of one batch ({@link #applyAll}) are announced in one notification, with the result code and its
+ * text.</li>
  * </ul>
  * The result text and the proof of delivery are no columns: they are attached to the stop's plannings and shipments ({@link CTShipmentAttachmentService}, {@link CTPodAttacherImpl}).
  */
@@ -191,7 +197,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	{
 		@NonNull CTEtaClock etaClock;
 		boolean waitForPod;
-		/** the orders re-entered by the batch, announced in one notification */
+		/** the orders and return pickups re-entered by the batch, announced in one notification */
 		TreeSet<String> reEnteredOrders = new TreeSet<>();
 		/** tours (or stops) reported already as finished without a tour: one report per tour and batch */
 		Set<String> toursReportedWithoutTour = new HashSet<>();
@@ -373,20 +379,19 @@ public class CTEventApplierImpl implements CTEventApplier
 			final int resultCode,
 			final Batch batch)
 	{
-		// the lock of the run is held until the end of the transaction: no send, cancel or goods receipt of that run changes the pickups meanwhile
-		final List<I_M_ReturnPickup> pickups = runLock.readUnderRunLocksOfRuns(
+		// the lock of the run is held until the end of the transaction: no send, cancel or goods receipt of that run changes the pickups meanwhile.
+		// A send of a later-delivering run may still take a pickup over: the pickups are read again under their row lock, by key, so one taken over drops out.
+		runLock.readUnderRunLocksOfRuns(
 				() -> returnPickupRepository.getByStopKey(keyParts.getRunDate(), stopKey),
 				read -> read.stream().map(CTRun::ofReturnPickupOrNull).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
+		final List<I_M_ReturnPickup> pickups = returnPickupRepository.getByStopKeyForUpdate(keyParts.getRunDate(), stopKey);
 		if (pickups.isEmpty())
 		{
 			if (eventType.isCancel() && returnPickupRepository.existsWithLastEvent(keyParts.getBpartnerLocationRepoId(), eventAt, resultCode))
 			{
 				return; // the same cancel again: the pickup already left the run
 			}
-			reportIssue("event " + eventType.getCode() + " for stop " + stopKey + " has no return pickup"
-					+ (sendRepository.existsInSnapshotByStopKey(stopKey)
-					? " (the key was issued by an earlier send, the pickup is no longer planned under it)"
-					: " (the key was never issued by metasfresh)"));
+			reportNoRecord(eventType, stopKey, "return pickup");
 			return;
 		}
 
@@ -1101,7 +1106,13 @@ public class CTEventApplierImpl implements CTEventApplier
 	 */
 	private void reportNoPlanning(final CTEventType eventType, final String stopKey)
 	{
-		final String text = "event " + eventType.getCode() + " for stop " + stopKey + " has no delivery planning";
+		reportNoRecord(eventType, stopKey, "delivery planning");
+	}
+
+	/** @param recordName {@code delivery planning} or {@code return pickup} */
+	private void reportNoRecord(final CTEventType eventType, final String stopKey, final String recordName)
+	{
+		final String text = "event " + eventType.getCode() + " for stop " + stopKey + " has no " + recordName;
 		reportIssue(text + (sendRepository.existsInSnapshotByStopKey(stopKey)
 				? " (the key was issued by an earlier send, the stop is no longer planned under it)"
 				: " (the key was never issued by metasfresh)"));

@@ -113,6 +113,23 @@ public class ReturnPickupRepository
 	}
 
 	/**
+	 * {@link #getByStopKey} under the row locks ({@code SELECT … FOR NO KEY UPDATE}): blocks until a concurrent writer of those pickups has committed,
+	 * and a pickup re-keyed by it meanwhile is not returned.
+	 */
+	@NonNull
+	public List<I_M_ReturnPickup> getByStopKeyForUpdate(@NonNull final LocalDate runDate, @NonNull final String stopKey)
+	{
+		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
+				.orderBy(I_M_ReturnPickup.COLUMNNAME_M_ReturnPickup_ID)
+				.create()
+				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+				.list(I_M_ReturnPickup.class);
+	}
+
+	/**
 	 * @return the pickups, active or not, that went with the final send of the run and are still sent ({@code S}): an inactive one is in no
 	 * file any more, so the re-upload releases it
 	 */
