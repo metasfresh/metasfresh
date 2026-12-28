@@ -69,7 +69,7 @@ public class CTPodAttachments
 		final String docKind = document.getDocKind();
 		final String sha256 = sha256Of(content);
 
-		// one attachment query per planning: the attachment API queries one record at a time, and a stop has 1-3 plannings
+		// one attachment query per planning (a stop has 1-3 plannings; reads over many records use getAllStopEntries)
 		final ImmutableList.Builder<I_M_Delivery_Planning> withoutPdf = ImmutableList.builder();
 		AttachmentEntry existingEntry = null;
 		for (final I_M_Delivery_Planning planning : plannings)

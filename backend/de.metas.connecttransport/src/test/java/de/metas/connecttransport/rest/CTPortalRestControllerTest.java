@@ -70,6 +70,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -425,6 +426,33 @@ public class CTPortalRestControllerTest
 			final JsonCTPortalOrder jsonOrder = onlyOrder(byDocumentNo("1020"));
 
 			assertThat(jsonOrder.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly((String)null);
+		}
+
+		/**
+		 * Two orders in one answer, on the same stop: order A left the stop before its tour day was over, order B stayed and was delivered. A does not get
+		 * B's stop (with B's note and PDF) as a past stop of its own: attachments count only for the order whose plannings they are on.
+		 */
+		@Test
+		public void twoOrdersInOneAnswer_attachmentsOfTheOtherOrderDoNotCount()
+		{
+			final I_C_Order orderA = order("1025", "REF-SHARED");
+			final I_C_Order orderB = order("1026", "REF-SHARED");
+			final I_M_Delivery_Planning planningA = planning(orderA, "P-100", "1", KEY_2, LATER_RUN_DATE); // the run of today: not driven yet
+			planning(orderB, "P-200", "2", KEY_2, LATER_RUN_DATE);
+			planningA.setCT_StopKey(null);
+			planningA.setCT_RunDate(null);
+			planningA.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+			saveRecord(planningA);
+			deliver(KEY_2, "Beim Nachbarn abgegeben");
+
+			final List<JsonCTPortalOrder> orders = byCustomerReference("REF-SHARED").getBody().getOrders();
+
+			assertThat(orders).extracting(JsonCTPortalOrder::getDocumentNo).containsExactly("1025", "1026");
+			assertThat(orders.get(0).getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly((String)null);
+			final JsonCTPortalStop stopOfB = orders.get(1).getStops().get(0);
+			assertThat(stopOfB.getOrderKey()).isEqualTo(KEY_2);
+			assertThat(stopOfB.getDeliveryNote()).contains("Beim Nachbarn abgegeben");
+			assertThat(stopOfB.isProofOfDeliveryAvailable()).isTrue();
 		}
 
 		/** A day tour drives on its delivery date: a key it left before that day is no delivery yet, though its run date is over. */

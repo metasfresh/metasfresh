@@ -37,6 +37,7 @@ import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
@@ -194,7 +195,7 @@ public class CTPortalLookupService
 					.poReference(StringUtils.trimBlankToNull(order.getPOReference()))
 					.externalId(StringUtils.trimBlankToNull(order.getExternalId()))
 					.bpartnerNo(bpartnerBL.getBPartnerValue(BPartnerId.ofRepoId(order.getC_BPartner_ID())))
-					.stops(toStops(plannings, entries, sentStops, toursById))
+					.stops(toStops(plannings, entries.of(plannings), sentStops, toursById))
 					.build());
 		}
 		return response.build();
@@ -403,11 +404,15 @@ public class CTPortalLookupService
 		@NonNull UomId uomId;
 	}
 
-	/** the stop attachments of plannings and (if asked for) the texts of their delivery notes, each read with a fixed number of queries */
+	/**
+	 * The stop attachments of plannings, per planning, and (if asked for) the texts of their delivery notes, each read with a fixed number of queries.
+	 * A lookup answers several orders from one read, so it asks only the entries of one order's plannings ({@link #of}): an attachment of another order's
+	 * planning on the same stop must not count for this order.
+	 */
 	@Value
 	private static class StopEntries
 	{
-		@NonNull ImmutableList<AttachmentEntry> entries;
+		@NonNull ImmutableSetMultimap<DeliveryPlanningId, AttachmentEntry> entriesByPlanningId;
 		@NonNull ImmutableMap<AttachmentEntryId, byte[]> noteData;
 
 		static StopEntries load(
@@ -416,19 +421,32 @@ public class CTPortalLookupService
 				final AttachmentEntryService attachmentEntryService,
 				final boolean withNoteTexts)
 		{
-			final ImmutableList<AttachmentEntry> entries = ImmutableList.copyOf(stopAttachments.getAllStopEntries(plannings).values());
+			final ImmutableSetMultimap<TableRecordReference, AttachmentEntry> entriesByRecord = stopAttachments.getAllStopEntries(plannings);
+			final ImmutableSetMultimap.Builder<DeliveryPlanningId, AttachmentEntry> entriesByPlanningId = ImmutableSetMultimap.builder();
+			for (final I_M_Delivery_Planning planning : plannings)
+			{
+				entriesByPlanningId.putAll(idOf(planning), entriesByRecord.get(TableRecordReference.of(planning)));
+			}
 			final ImmutableMap<AttachmentEntryId, byte[]> noteData = withNoteTexts
-					? attachmentEntryService.retrieveData(entries.stream()
+					? attachmentEntryService.retrieveData(entriesByRecord.values().stream()
 							.filter(entry -> entry.getTags().hasTagSetToString(CTPodAttachments.TAG_DOC, CTPodAttachments.DOC_NOTE))
 							.map(AttachmentEntry::getId)
 							.collect(ImmutableSet.toImmutableSet()))
 					: ImmutableMap.of();
-			return new StopEntries(entries, noteData);
+			return new StopEntries(entriesByPlanningId.build(), noteData);
+		}
+
+		/** @return the entries of these plannings only (e.g. of one order) */
+		StopEntries of(final Collection<I_M_Delivery_Planning> plannings)
+		{
+			final ImmutableSetMultimap.Builder<DeliveryPlanningId, AttachmentEntry> scoped = ImmutableSetMultimap.builder();
+			plannings.forEach(planning -> scoped.putAll(idOf(planning), entriesByPlanningId.get(idOf(planning))));
+			return new StopEntries(scoped.build(), noteData);
 		}
 
 		Optional<AttachmentEntry> youngest(final String stopKey, final String docKind)
 		{
-			return CTPodAttachments.youngestOf(entries, stopKey, docKind);
+			return CTPodAttachments.youngestOf(ImmutableSet.copyOf(entriesByPlanningId.values()), stopKey, docKind);
 		}
 
 		/** @return the text of the stop's youngest delivery note */
