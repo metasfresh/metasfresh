@@ -39,7 +39,8 @@ import java.util.List;
  * The stops are the delivery plannings metasfresh created for the given sales orders (async, after their completion). The command sets on each of them
  * the tour, its position on the tour, a stop key of the send's format and the status "planned"; it sets no ETAs and no event time. The tour
  * ({@code CT_Tour}: tour reference, start) is on its own tour instance of today.
- * Uses a generic PO for {@code CT_Tour}, since {@code de.metas.frontend-testing} does not depend on {@code de.metas.connecttransport}.
+ * On request, a waiting result ({@code CT_PendingResult}) of the first stop is created too.
+ * Uses a generic PO for {@code CT_Tour} and {@code CT_PendingResult}, since {@code de.metas.frontend-testing} does not depend on {@code de.metas.connecttransport}.
  */
 @Builder
 public class CreateCTTourCommand
@@ -137,11 +138,27 @@ public class CreateCTTourCommand
 			planningIds.add(stop.getM_Delivery_Planning_ID());
 		}
 
+		final Integer pendingResultId = request.isWithPendingResult() ? createPendingResult(stops.get(0).getCT_StopKey()) : null;
+
 		return JsonCTTourResponse.builder()
 				.ctTourId(ctTourId)
 				.tourRef(tourRef)
 				.deliveryPlanningIds(planningIds.build())
+				.pendingResultId(pendingResultId)
 				.build();
+	}
+
+	/** A finished result of the stop that waits for its PDF: not processed, no payload (the column is optional). Generic PO, as {@code CT_Tour}. */
+	private static int createPendingResult(@NonNull final String stopKey)
+	{
+		final PO pendingResult = MTable.get(Env.getCtx(), "CT_PendingResult").getPO(0, ITrx.TRXNAME_ThreadInherited);
+		pendingResult.set_ValueOfColumn("AD_Org_ID", MasterdataContext.ORG_ID.getRepoId());
+		pendingResult.set_ValueOfColumn("CT_StopKey", stopKey);
+		pendingResult.set_ValueOfColumn("EventTimestamp", SystemTime.asTimestamp());
+		pendingResult.set_ValueOfColumn("ReceivedAt", SystemTime.asTimestamp());
+		pendingResult.set_ValueOfColumn("Processed", false);
+		pendingResult.saveEx();
+		return pendingResult.get_ID();
 	}
 
 	private static void sleep()

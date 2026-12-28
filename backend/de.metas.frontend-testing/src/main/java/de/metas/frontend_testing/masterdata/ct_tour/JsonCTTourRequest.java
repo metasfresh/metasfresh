@@ -21,4 +21,10 @@ public class JsonCTTourRequest
 	 * ({@code shippers.<id>.isCreateDeliveryPlanning}).
 	 */
 	@NonNull List<Identifier> salesOrders;
+
+	/**
+	 * When true, a waiting result ({@code CT_PendingResult}, not processed) is created for the first stop of the tour, as a finished result waiting for its PDF.
+	 * Primitive boolean: an omitted JSON value defaults to false.
+	 */
+	boolean isWithPendingResult;
 }
