@@ -657,3 +657,127 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     Then CT: the Connect-Transport tours of the run of send "finalN" are, in any order:
       | TourRef              | DriverName | IsFinished | TourStart           |
       | 2026_12_01_Nachttour | driver.one | Y          | 2026-12-01T18:33:03 |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC65
+  Scenario: A finished return pickup: the customer-side result makes the pickup picked up with its code, its confirmation PDF is attached to it
+  _Given an order and a return pickup at the same address, both sent with the final send
+  _When the result file of the carrier reports the pickup stop finished (A row: picked up at the customer, Z row: handed in at the depot), and the confirmation PDF of the customer side follows
+  _Then the pickup is picked up (P) with the code of the customer-side row, and carries the PDF as proof
+  # the result file and the PDF are built from the spec 1.9 text; there is no real pickup sample yet
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+    And CT: metasfresh contains M_ReturnPickups:
+      | Identifier | C_BPartner_ID | C_BPartner_Location_ID | M_Product_ID | Qty |
+      | pickup1    | customer      | location               | tyreA        | 2   |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 2            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey                    | IsCT_FinalSent |
+      | pickup1           | S                  | 20261123-N-location-P-0-55500 | Y              |
+
+    When CT: the feedback file "pickup_order_finished_A_Z.csv" is posted for its pickup stops:
+      | FileStop                     | ReturnPickups |
+      | 20261201-N-1000108-P-0-12345 | pickup1       |
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_ResultCode | CT_StopKey                    |
+      | pickup1           | P                  | 100           | 20261123-N-location-P-0-55500 |
+    And CT: the current planning of shipment schedule schedule1 is loaded as planning1
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
+      | M_Delivery_Planning_ID | CT_ResultCode | IsCT_FinalSent |
+      | planning1              | 0             | Y              |
+
+    When CT: the confirmation file "A_20261201-N-1000108-P-0-12345.pdf" is posted for the stop of return pickup pickup1
+    Then CT: the attachments of the return pickup pickup1 are exactly, in any order:
+      | FileName                   | Document | ContentContains |
+      | A_{pickupStop:pickup1}.pdf | pod      | %PDF-           |
+    And CT: 0 notifications contain "for stop"
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC66
+  Scenario: A cancelled return pickup: the pickup is open again with the code, the dispatcher is told once, the re-upload of the run leaves it out, the next run's delivery to the address takes it
+  _Given an order and a return pickup at the same address, both sent with the final send, the users of the dispatcher role are notified of problems
+  _When the result file of the carrier reports the pickup stop cancelled (code 1110 on the A row, 1210 on the Z row), then the run is re-uploaded, then an order for the next day arrives
+  _Then the pickup is open (O) with the code and the run it left, one notice names it, the re-upload has the delivery only, and the next day's file has the new delivery and the pickup
+  # the result file is built from the spec 1.9 text; there is no real pickup sample yet
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+    And CT: metasfresh contains M_ReturnPickups:
+      | Identifier | C_BPartner_ID | C_BPartner_Location_ID | M_Product_ID | Qty |
+      | pickup1    | customer      | location               | tyreA        | 2   |
+    Given CT: the users of the role "WebUI" are notified of problems
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 2            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+
+    When CT: the feedback file "pickup_order_cancelled_A_Z.csv" is posted for its pickup stops:
+      | FileStop                     | ReturnPickups |
+      | 20261201-N-1000108-P-0-12345 | pickup1       |
+    Then CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_ResultCode | CT_StopKey | CT_RunDate | IsCT_FinalSent | CT_ReEntryFromRunDate |
+      | pickup1           | O                  | 1110          | null       | null       | N              | 2026-11-23            |
+    And CT: the user with login "metasfresh" has 1 notice of the message "de.metas.connecttransport.OrdersNotDelivered" containing "Rückholung R"
+
+    # the re-upload of the run leaves it out (re-entry guard), the delivery goes again
+    When metasfresh has date and time 2026-11-23T15:20:00+01:00[Europe/Berlin]
+    And CT: "Connect-Transport re-upload" is run for the tour instance of send finalN
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | reUploadN  | N           | Y          | P             | 1            |
+    And CT: the upload file of send "reUploadN" has stops:
+      | stopKey                       | direction | C_Order_ID |
+      | 20261123-N-location-D-0-55500 | D         | order1     |
+
+    # the next day's run with a delivery to the address takes it
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order2     | true    | customer      | 2026-11-23  | location               | depot          |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line2      | order2     | tyreB        | 2          | 2026-11-24   | depot                         | ctShipper                   |
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule2  | line2          | N             |
+    When the CT upload of send "reUploadN" is reported OK
+    And CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | nextN      | N           | N          | 2            |
+      | nextT      | T           | N          | 0            |
+    And CT: the upload file of send "nextN" has stops:
+      | stopKey                       | direction | M_ReturnPickup_ID | C_Order_ID |
+      | 20261124-N-location-D-0-55500 | D         | null              | order2     |
+      | 20261124-N-location-P-0-55500 | P         | pickup1           |            |
+    And CT: validate M_ReturnPickup:
+      | M_ReturnPickup_ID | ReturnPickupStatus | CT_StopKey                    | CT_ReEntryFromRunDate |
+      | pickup1           | S                  | 20261124-N-location-P-0-55500 | null                  |

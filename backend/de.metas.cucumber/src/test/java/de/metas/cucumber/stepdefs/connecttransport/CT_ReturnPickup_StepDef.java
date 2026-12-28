@@ -45,7 +45,9 @@ public class CT_ReturnPickup_StepDef
 			I_M_ReturnPickup.COLUMNNAME_CT_StopKey,
 			I_M_ReturnPickup.COLUMNNAME_CT_RunDate,
 			I_M_ReturnPickup.COLUMNNAME_CT_TourType,
-			I_M_ReturnPickup.COLUMNNAME_IsCT_FinalSent);
+			I_M_ReturnPickup.COLUMNNAME_IsCT_FinalSent,
+			I_M_ReturnPickup.COLUMNNAME_CT_ResultCode,
+			I_M_ReturnPickup.COLUMNNAME_CT_ReEntryFromRunDate);
 
 	@NonNull private final M_ReturnPickup_StepDefData returnPickupTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
@@ -145,6 +147,8 @@ public class CT_ReturnPickup_StepDef
 	 *   <b>CT_RunDate</b> — (optional) {@code yyyy-MM-dd}<br>
 	 *   <b>CT_TourType</b> — (optional) {@code N} or {@code T}<br>
 	 *   <b>IsCT_FinalSent</b> — (optional) whether the final send of its run carried the pickup<br>
+	 *   <b>CT_ResultCode</b> — (optional) the result code Connect-Transport reported<br>
+	 *   <b>CT_ReEntryFromRunDate</b> — (optional) {@code yyyy-MM-dd}: the run CT reported it not done in<br>
 	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData, C_BPartner_Location_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
@@ -176,6 +180,9 @@ public class CT_ReturnPickup_StepDef
 						.isEqualTo(CTStopKeyExpectation.resolve(expected, bpartnerLocationTable).orElse(null)));
 		assertNullableDate(row, I_M_ReturnPickup.COLUMNNAME_CT_RunDate, pickup.getCT_RunDate(), softly);
 		assertNullableString(row, I_M_ReturnPickup.COLUMNNAME_CT_TourType, pickup.getCT_TourType(), softly);
+		row.getAsOptionalInt(I_M_ReturnPickup.COLUMNNAME_CT_ResultCode)
+				.ifPresent(expected -> softly.assertThat(pickup.getCT_ResultCode()).as(I_M_ReturnPickup.COLUMNNAME_CT_ResultCode).isEqualTo(expected));
+		assertNullableDate(row, I_M_ReturnPickup.COLUMNNAME_CT_ReEntryFromRunDate, pickup.getCT_ReEntryFromRunDate(), softly);
 		row.getAsOptionalBoolean(I_M_ReturnPickup.COLUMNNAME_IsCT_FinalSent)
 				.ifPresent(expected -> softly.assertThat(pickup.isCT_FinalSent()).as(I_M_ReturnPickup.COLUMNNAME_IsCT_FinalSent).isEqualTo(expected));
 		softly.assertAll();

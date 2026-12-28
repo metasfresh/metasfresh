@@ -9,6 +9,7 @@ import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.common.externalsystem.connecttransport.JsonCTPodRequest;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.rest.JsonCTEvent;
@@ -46,6 +47,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.compiere.model.I_AD_Role;
@@ -85,7 +87,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @RequiredArgsConstructor
 public class CT_Result_StepDef
 {
-	private static final Pattern STOP_PLACEHOLDER = Pattern.compile("\\{stop:([^}]+)}");
+	private static final Pattern STOP_PLACEHOLDER = Pattern.compile("\\{(stop|pickupStop):([^}]+)}");
 	/** the notices and the shipment's attachments are written after the commit, the latter by an async work package */
 	private static final int MAX_WAIT_SECONDS = 30;
 	private static final long CHECKING_INTERVAL_MS = 500;
@@ -103,6 +105,7 @@ public class CT_Result_StepDef
 	private static final String COLUMN_ContentContains = "ContentContains";
 	private static final String COLUMN_FileStop = "FileStop";
 	private static final String COLUMN_ShipmentSchedule = "ShipmentSchedule";
+	private static final String COLUMN_ReturnPickups = "ReturnPickups";
 	private static final String COLUMN_TourRef = "TourRef";
 	private static final String COLUMN_StopPosition = "StopPosition";
 	private static final String COLUMN_DriverName = "DriverName";
@@ -125,10 +128,12 @@ public class CT_Result_StepDef
 	@NonNull private final M_InOut_StepDefData shipmentTable;
 	@NonNull private final CT_StepDefData ctSendTable;
 	@NonNull private final C_Order_StepDefData orderTable;
+	@NonNull private final M_ReturnPickup_StepDefData returnPickupTable;
 	@NonNull private final AD_Note_StepDef noteStepDef;
 
 	/** The last key seen of the stop of a shipment schedule: a re-entered planning has no key any more, the notes it keeps are still named after it */
 	private final Map<String, String> lastKnownStopKeys = new HashMap<>();
+	private final Map<String, String> lastKnownPickupStopKeys = new HashMap<>();
 	private boolean isNotifyRoleSet = false;
 	/** The highest {@code AD_Note_ID} that existed when the users were set to be notified */
 	private int noteIdBaseline = 0;
@@ -211,8 +216,46 @@ public class CT_Result_StepDef
 	@When("^CT: the feedback file \"([^\"]*)\" is posted for its stops:$")
 	public void postFeedbackFileForStops(@NonNull final String fileName, @NonNull final DataTable dataTable) throws IOException
 	{
-		final DataTableRows rows = DataTableRows.of(dataTable);
-		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, COLUMN_ShipmentSchedule, COLUMN_TourRef, COLUMN_StopPosition, COLUMN_EventTime));
+		postFeedbackFile(fileName, DataTableRows.of(dataTable), COLUMN_ShipmentSchedule, row -> getStopKey(row.getAsString(COLUMN_ShipmentSchedule)));
+	}
+
+	/**
+	 * Posts a feedback file of the carrier with return pickup stops ({@code -P-} keys, rows {@code A_} = customer, {@code Z_} = depot) as
+	 * {@link #postFeedbackFileForStops} does: in the events of each listed stop of the file the stop key and the PDF file name get the key the pickups
+	 * of the scenario were sent with.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>FileStop</b> — (required) the key of a pickup stop of the file, without {@code A_} / {@code Z_}<br>
+	 *   <b>ReturnPickups</b> — (required) identifiers of the return pickups of that stop, comma separated; they share one stop key<br>
+	 *   <b>TourRef</b>, <b>StopPosition</b>, <b>EventTime</b> — (optional) as in {@link #postFeedbackFileForStops}
+	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When CT: the feedback file "pickup_order_finished_A_Z.csv" is posted for its pickup stops:
+	 *   | FileStop                     | ReturnPickups |
+	 *   | 20261201-N-1000108-P-0-12345 | pickup1       |
+	 * }</pre>
+	 */
+	@When("^CT: the feedback file \"([^\"]*)\" is posted for its pickup stops:$")
+	public void postFeedbackFileForPickupStops(@NonNull final String fileName, @NonNull final DataTable dataTable) throws IOException
+	{
+		postFeedbackFile(fileName, DataTableRows.of(dataTable), COLUMN_ReturnPickups, row -> {
+			final Set<String> keys = row.getAsIdentifierList(COLUMN_ReturnPickups).stream()
+					.map(identifier -> getPickupStopKey(identifier.getAsString()))
+					.collect(Collectors.toSet());
+			assertThat(keys).as("stop keys of the pickups %s", row.getAsString(COLUMN_ReturnPickups)).hasSize(1);
+			return keys.iterator().next();
+		});
+	}
+
+	private void postFeedbackFile(
+			@NonNull final String fileName,
+			@NonNull final DataTableRows rows,
+			@NonNull final String targetColumn,
+			@NonNull final Function<DataTableRow, String> stopKeyOfRow) throws IOException
+	{
+		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, targetColumn, COLUMN_TourRef, COLUMN_StopPosition, COLUMN_EventTime));
 		final Map<String, DataTableRow> rowsByFileStop = rows.toList().stream()
 				.collect(Collectors.toMap(row -> row.getAsString(COLUMN_FileStop), Function.identity()));
 
@@ -229,7 +272,7 @@ public class CT_Result_StepDef
 				continue;
 			}
 			foundFileStops.add(fileStop);
-			final String stopKey = getStopKey(row.getAsString(COLUMN_ShipmentSchedule));
+			final String stopKey = stopKeyOfRow.apply(row);
 			event.put("orderKey", stopKey);
 			event.put("pdfFileName", event.get("pdfFileName").asText().replace(fileStop, stopKey));
 			row.getAsOptionalString(COLUMN_TourRef).ifPresent(tourRef -> event.put("tourRef", tourRef));
@@ -241,6 +284,24 @@ public class CT_Result_StepDef
 
 		request.set("events", postedEvents);
 		post(ENDPOINT_EVENTS, request);
+	}
+
+	/**
+	 * Posts the confirmation PDF of a return pickup (customer side, {@code A_<stop key>.pdf}) to {@code POST /api/v2/connecttransport/pod} as the poller does; the stop key in
+	 * the fixture's name is replaced by the one the pickup was sent with.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When CT: the confirmation file "A_20261201-N-1000108-P-0-12345.pdf" is posted for the stop of return pickup pickup1
+	 * }</pre>
+	 */
+	@When("^CT: the confirmation file \"A_([^\"]*)\\.pdf\" is posted for the stop of return pickup (\\S+)$")
+	public void postPickupConfirmationFile(@NonNull final String fileStopKey, @NonNull final String pickupIdentifier) throws IOException
+	{
+		final byte[] content = CTFeedbackFile.readPdf("A_" + fileStopKey + ".pdf");
+		post(ENDPOINT_POD, new JsonCTPodRequest("A_" + getPickupStopKey(pickupIdentifier) + ".pdf", content));
 	}
 
 	/**
@@ -408,14 +469,15 @@ public class CT_Result_StepDef
 	}
 
 	/**
-	 * Asserts the attachments a shipment or a delivery planning has: exactly these, in any order; waits up to 30 s for them (the link to a shipment completed after the result is an async work package). The document is the {@code ct-doc} tag of the entry.
+	 * Asserts the attachments a shipment, a delivery planning or a return pickup has: exactly these, in any order; waits up to 30 s for them (the link to a shipment completed after the result is an async work package). The document is the {@code ct-doc} tag of the entry.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
-	 *   <b>FileName</b> — (required) the file name of the attachment; {@code {stop:schedule1}} stands for the stop key of the current planning of shipment schedule {@code schedule1}<br>
+	 *   <b>FileName</b> — (required) the file name of the attachment; {@code {stop:schedule1}} stands for the stop key of the current planning of shipment schedule {@code schedule1},
+	 *   {@code {pickupStop:pickup1}} for the stop key of return pickup {@code pickup1}<br>
 	 *   <b>Document</b> — (required) {@code pod} (proof of delivery), {@code note} (delivery note) or {@code poc-depot}<br>
 	 *   <b>ContentContains</b> — (optional) a text the content contains
-	 * @cucumber.depends StepDefData: M_InOut_StepDefData, M_Delivery_Planning_StepDefData
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData, M_Delivery_Planning_StepDefData, M_ReturnPickup_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Then CT: the attachments of the shipment shipment1 are exactly, in any order:
@@ -423,12 +485,14 @@ public class CT_Result_StepDef
 	 *   | Zustellhinweis-{stop:schedule1}.txt | note | Vor der Tür abgestellt |
 	 * }</pre>
 	 */
-	@Then("^CT: the attachments of the (shipment|delivery planning) (\\S+) are exactly, in any order:$")
+	@Then("^CT: the attachments of the (shipment|delivery planning|return pickup) (\\S+) are exactly, in any order:$")
 	public void assertAttachments(@NonNull final String recordType, @NonNull final String identifier, @NonNull final DataTable dataTable) throws InterruptedException
 	{
 		final DataTableRows rows = DataTableRows.of(dataTable);
 		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileName, COLUMN_Document, COLUMN_ContentContains));
-		final Object record = recordType.equals("shipment") ? shipmentTable.get(identifier) : deliveryPlanningTable.get(identifier);
+		final Object record = recordType.equals("shipment") ? shipmentTable.get(identifier)
+				: recordType.equals("return pickup") ? returnPickupTable.get(identifier)
+				: deliveryPlanningTable.get(identifier);
 
 		// the entries of a stop reach a shipment that is completed after the result by an async work package
 		final AssertionError[] lastMismatch = { null };
@@ -477,14 +541,18 @@ public class CT_Result_StepDef
 		}
 	}
 
-	/** Replaces every {@code {stop:<shipment schedule identifier>}} by the stop key of that schedule's current planning */
+	/**
+	 * Replaces every {@code {stop:<shipment schedule identifier>}} by the stop key of that schedule's current planning, and every
+	 * {@code {pickupStop:<return pickup identifier>}} by the stop key of that return pickup
+	 */
 	private String resolveStopKey(final String text)
 	{
 		final Matcher matcher = STOP_PLACEHOLDER.matcher(text);
 		final StringBuffer result = new StringBuffer();
 		while (matcher.find())
 		{
-			matcher.appendReplacement(result, Matcher.quoteReplacement(getStopKey(matcher.group(1))));
+			final String stopKey = matcher.group(1).equals("pickupStop") ? getPickupStopKey(matcher.group(2)) : getStopKey(matcher.group(2));
+			matcher.appendReplacement(result, Matcher.quoteReplacement(stopKey));
 		}
 		matcher.appendTail(result);
 		return result.toString();
@@ -504,6 +572,21 @@ public class CT_Result_StepDef
 		}
 		lastKnownStopKeys.put(scheduleIdentifier, planning.getCT_StopKey());
 		return planning.getCT_StopKey();
+	}
+
+	/** the key the pickup was sent with; one that went back to open has none any more: its results are still named after the key it had */
+	private String getPickupStopKey(final String pickupIdentifier)
+	{
+		final I_M_ReturnPickup pickup = returnPickupTable.get(pickupIdentifier);
+		InterfaceWrapperHelper.refresh(pickup);
+		if (pickup.getCT_StopKey() == null || pickup.getCT_StopKey().trim().isEmpty())
+		{
+			final String lastKnown = lastKnownPickupStopKeys.get(pickupIdentifier);
+			assertThat(lastKnown).as("stop key of the return pickup %s", pickupIdentifier).isNotBlank();
+			return lastKnown;
+		}
+		lastKnownPickupStopKeys.put(pickupIdentifier, pickup.getCT_StopKey());
+		return pickup.getCT_StopKey();
 	}
 
 	private static String getPdfFileName(final String stopKey)

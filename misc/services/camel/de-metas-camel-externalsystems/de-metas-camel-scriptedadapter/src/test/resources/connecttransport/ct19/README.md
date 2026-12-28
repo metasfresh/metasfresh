@@ -8,8 +8,8 @@ and timestamp shapes are unchanged. Byte format as written by the carrier: ISO-8
 every field in `"`, CRLF between rows, no trailing newline, `%NEWLINE%` for line breaks, `%uXXXX` for
 characters outside ISO-8859-1. Do not re-save these files with an editor.
 
-Own keys have the form `<A_|Z_><yyyyMMdd>-<N|T>-<C_BPartner_Location_ID>-D-<placeId>`; `A_` = pickup stop,
-`Z_` = delivery stop of the same order. Depot stops have a key without prefix.
+Own keys have the form `<A_|Z_><yyyyMMdd>-<N|T>-<C_BPartner_Location_ID>-<D|P>-<placeId>`; `A_` = pickup stop,
+`Z_` = delivery stop of the same order. `D` = delivery of an order, `P` = return pickup (A = the customer, Z = the depot). Depot stops have a key without prefix.
 
 | File | Case |
 |---|---|
@@ -20,6 +20,9 @@ Own keys have the form `<A_|Z_><yyyyMMdd>-<N|T>-<C_BPartner_Location_ID>-D-<plac
 | `CSV/1797537818022_order_finished_driver.one_example.com_Z_20261217-N-1000104-D-0-12345.csv` | `order_finished`, two packages (two rows, same stop), code 202 with signee, text with umlauts (ISO-8859-1 bytes). Own key. |
 | `PDF/Z_20261217-N-1000104-D-0-12345.pdf` | One-page dummy proof of delivery of the two-package stop. |
 | `CSV/1796160947958_order_cancelled_driver.three_example.com_Z_20261201-T-1000103-D-0-12345.csv` | `order_cancelled`, red code 1210, neutral `ORDER_RESULT_TEXT`. Own key. |
+| `CSV/pickup_order_finished_A_Z.csv` | Return pickup (`-P-` key) finished: `A_` row = picked up at the customer (pickup code 100, signee, PDF name `A_…`, `ITEM_RC` 300), `Z_` row = handed in at the depot (delivery code 202, `ITEM_RC` 400). **Built from the spec 1.9 text; no real pickup sample yet.** |
+| `CSV/pickup_order_cancelled_A_Z.csv` | Return pickup (`-P-` key) cancelled on both rows: pickup code 1110 on the `A_` row, delivery code 1210 on the `Z_` row. **Built from the spec 1.9 text; no real pickup sample yet.** |
+| `PDF/A_20261201-N-1000108-P-0-12345.pdf` | One-page dummy confirmation of that pickup (customer side). **No real pickup sample yet.** |
 | `CSV/1793912631307_lastmileinfo_driver.four_example.com.csv` | `lastmileinfo` (never processed, stays in the folder, FOREIGN case): only the Last Mile Info columns filled, photo id set. |
 | `JPG/00000000-0000-4000-8000-0000000000b1.jpg` | 1x1 photo of that Last Mile Info; `JPG/` is never listed. |
 | `CSV/1796200000000_order_finished_driver.one_example.com_Z_351-70001-7700001.csv` | `order_finished` with a key of the old ERP (`Z_<n>-<customerNo>-<orderNo>`, not our format): FOREIGN case, must be left untouched. |
