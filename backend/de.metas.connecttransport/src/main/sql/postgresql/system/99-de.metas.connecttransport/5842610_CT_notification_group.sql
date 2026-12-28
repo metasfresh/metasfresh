@@ -1,5 +1,5 @@
 -- Connect-Transport dispatcher notices go to the users of every role that contains this notification group
--- (role window, notification group tab); each user can unsubscribe in their own notification settings.
+-- (role window, notification group tab), by notice or e-mail as set on the role's group line.
 INSERT INTO AD_NotificationGroup (AD_Client_ID,AD_NotificationGroup_ID,AD_Org_ID,Created,CreatedBy,Description,EntityType,InternalName,IsActive,Name,Updated,UpdatedBy)
 VALUES (0,540029 /*From ID Server*/,0,TO_TIMESTAMP('2026-12-28 12:00:00','YYYY-MM-DD HH24:MI:SS'),100,'Hinweise von Connect-Transport an die Disposition: Fehler beim Senden und Abrufen der Dateien, zurückgehaltene oder erneut eingeplante Aufträge, Rückmeldungen der Touren.','de.metas.connecttransport','de.metas.connecttransport','Y','Connect-Transport',TO_TIMESTAMP('2026-12-28 12:00:00','YYYY-MM-DD HH24:MI:SS'),100)
 ;

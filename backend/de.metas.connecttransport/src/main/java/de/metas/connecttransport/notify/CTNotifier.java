@@ -15,6 +15,7 @@ import de.metas.connecttransport.send.upload.CTLateAnswer;
 import de.metas.connecttransport.send.upload.CTUploadOutcome;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
+import de.metas.notification.IRoleNotificationsConfigRepository;
 import de.metas.notification.NotificationGroupName;
 import de.metas.notification.Recipient;
 import de.metas.notification.UserNotificationRequest;
@@ -40,9 +41,9 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
- * ({@code AD_Message}) in the notification group {@code de.metas.connecttransport}, to the users of every role that contains the group
- * (each user can unsubscribe or switch to e-mail in their own notification settings). When no role contains it, or its roles have no users,
- * nobody is notified and only the {@code AD_Issue} remains; a notification problem never propagates to the caller. A refused run
+ * ({@code AD_Message}) in the notification group {@code de.metas.connecttransport}, to the users of every role that contains the group (and the
+ * group's CC users); the role's notification type (notice or e-mail) applies. When no role contains the group, a warning is logged and only the
+ * {@code AD_Issue} remains; a notification problem never propagates to the caller. A refused run
  * is reported only once per run and slot ({@link #notifyRunDeliveryDateTaken}).
  * <p>
  * What was already notified is remembered per server, in memory, for a limited time each (accepted limit: a restart forgets it, so a notice can
@@ -98,6 +99,7 @@ public class CTNotifier
 	};
 
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
+	private final IRoleNotificationsConfigRepository roleNotificationsConfigRepository = Services.get(IRoleNotificationsConfigRepository.class);
 	@NonNull private final CTIssueReporter issueReporter;
 
 	/** The retried rejections already noticed */
@@ -483,6 +485,11 @@ public class CTNotifier
 	{
 		try
 		{
+			if (roleNotificationsConfigRepository.getRoleIdsContainingNotificationGroupName(NOTIFICATION_GROUP_NAME).isEmpty())
+			{
+				log.warn("No role contains the notification group {}: no role user is notified about: {}", NOTIFICATION_GROUP_NAME.getValueAsString(), text);
+			}
+
 			notificationBL.sendAfterCommit(UserNotificationRequest.builder()
 					.notificationGroupName(NOTIFICATION_GROUP_NAME)
 					.recipient(Recipient.allRolesContainingGroup(NOTIFICATION_GROUP_NAME))

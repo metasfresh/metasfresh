@@ -610,6 +610,7 @@ public class CTNotifierTest
 		assertThatCode(() -> notifier.notifyImportError("bad line 3")).doesNotThrowAnyException();
 
 		assertThat(issueCount()).isEqualTo(1);
+		assertThat(sentRequests()).as("the notice is handed over all the same").hasSize(1);
 		assertThat(sentNotifications()).isEmpty();
 	}
 
@@ -622,6 +623,7 @@ public class CTNotifierTest
 		assertThatCode(() -> notifier.notifyImportError("bad line 3")).doesNotThrowAnyException();
 
 		assertThat(issueCount()).isEqualTo(1);
+		assertThat(sentRequests()).as("the notice is handed over all the same").hasSize(1);
 		assertThat(sentNotifications()).isEmpty();
 	}
 
