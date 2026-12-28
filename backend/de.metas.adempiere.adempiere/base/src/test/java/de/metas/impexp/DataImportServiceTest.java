@@ -1,12 +1,15 @@
 package de.metas.impexp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.api.Params;
@@ -14,6 +17,8 @@ import org.compiere.model.I_I_Product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.core.io.ByteArrayResource;
 
 import com.google.common.collect.ImmutableList;
@@ -21,8 +26,13 @@ import com.google.common.collect.ImmutableList;
 import de.metas.impexp.parser.ImpDataCell;
 import de.metas.impexp.parser.ImpDataLine;
 import de.metas.impexp.processing.ImportProcessResult;
+import de.metas.impexp.processing.ImportRunParams;
+import de.metas.impexp.processing.ImportRunTotals;
+import de.metas.notification.INotificationBL;
+import de.metas.notification.UserNotificationRequest;
 import de.metas.organization.OrgId;
 import de.metas.user.UserId;
+import de.metas.util.Services;
 
 /*
  * #%L
@@ -233,6 +243,182 @@ public class DataImportServiceTest
 							.completeDocuments(false)
 							.additionalParameters(Params.EMPTY)
 							.build());
+		}
+	}
+
+	/**
+	 * A background (async) upload hands the import of its rows to a work package with the same request as a synchronous upload (no limit, no run state);
+	 * the import process decides in that work package whether it imports in batches. Invalid rows stop the upload before it schedules anything, as before.
+	 */
+	@Nested
+	public class backgroundUploadTest
+	{
+		private DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context;
+		private MockedImportRecordsAsyncExecutor importRecordsAsyncExecutor;
+
+		private void setupContext(final int countValidationErrors)
+		{
+			importRecordsAsyncExecutor = new MockedImportRecordsAsyncExecutor();
+
+			context = DataImportServiceTestContext.<I_I_Product, MockedImportProcess<I_I_Product>> builder()
+					.importModelClass(I_I_Product.class)
+					.impFormatId(ImportFormatBuilder.newInstance(I_I_Product.Table_Name)
+							.name("productImportFormat")
+							.manualImport(false)
+							.stringColumn("Value")
+							.stringColumn("Name")
+							.charset(StandardCharsets.UTF_8)
+							.build())
+					.importProcessFactory(() -> MockedImportProcess.<I_I_Product> builder()
+							.importModelClass(I_I_Product.class)
+							.onRun(() -> {
+								final ImportProcessResult.ImportProcessResultCollector collector = ImportProcessResult.newCollector("TargetTable")
+										.importTableName(I_I_Product.Table_Name);
+								collector.setCountImportRecordsWithValidationErrors(countValidationErrors);
+								return collector.toResult();
+							})
+							.build())
+					.importRecordsAsyncExecutor(importRecordsAsyncExecutor)
+					.build();
+			context.createWindowForTable("TargetTable");
+		}
+
+		private void uploadInBackground()
+		{
+			context.getDataImportService()
+					.importDataFromResource(DataImportRequest.builder()
+							.data(toResource("value1,name1\nvalue2,name2"))
+							.dataImportConfigId(context.getDataImportConfigId())
+							.clientId(ClientId.METASFRESH)
+							.orgId(OrgId.ANY)
+							.userId(UserId.METASFRESH)
+							.completeDocuments(false)
+							.processImportRecordsSynchronously(false)
+							.stopOnFirstError(true)
+							.build());
+		}
+
+		@Test
+		public void withoutValidationErrors_schedulesTheImportOfTheUploadedRows_withoutLimitAndRunState()
+		{
+			setupContext(0);
+
+			uploadInBackground();
+
+			importRecordsAsyncExecutor.assertOneCall();
+			final ImportRecordsRequest scheduledRequest = importRecordsAsyncExecutor.getSingleScheduledRequest();
+			assertThat(scheduledRequest.getImportTableName()).isEqualTo(I_I_Product.Table_Name);
+			assertThat(scheduledRequest.getSelectionId()).isNotNull();
+			assertThat(scheduledRequest.getLimit().isLimited()).isFalse();
+			assertThat(ImportRunParams.ofParams(scheduledRequest.toParams())).isEqualTo(ImportRunParams.NONE);
+			assertThat(scheduledRequest.getNotifyUserId()).isEqualTo(UserId.METASFRESH);
+		}
+
+		@Test
+		public void withValidationErrors_stopsBeforeSchedulingAnything()
+		{
+			setupContext(1);
+
+			uploadInBackground();
+
+			importRecordsAsyncExecutor.assertNoCalls();
+		}
+	}
+
+	/**
+	 * A stopped run whose database is unreachable must end the work package in error (the notification send itself swallows).
+	 */
+	@Nested
+	public class chainStoppedTest
+	{
+		private INotificationBL notificationBL;
+
+		private DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> setupContext(final DatabaseReachabilityCheck databaseReachabilityCheck)
+		{
+			// must be registered before the service is constructed (it takes the service in a field initializer)
+			notificationBL = Mockito.mock(INotificationBL.class);
+			Services.registerService(INotificationBL.class, notificationBL);
+
+			final DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context = DataImportServiceTestContext.<I_I_Product, MockedImportProcess<I_I_Product>> builder()
+					.importModelClass(I_I_Product.class)
+					.impFormatId(ImportFormatBuilder.newInstance(I_I_Product.Table_Name)
+							.name("productImportFormat")
+							.manualImport(false)
+							.stringColumn("Value")
+							.stringColumn("Name")
+							.charset(StandardCharsets.UTF_8)
+							.build())
+					.importProcessFactory(() -> MockedImportProcess.<I_I_Product> builder()
+							.importModelClass(I_I_Product.class)
+							.onRun(() -> {
+								final ImportProcessResult.ImportProcessResultCollector collector = ImportProcessResult.newCollector("TargetTable")
+										.importTableName(I_I_Product.Table_Name);
+								collector.chainStopped(new ImportRunTotals(3, 3, 0, 0), 0, 6, "Simulated selection error");
+								return collector.toResult();
+							})
+							.build())
+					.databaseReachabilityCheck(databaseReachabilityCheck)
+					.build();
+			context.createWindowForTable("TargetTable");
+			return context;
+		}
+
+		private void runStoppedChain(final DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context)
+		{
+			context.getDataImportService().validateAndImportRecordsNow(ImportRecordsRequest.builder()
+					.importTableName(I_I_Product.Table_Name)
+					.notifyUserId(UserId.METASFRESH)
+					.build());
+		}
+
+		@Test
+		public void chainStopped_databaseUnreachable_throws()
+		{
+			final DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context = setupContext(() -> {
+				throw new AdempiereException("connection refused");
+			});
+
+			assertThatThrownBy(() -> runStoppedChain(context))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("Import run stopped and the database is unreachable")
+					.hasMessageContaining("connection refused");
+
+			// no notification when the database is unreachable before the send
+			Mockito.verify(notificationBL, Mockito.never()).send(Mockito.any(UserNotificationRequest.class));
+		}
+
+		@Test
+		public void chainStopped_databaseUnreachableAfterSend_throws()
+		{
+			final AtomicInteger calls = new AtomicInteger();
+			final DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context = setupContext(() -> {
+				if (calls.incrementAndGet() > 1)
+				{
+					throw new AdempiereException("connection lost");
+				}
+			});
+
+			assertThatThrownBy(() -> runStoppedChain(context))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("Import run stopped and the database is unreachable")
+					.hasMessageContaining("connection lost");
+
+			// notification already sent when the check after the send fails
+			Mockito.verify(notificationBL, Mockito.times(1)).send(Mockito.any(UserNotificationRequest.class));
+		}
+
+		@Test
+		public void chainStopped_databaseReachable_sendsStopNotification()
+		{
+			final DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context = setupContext(() -> {
+			});
+
+			runStoppedChain(context);
+
+			final ArgumentCaptor<UserNotificationRequest> captor = ArgumentCaptor.forClass(UserNotificationRequest.class);
+			Mockito.verify(notificationBL, Mockito.times(1)).send(captor.capture());
+			assertThat(captor.getValue().getContentADMessage().toAD_Message())
+					.isEqualTo("org.adempiere.impexp.async.Event_ImportRunStopped");
 		}
 	}
 }

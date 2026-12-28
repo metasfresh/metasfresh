@@ -162,9 +162,9 @@ public class ScriptedExportStatusErrorListenerTest
 		assertThat(after.getHttpResponseCode()).isNull();
 	}
 
-	/** {@code StatusMessage} holds 255 characters: a longer message (e.g. a response body excerpt) is cut to the column. */
+	/** A long message (e.g. with a response body excerpt) is stored as it is; the persistence layer cuts it to the column length of {@code StatusMessage}. */
 	@Test
-	void longMessageTruncated()
+	void longMessage_isStoredAsItIs()
 	{
 		final PInstanceId pInstanceId = enqueuedRow(1002);
 
@@ -172,7 +172,7 @@ public class ScriptedExportStatusErrorListenerTest
 
 		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
 		assertThat(after.getStatus()).isEqualTo(ExternalSystemExportStatus.Error);
-		assertThat(after.getStatusMessage()).hasSize(255).startsWith("HTTP 500: 0123");
+		assertThat(after.getStatusMessage()).isEqualTo("HTTP 500: " + Strings.repeat("0123456789", 100));
 	}
 
 	private PInstanceId enqueuedRow(final int pInstanceRepoId)

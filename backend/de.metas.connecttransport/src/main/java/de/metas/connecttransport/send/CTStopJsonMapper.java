@@ -154,21 +154,36 @@ public class CTStopJsonMapper
 	}
 
 	/**
-	 * @return the stops Connect-Transport would not create because a value is longer than its limit: the customer name ({@code Z_NAME} of a
-	 * delivery, {@code A_NAME} of a pickup) longer than {@link #MAX_NAME_LENGTH}, or the address of the customer or of the depot as CT builds
-	 * it ({@link #getCTAddress}) longer than {@link #MAX_ADDRESS_LENGTH} characters. A stop over both limits is reported for its name only.
+	 * Checks the master data of the stops, loaded once: which stops Connect-Transport would not create ({@link StopsCheck#getOverLimit()}), and
+	 * which of the other stops have an address without postcode ({@link StopsCheck#getAddressesWithoutPostal()}).
 	 */
-	public StopsOverLimit getStopsOverLimit(@NonNull final List<CTStop> stops)
+	public StopsCheck checkStops(@NonNull final List<CTStop> stops)
 	{
 		if (stops.isEmpty())
 		{
-			return new StopsOverLimit(ImmutableList.of(), ImmutableList.of());
+			return new StopsCheck(new StopsOverLimit(ImmutableList.of(), ImmutableList.of()), ImmutableList.of());
 		}
 		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataLoader.getWarehousesByIds(
 				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()));
 		final Set<LocationId> depotAddressIds = new LinkedHashSet<>();
 		warehouses.getRecords().forEach(warehouse -> addIfNotNull(depotAddressIds, LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID())));
 		final CustomerMasterData customers = loadCustomerMasterData(stops, depotAddressIds);
+
+		final StopsOverLimit overLimit = getStopsOverLimit(stops, warehouses, customers);
+		final List<CTStop> notOverLimit = stops.stream().filter(stop -> !overLimit.contains(stop)).collect(ImmutableList.toImmutableList());
+		return new StopsCheck(overLimit, describeStopsWithoutPostal(notOverLimit, customers));
+	}
+
+	/**
+	 * @return the stops Connect-Transport would not create because a value is longer than its limit: the customer name ({@code Z_NAME} of a
+	 * delivery, {@code A_NAME} of a pickup) longer than {@link #MAX_NAME_LENGTH}, or the address of the customer or of the depot as CT builds
+	 * it ({@link #getCTAddress}) longer than {@link #MAX_ADDRESS_LENGTH} characters. A stop over both limits is reported for its name only.
+	 */
+	private StopsOverLimit getStopsOverLimit(
+			@NonNull final List<CTStop> stops,
+			@NonNull final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses,
+			@NonNull final CustomerMasterData customers)
+	{
 		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = customers.getLocations();
 		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = customers.getBpartners();
 		final CTRecordsById<LocationId, I_C_Location> addresses = customers.getAddresses();
@@ -196,18 +211,12 @@ public class CTStopJsonMapper
 	}
 
 	/**
-	 * @return one text per ADDRESS (bpartner location) without postcode (null or blank): customer name and number, street, city and the order
-	 * numbers of all the address's stops (a delivery and a pickup stop of one address give one text). Such a stop is sent all the same, its place
-	 * ID is the customer number only.
+	 * @return one text per ADDRESS (bpartner location) without postcode (null or blank), e.g. {@code Muster (K1), Hauptstrasse 1, Ulm: 1001, 1002}:
+	 * customer name and number, street, city, then the order numbers of all the address's stops (a delivery and a pickup stop of one address give
+	 * one text). Such a stop is sent all the same, its place ID is the customer number only.
 	 */
-	public List<String> describeStopsWithoutPostal(@NonNull final List<CTStop> stops)
+	private static List<String> describeStopsWithoutPostal(@NonNull final List<CTStop> stops, @NonNull final CustomerMasterData customers)
 	{
-		if (stops.isEmpty())
-		{
-			return ImmutableList.of();
-		}
-		final CustomerMasterData customers = loadCustomerMasterData(stops, ImmutableSet.of());
-
 		final Map<BPartnerLocationId, List<CTStop>> stopsByAddress = new LinkedHashMap<>();
 		for (final CTStop stop : stops)
 		{
@@ -225,7 +234,7 @@ public class CTStopJsonMapper
 	}
 
 	@NonNull
-	private String describeAddressWithoutPostal(
+	private static String describeAddressWithoutPostal(
 			@NonNull final CustomerMasterData customers,
 			@NonNull final BPartnerLocationId locationId,
 			@NonNull final List<CTStop> addressStops)
@@ -237,8 +246,8 @@ public class CTStopJsonMapper
 		return Joiner.on(", ").skipNulls().join(
 				getCustomerName(location, bpartner) + " (" + bpartner.getValue() + ")",
 				address != null ? StringUtils.trimBlankToNull(address.getAddress1()) : null,
-				address != null ? StringUtils.trimBlankToNull(address.getCity()) : null,
-				"orders " + orderNos);
+				address != null ? StringUtils.trimBlankToNull(address.getCity()) : null)
+				+ ": " + orderNos;
 	}
 
 	/** the customer-side master data of the stops: bpartner locations, bpartners and the addresses of the locations (and of {@code extraAddressIds}) */
@@ -267,6 +276,14 @@ public class CTStopJsonMapper
 		@NonNull CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations;
 		@NonNull CTRecordsById<BPartnerId, I_C_BPartner> bpartners;
 		@NonNull CTRecordsById<LocationId, I_C_Location> addresses;
+	}
+
+	@Value
+	public static class StopsCheck
+	{
+		@NonNull StopsOverLimit overLimit;
+		/** one text per address without postcode, of the stops that are not over a limit */
+		@NonNull List<String> addressesWithoutPostal;
 	}
 
 	@Value

@@ -1,11 +1,14 @@
 package de.metas.cucumber.stepdefs.dataimport;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.cucumber.stepdefs.C_DataImport_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.context.TestContext;
+import de.metas.cucumber.stepdefs.data_import.ImportRun_StepDef;
+import de.metas.cucumber.stepdefs.data_import.ImportStagingRows;
 import de.metas.impexp.DataImportRequest;
 import de.metas.impexp.DataImportResult;
 import de.metas.impexp.DataImportService;
@@ -13,8 +16,10 @@ import de.metas.impexp.config.DataImportConfigId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
+import io.cucumber.java.After;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -54,9 +59,16 @@ public class DataImport_StepDef
 	@NonNull private final AD_ImpFormat_StepDefData impFormatTable;
 	@NonNull private final C_DataImport_StepDefData dataImportTable;
 	@NonNull private final TestContext restTestContext;
+	@NonNull private final ImportRun_StepDef importRun;
 
 	/** The parameters of the import process for the next data import of this scenario; see {@link #the_next_data_import_has_the_parameters(DataTable)}. */
 	@Nullable private Params nextImportParameters;
+
+	/** The result of the last upload of {@link #the_following_CSV_is_imported_in_background_via_data_import_config(String, String)}. */
+	@Nullable private DataImportResult lastBackgroundUploadResult;
+
+	/** The data import configs created by this scenario: C_DataImport_ID to the name of the import table. */
+	private final Map<Integer, String> importTableNameByDataImportId = new HashMap<>();
 
 	/**
 	 * Creates an AD_ImpFormat record (comma-separated, UTF-8) and its column rows.
@@ -177,6 +189,16 @@ public class DataImport_StepDef
 		InterfaceWrapperHelper.saveRecord(config);
 
 		dataImportTable.putOrReplace(configIdentifier, config);
+		importTableNameByDataImportId.put(config.getC_DataImport_ID(), adTableDAO.retrieveTableName(format.getAD_Table_ID()));
+	}
+
+	/** Removes the rows this scenario loaded and did not import (failed ones), also after a failure: later imports would take them again. */
+	@After
+	public void deleteOpenImportRows()
+	{
+		importTableNameByDataImportId.forEach((dataImportId, importTableName) ->
+				ImportStagingRows.deleteOpenRowsOfDataImports(importTableName, ImmutableList.of(dataImportId)));
+		importTableNameByDataImportId.clear();
 	}
 
 	/**
@@ -212,6 +234,66 @@ public class DataImport_StepDef
 			@NonNull final String csvContent)
 	{
 		importCsv(configIdentifierStr, csvContent);
+	}
+
+	/**
+	 * Imports the CSV like the REST endpoint does when it is called to run in the background: the import records are
+	 * only validated and then scheduled, not imported in the calling thread (the endpoint's {@code runSynchronous=false}).
+	 * Unlike {@link #the_following_CSV_is_imported_via_data_import_config(String, String)} it does not require the upload
+	 * to be free of errors: an upload with invalid rows is a case of its own.
+	 * <p>
+	 * The step takes the marks of the import run (see {@link ImportRun_StepDef}) before the upload and returns when
+	 * the run is finished, so that the run steps ({@code the last import run ...}) can assert on it.
+	 * <p>
+	 * {@code @name@} tokens of the CSV are replaced by the REST context variable of that name.
+	 */
+	@When("the following CSV is imported in background via data import config {string}:")
+	public void the_following_CSV_is_imported_in_background_via_data_import_config(
+			@NonNull final String configIdentifierStr,
+			@NonNull final String csvContent) throws InterruptedException
+	{
+		final StepDefDataIdentifier configIdentifier = StepDefDataIdentifier.ofString(configIdentifierStr);
+		final I_C_DataImport config = configIdentifier.lookupNotNullIn(dataImportTable);
+		final DataImportConfigId configId = DataImportConfigId.ofRepoId(config.getC_DataImport_ID());
+		final I_AD_ImpFormat format = InterfaceWrapperHelper.load(config.getAD_ImpFormat_ID(), I_AD_ImpFormat.class);
+		final String importTableName = adTableDAO.retrieveTableName(format.getAD_Table_ID());
+
+		final ByteArrayResource csvResource = new ByteArrayResource(restTestContext.resolveVariables(csvContent).getBytes(StandardCharsets.UTF_8));
+		final Params additionalParameters = nextImportParameters != null ? nextImportParameters : Params.EMPTY;
+		nextImportParameters = null;
+
+		importRun.resetMarks();
+
+		lastBackgroundUploadResult = dataImportService.importDataFromResource(DataImportRequest.builder()
+				.data(csvResource)
+				.dataImportConfigId(configId)
+				.clientId(StepDefConstants.CLIENT_ID)
+				.orgId(StepDefConstants.ORG_ID)
+				.userId(UserId.METASFRESH)
+				.completeDocuments(false)
+				.processImportRecordsSynchronously(false)
+				.stopOnFirstError(true)
+				.additionalParameters(additionalParameters)
+				.build());
+
+		importRun.waitUntilRunFinished(ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS, importTableName);
+	}
+
+	/**
+	 * Pins the response of the last background upload that the REST endpoint would build from the {@link DataImportResult}:
+	 * every line was inserted into the import table and the import of the records was scheduled. It does not pin the
+	 * HTTP status (200 or 400 for an upload with flagged rows): the requirement does not define it.
+	 */
+	@Then("the last background upload inserted all lines and scheduled the import")
+	public void the_last_background_upload_inserted_all_lines_and_scheduled_the_import()
+	{
+		assertThat(lastBackgroundUploadResult).as("result of the last background upload").isNotNull();
+		assertThat(lastBackgroundUploadResult.getInsertIntoImportTable().hasErrors())
+				.as("insert into the import table has errors: %s", lastBackgroundUploadResult.getInsertIntoImportTable())
+				.isFalse();
+		assertThat(lastBackgroundUploadResult.getAsyncImportResult())
+				.as("async import result (the import of the records is scheduled)")
+				.isNotNull();
 	}
 
 	/**

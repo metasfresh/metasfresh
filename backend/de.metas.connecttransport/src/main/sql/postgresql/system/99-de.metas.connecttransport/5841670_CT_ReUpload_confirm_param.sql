@@ -1,11 +1,6 @@
 -- Connect-Transport (CT): the re-upload asks the dispatcher to confirm that planning in Connect-Transport has not started yet: Connect-Transport takes
 -- no file that touches a tour after the start of its planning. The process refuses to run without the confirmation (message ReUploadPlanningNotConfirmed),
 -- so the Yes/No parameter itself is not mandatory (a Yes/No parameter always has a value).
--- IDs allocated from idserver.metas.de (central ID server), one call per ID (585767 and 543386 on 2026-12-23):
---   AD_MigrationScript 5841670 (file prefix)
---   AD_Element 585767 (IsReUploadConfirmed)
---   AD_Process_Para 543386 (process 585711 "Connect-Transport re-upload")
---   AD_Message 546095
 -- Base-language texts are German, en_US and fr_CH are translated.
 
 -- 1. AD_Element of the parameter
@@ -54,7 +49,7 @@ WHERE AD_Process_ID = 585711
 ;
 
 UPDATE AD_Process_Trl SET Description = 'Send the file to Connect-Transport again? All open orders of this run go along, also those entered after the cut-off. Connect-Transport accepts no file that touches a tour whose planning has begun: confirm only if planning has not started yet.', IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 10:00:07','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language NOT IN ('de_DE', 'de_CH') AND AD_Process_ID = 585711
+WHERE AD_Language = 'en_US' AND AD_Process_ID = 585711
 ;
 
 UPDATE AD_Process_Trl SET Description = 'Datei erneut an Connect-Transport senden? Alle offenen Aufträge dieses Laufs, auch nach dem Bestellschluss erfasste, gehen mit. Connect-Transport nimmt keine Datei mehr an, die eine Tour berührt, deren Planung begonnen hat: nur bestätigen, wenn die Planung noch nicht begonnen hat.', Updated = TO_TIMESTAMP('2026-12-22 10:00:08','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100

@@ -119,9 +119,9 @@ function itemDescription(stop, item) {
 	return text;
 }
 
-/** the place ID of the customer address: customer number and postcode; the customer number alone if the address has no postcode */
-function customerPlaceId(stop) {
-	return str(stop.postal).trim() === '' ? stop.customerNo : stop.customerNo + '-' + stop.postal;
+/** a place ID keyed by the customer number: customer number and postcode; the customer number alone without a postcode */
+function placeId(customerNo, postal) {
+	return str(postal).trim() === '' ? customerNo : customerNo + '-' + postal;
 }
 
 function depotParty(stop) {
@@ -181,8 +181,8 @@ function buildRow(stop, item) {
 		// A = customer, Z = depot; no time window, no Z_ASG
 		fillParty(row, 'A', customerParty(stop));
 		fillParty(row, 'Z', depotParty(stop));
-		row.A_PLACE_ID = customerPlaceId(stop);
-		row.Z_PLACE_ID = stop.customerNo + '-' + stop.depotPostal;
+		row.A_PLACE_ID = placeId(stop.customerNo, stop.postal);
+		row.Z_PLACE_ID = placeId(stop.customerNo, stop.depotPostal);
 		row.A_ADDRESS_LATITUDE = deCoordinate(stop.latitude);
 		row.A_ADDRESS_LONGITUDE = deCoordinate(stop.longitude);
 	} else {
@@ -190,7 +190,7 @@ function buildRow(stop, item) {
 		fillParty(row, 'A', depotParty(stop));
 		fillParty(row, 'Z', customerParty(stop));
 		row.A_PLACE_ID = stop.depotPlaceId;
-		row.Z_PLACE_ID = customerPlaceId(stop);
+		row.Z_PLACE_ID = placeId(stop.customerNo, stop.postal);
 		row.A_ORDER_TIME_EARLIEST = stop.depotTimeEarliest;
 		row.A_ORDER_TIME_LATEST = stop.depotTimeLatest;
 		row.Z_ASG = stop.dropOffPermission;

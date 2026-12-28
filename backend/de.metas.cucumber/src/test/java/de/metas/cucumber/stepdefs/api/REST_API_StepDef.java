@@ -59,6 +59,23 @@ public class REST_API_StepDef
 	@NonNull private final TestContext testContext;
 	@NonNull private final AD_Role_StepDefData roleTable;
 
+	/**
+	 * Sets a REST context variable to a short key that no other scenario and no other test run gets.
+	 * Use it as {@code @name@} for values that several rows or tables of a scenario share and that must not be found again in the next run
+	 * on the same database; the {@code @Date@} of a {@code Value} / {@code Name} column is another value in each row.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And REST context variable 'run' is set to a unique key
+	 * </pre>
+	 */
+	@Given("REST context variable {string} is set to a unique key")
+	public void set_context_variable_to_unique_key(@NonNull final String variableName)
+	{
+		testContext.setVariable(variableName, Long.toString(System.currentTimeMillis(), Character.MAX_RADIX).toUpperCase());
+	}
+
 	@Given("the existing user with login {string} receives a random a API token for the existing role with name {string}")
 	public void the_existing_user_has_the_authtoken(@NonNull final String userLogin, @NonNull final String roleName)
 	{

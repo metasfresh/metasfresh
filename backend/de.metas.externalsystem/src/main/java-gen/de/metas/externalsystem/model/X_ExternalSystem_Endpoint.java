@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements I_ExternalSystem_Endpoint, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1809335924L;
+	private static final long serialVersionUID = 2073365732L;
 
     /** Standard Constructor */
     public X_ExternalSystem_Endpoint (final Properties ctx, final int ExternalSystem_Endpoint_ID, @Nullable final String trxName)
@@ -110,6 +110,10 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	public static final String CONTENTTYPE_Application_xml = "application/xml";
 	/** text_xml = text/xml */
 	public static final String CONTENTTYPE_Text_xml = "text/xml";
+	/** text_plain = text/plain */
+	public static final String CONTENTTYPE_Text_plain = "text/plain";
+	/** text_csv = text/csv */
+	public static final String CONTENTTYPE_Text_csv = "text/csv";
 	@Override
 	public void setContentType (final @Nullable java.lang.String ContentType)
 	{
@@ -186,6 +190,18 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	}
 
 	@Override
+	public void setHttpCharset (final @Nullable java.lang.String HttpCharset)
+	{
+		set_Value (COLUMNNAME_HttpCharset, HttpCharset);
+	}
+
+	@Override
+	public java.lang.String getHttpCharset() 
+	{
+		return get_ValueAsString(COLUMNNAME_HttpCharset);
+	}
+
+	@Override
 	public void setHttpEndPoint (final @Nullable java.lang.String HttpEndPoint)
 	{
 		set_Value (COLUMNNAME_HttpEndPoint, HttpEndPoint);
@@ -195,6 +211,18 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	public java.lang.String getHttpEndPoint() 
 	{
 		return get_ValueAsString(COLUMNNAME_HttpEndPoint);
+	}
+
+	@Override
+	public void setHttpFilenamePattern (final @Nullable java.lang.String HttpFilenamePattern)
+	{
+		set_Value (COLUMNNAME_HttpFilenamePattern, HttpFilenamePattern);
+	}
+
+	@Override
+	public java.lang.String getHttpFilenamePattern() 
+	{
+		return get_ValueAsString(COLUMNNAME_HttpFilenamePattern);
 	}
 
 	@Override

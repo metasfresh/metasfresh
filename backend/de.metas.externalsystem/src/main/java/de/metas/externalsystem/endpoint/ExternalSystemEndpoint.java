@@ -115,7 +115,7 @@ public class ExternalSystemEndpoint
 	/** If TRUE the payload is uploaded as multipart/form-data. */
 	@Default boolean isFileUpload = false;
 
-	/** The read timeout of a {@code FormToken} endpoint that has none of its own: 15 minutes, the client timeout the receiver asks for (an import can take up to about 7 minutes) */
+	/** The read timeout of a {@code FormToken} endpoint that has none of its own: 15 minutes */
 	public static final Duration DEFAULT_FORM_TOKEN_READ_TIMEOUT = Duration.ofSeconds(900);
 
 	/**
@@ -123,6 +123,15 @@ public class ExternalSystemEndpoint
 	 * for a {@code FormToken} endpoint that has none of its own; null for any other endpoint without one.
 	 */
 	@Nullable Duration formTokenReadTimeout;
+
+	/**
+	 * Pattern for the name of the file a {@code FormToken} upload sends (only that authentication type uses it); null = the integration's
+	 * default. The content type of that file is {@link #contentType}.
+	 */
+	@Nullable String httpFilenamePattern;
+
+	/** Charset the file of a {@code FormToken} upload is written in (only that authentication type uses it); null = the integration's default. */
+	@Nullable String httpCharset;
 
 	/**
 	 * Converts this endpoint to a JSON DTO. The transport type (HTTP, SFTP, or LOCAL_FILE) is always
@@ -159,6 +168,8 @@ public class ExternalSystemEndpoint
 				.oauthScope(oauthScope)
 				.isFileUpload(isFileUpload ? Boolean.TRUE : null)
 				.formTokenReadTimeoutSec(formTokenReadTimeout != null ? Math.toIntExact(formTokenReadTimeout.getSeconds()) : null)
+				.httpFilenamePattern(httpFilenamePattern)
+				.httpCharset(httpCharset)
 				.build();
 	}
 }

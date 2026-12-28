@@ -28,6 +28,7 @@ import de.metas.audit.apirequest.HttpMethod;
 import de.metas.cache.CCache;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
 import de.metas.util.Check;
+import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
@@ -92,6 +93,16 @@ public class ExternalSystemEndpointRepository
 		values.forEach(columnValue -> InterfaceWrapperHelper.setValue(endpoint, columnValue.getColumnName(), columnValue.getValue()));
 	}
 
+	/**
+	 * The stored content type of the endpoint, ignoring unsaved changes of any record instance; read out of transaction, not from
+	 * {@link #getById}'s cache.
+	 */
+	@Nullable
+	public String getStoredContentType(@NonNull final ExternalSystemEndpointId id)
+	{
+		return InterfaceWrapperHelper.loadOutOfTrx(id, I_ExternalSystem_Endpoint.class).getContentType();
+	}
+
 	@NonNull
 	private ExternalSystemEndpoint retrieveById(@NonNull final ExternalSystemEndpointId id)
 	{
@@ -145,6 +156,8 @@ public class ExternalSystemEndpointRepository
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
 				.formTokenReadTimeout(formTokenReadTimeoutOf(endpointRecord.getFormTokenReadTimeoutSec(), authType))
+				.httpFilenamePattern(StringUtils.trimBlankToNull(endpointRecord.getHttpFilenamePattern()))
+				.httpCharset(StringUtils.trimBlankToNull(endpointRecord.getHttpCharset()))
 				.build();
 	}
 

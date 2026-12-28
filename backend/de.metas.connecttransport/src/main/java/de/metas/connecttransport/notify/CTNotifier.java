@@ -1,11 +1,14 @@
 package de.metas.connecttransport.notify;
 
-import de.metas.common.util.CoalesceUtil;
+import com.google.common.base.Ticker;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.result.CTIssueReporter;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.send.upload.CTLateAnswer;
@@ -36,7 +39,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -44,6 +47,9 @@ import java.util.stream.Collectors;
  * ({@code AD_Message}) to every user of the role named by sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the
  * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller. A refused run
  * is reported only once per run and slot ({@link #notifyRunDeliveryDateTaken}).
+ * <p>
+ * What was already notified is remembered per server, in memory, for a limited time each (accepted limit: a restart forgets it, so a notice can
+ * be sent once more).
  */
 @Component
 @Slf4j
@@ -54,7 +60,10 @@ public class CTNotifier
 
 	public static final AdMessageKey MSG_UploadFailed = AdMessageKey.of("de.metas.connecttransport.UploadFailed");
 	public static final AdMessageKey MSG_UploadRejected = AdMessageKey.of("de.metas.connecttransport.UploadRejected");
+	public static final AdMessageKey MSG_UploadNoConnection = AdMessageKey.of("de.metas.connecttransport.UploadNoConnection");
 	public static final AdMessageKey MSG_UploadPartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadPartlyImported");
+	public static final AdMessageKey MSG_UploadPartlyImportedWithoutSteps = AdMessageKey.of("de.metas.connecttransport.UploadPartlyImportedWithoutSteps");
+	public static final AdMessageKey MSG_UploadLatePartlyImportedWithoutSteps = AdMessageKey.of("de.metas.connecttransport.UploadLatePartlyImportedWithoutSteps");
 	public static final AdMessageKey MSG_UploadResultUnknown = AdMessageKey.of("de.metas.connecttransport.UploadResultUnknown");
 	public static final AdMessageKey MSG_FinalImported = AdMessageKey.of("de.metas.connecttransport.FinalImported");
 	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
@@ -75,28 +84,59 @@ public class CTNotifier
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
 
+	/**
+	 * How long a noticed retried rejection, and a reported refused run slot, is remembered: longer than a send is retried (a final send until its
+	 * deadline on the day of its run) and than a slot lasts.
+	 */
+	static final Duration NOTICE_MEMORY = Duration.ofHours(24);
+
+	/** The clock of the memories below: {@link SystemTime}, so that they follow the time the rest of metasfresh sees */
+	private static final Ticker SYSTEM_TIME_TICKER = new Ticker()
+	{
+		@Override
+		public long read()
+		{
+			return TimeUnit.MILLISECONDS.toNanos(SystemTime.millis());
+		}
+	};
+
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
 	@NonNull private final CTIssueReporter issueReporter;
 	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
-	/**
-	 * Per key of a failure that repeats by itself (a connect / auth failure at every poll, a retried rejection in every send slot): when its last
-	 * notification was sent. Per JVM, in memory (accepted limit: a restart resets it, at most one extra notification).
-	 */
-	private final Map<String, Instant> lastRepeatedFailureNotificationByKey = new ConcurrentHashMap<>();
+	/** The retried rejections already noticed */
+	private final Map<RetriedRejectionKey, Boolean> noticedRetriedRejections = newMemory(NOTICE_MEMORY);
 
-	/** Run and slot of the refused runs already reported. Per JVM, in memory (accepted limit: a restart can report a slot once more). */
-	private final Set<String> notifiedRefusedSlots = ConcurrentHashMap.newKeySet();
+	/** The endpoints whose connect / auth failure was notified within {@link #FETCH_FAILED_NOTIFICATION_WINDOW} */
+	private final Map<String, Boolean> notifiedFetchFailureEndpoints = newMemory(FETCH_FAILED_NOTIFICATION_WINDOW);
 
+	/** The refused runs already reported, per slot */
+	private final Map<RefusedRunSlotKey, Boolean> reportedRefusedRunSlots = newMemory(NOTICE_MEMORY);
+
+	/** A failure that is no upload failure (SFTP delivery, building the file): {0} = send, {1} = its stored error message, {2} = the run of the file */
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
 	{
-		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
-		report(text, userNotice(MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg())
+		final String text = "Connect-Transport send " + describeSendAndRun(send) + " failed: " + send.getErrorMsg();
+		report(text, userNotice(MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg(), describeRun(send))
 				.withTarget(targetOf(send)));
 	}
 
-	/** The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of Connect-Transport */
+	/**
+	 * The upload got no response and did not reach Connect-Transport completely (no connection, or the upload was not completed): {0} = send,
+	 * {1} = the technical cause, {2} = the run of the file
+	 */
+	public void notifyUploadNoConnection(@NonNull final I_CT_Send send, @NonNull final String cause)
+	{
+		final String text = "Connect-Transport send " + describeSendAndRun(send) + " failed: no connection to Connect-Transport, or the upload was not completed (" + cause + ")";
+		report(text, userNotice(MSG_UploadNoConnection, send.getDocumentNo(), cause, describeRun(send))
+				.withTarget(targetOf(send)));
+	}
+
+	/**
+	 * The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of
+	 * Connect-Transport, {2} = the run of the file
+	 */
 	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
 		reportRejection(send, outcome);
@@ -106,12 +146,12 @@ public class CTNotifier
 	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): the dispatcher is told once per send
 	 * and HTTP status. A final send is retried in each retry slot until the deadline, each time with a new {@code CT_Send}: those retries are one
 	 * send, until the final send goes through or a manual final send ("send final now", re-upload) starts a send of its own
-	 * ({@link #forgetRetriedRejectionsOfFinalSend}); each hourly send is a send of its own. Remembered per server,
-	 * in memory: after a restart it can be told once more. The {@code AD_Issue} is written every time.
+	 * ({@link #forgetRetriedRejectionsOfFinalSend}); each hourly send is a send of its own. Remembered for {@link #NOTICE_MEMORY}.
+	 * The {@code AD_Issue} is written every time.
 	 */
 	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		if (isRepeatedFailureNotificationDue(retriedRejectionKeyPrefix(send) + " HTTP " + outcome.getHttpCode(), null))
+		if (isFirstTime(noticedRetriedRejections, RetriedRejectionKey.of(send, outcome.getHttpCode())))
 		{
 			reportRejection(send, outcome);
 		}
@@ -127,58 +167,111 @@ public class CTNotifier
 	 */
 	public void forgetRetriedRejectionsOfFinalSend(@NonNull final I_CT_Send finalSend)
 	{
-		final String prefix = retriedRejectionKeyPrefix(finalSend) + " HTTP ";
-		lastRepeatedFailureNotificationByKey.keySet().removeIf(key -> key.startsWith(prefix));
+		final CTRun run = CTRun.ofSend(finalSend);
+		noticedRetriedRejections.keySet().removeIf(key -> key.isOfFinalSendOf(run));
 	}
 
-	/** Identifies the send of a retried rejection: the final send of the run (all its retries), or the hourly send itself */
-	@NonNull
-	private static String retriedRejectionKeyPrefix(@NonNull final I_CT_Send send)
+	/**
+	 * Identifies a retried rejection: the send (the final send of the run with all its retries, or the hourly send itself) and the HTTP status.
+	 */
+	@Value
+	private static class RetriedRejectionKey
 	{
-		return "rejected " + CTRun.ofSend(send).describe() + (send.isCT_Final() ? " final" : " hourly send " + send.getCT_Send_ID());
+		@NonNull CTRun run;
+		/** {@code null} for the final send of the run */
+		@Nullable CTSendId hourlySendId;
+		@Nullable Integer httpCode;
+
+		static RetriedRejectionKey of(@NonNull final I_CT_Send send, @Nullable final Integer httpCode)
+		{
+			return new RetriedRejectionKey(CTRun.ofSend(send), send.isCT_Final() ? null : CTSendId.ofRepoId(send.getCT_Send_ID()), httpCode);
+		}
+
+		boolean isOfFinalSendOf(@NonNull final CTRun run)
+		{
+			return hourlySendId == null && this.run.equals(run);
+		}
+	}
+
+	@Value
+	private static class RefusedRunSlotKey
+	{
+		@NonNull CTRun run;
+		@NonNull Instant slotStart;
 	}
 
 	private void reportRejection(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		report(rejectionText(send, outcome), userNotice(MSG_UploadRejected, send.getDocumentNo(), outcome.describeRejection()).withTarget(targetOf(send)));
+		report(rejectionText(send, outcome), userNotice(MSG_UploadRejected, send.getDocumentNo(), outcome.describeRejection(), describeRun(send)).withTarget(targetOf(send)));
 	}
 
 	@NonNull
 	private static String rejectionText(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		return "Connect-Transport rejected send " + send.getDocumentNo() + ": " + outcome.describeRejection();
+		return "Connect-Transport rejected send " + describeSendAndRun(send) + ": " + outcome.describeRejection();
 	}
 
-	/** The file was imported except the failing orders and tours (they are named with Connect-Transport's error text): counts as sent */
+	/**
+	 * The file was imported except the failing orders and tours: counts as sent. {0} = send, {1} = the failed orders, {2} = the failed tours (each
+	 * with Connect-Transport's error text), {3} = the run of the file; if no failing step was found in the answer, {1} = an excerpt of it and
+	 * {2} = the run ({@link #MSG_UploadPartlyImportedWithoutSteps}).
+	 */
 	public void notifyUploadPartlyImported(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		final String failedSteps = outcome.describeFailedSteps();
-		report("Connect-Transport send " + send.getDocumentNo() + " was imported partly, failed: " + failedSteps,
-				userNotice(MSG_UploadPartlyImported, send.getDocumentNo(), failedSteps)
-						.withSeverity(NotificationSeverity.Warning)
-						.withTarget(targetOf(send)));
+		final String failed = outcome.hasFailedSteps()
+				? "failed orders: " + outcome.describeFailedOrders() + "; failed tours: " + outcome.describeFailedTours()
+				: "no failed step found in the answer: " + outcome.describeResultExcerpt();
+		report("Connect-Transport send " + describeSendAndRun(send) + " was imported partly, " + failed,
+				partlyImportedNotice(send, outcome, MSG_UploadPartlyImported, MSG_UploadPartlyImportedWithoutSteps));
 	}
 
-	/** No answer within the read timeout: counts as sent, the dispatcher checks the state of the orders in Connect-Transport */
+	private static UserNotice partlyImportedNotice(
+			@NonNull final I_CT_Send send,
+			@NonNull final CTUploadOutcome outcome,
+			@NonNull final AdMessageKey withSteps,
+			@NonNull final AdMessageKey withoutSteps)
+	{
+		final UserNotice notice = outcome.hasFailedSteps()
+				? userNotice(withSteps, send.getDocumentNo(), outcome.describeFailedOrders(), outcome.describeFailedTours(), describeRun(send))
+				: userNotice(withoutSteps, send.getDocumentNo(), outcome.describeResultExcerpt(), describeRun(send));
+		return notice.withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send));
+	}
+
+	/**
+	 * No answer within the read timeout: counts as sent, the dispatcher checks the state of the orders in Connect-Transport. {0} = send,
+	 * {1} = the run of the file
+	 */
 	public void notifyUploadResultUnknown(@NonNull final I_CT_Send send)
 	{
-		report("Connect-Transport send " + send.getDocumentNo() + ": result unknown",
-				userNotice(MSG_UploadResultUnknown, send.getDocumentNo())
+		report("Connect-Transport send " + describeSendAndRun(send) + ": result unknown",
+				userNotice(MSG_UploadResultUnknown, send.getDocumentNo(), describeRun(send))
 						.withSeverity(NotificationSeverity.Warning)
 						.withTarget(targetOf(send)));
 	}
 
 	/**
-	 * The answer of Connect-Transport came after the send was declared result unknown and was applied. Each case has its own translated message.
+	 * The answer of Connect-Transport came after the send was declared result unknown and was applied. Each case has its own translated message:
+	 * {0} = send; for {@link CTLateAnswer#PARTLY_IMPORTED} the parameters of {@link #notifyUploadPartlyImported}, for a rejection {1} = the HTTP
+	 * status and reason; the run of the file is the last parameter ({1} for {@link CTLateAnswer#IMPORTED}, {2} for a rejection).
 	 *
-	 * @param detail {1} of the message: the failed steps ({@link CTLateAnswer#PARTLY_IMPORTED}) or the HTTP reason of the rejection; unused for {@link CTLateAnswer#IMPORTED}
+	 * @param outcome the failure Connect-Transport answered; {@code null} for {@link CTLateAnswer#IMPORTED}
 	 */
-	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final CTLateAnswer answer, @Nullable final String detail)
+	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final CTLateAnswer answer, @Nullable final CTUploadOutcome outcome)
 	{
-		report("Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown (" + answer + (detail != null ? ", " + detail : "") + ")",
-				userNotice(answer.getNoticeMessage(), send.getDocumentNo(), CoalesceUtil.coalesceNotNull(detail, ""))
-						.withSeverity(NotificationSeverity.Warning)
-						.withTarget(targetOf(send)));
+		final String text = "Connect-Transport send " + describeSendAndRun(send) + ": the answer came after the result was declared unknown (" + answer
+				+ (outcome != null ? ", " + outcome.toStoredMessage() : "") + ")";
+		if (outcome == null)
+		{
+			report(text, userNotice(answer.getNoticeMessage(), send.getDocumentNo(), describeRun(send)).withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send)));
+		}
+		else if (answer == CTLateAnswer.PARTLY_IMPORTED)
+		{
+			report(text, partlyImportedNotice(send, outcome, answer.getNoticeMessage(), MSG_UploadLatePartlyImportedWithoutSteps));
+		}
+		else
+		{
+			report(text, userNotice(answer.getNoticeMessage(), send.getDocumentNo(), outcome.describeRejection(), describeRun(send)).withSeverity(NotificationSeverity.Warning).withTarget(targetOf(send)));
+		}
 	}
 
 	/** The final send of a run was imported (positive notice, no issue) */
@@ -217,11 +310,11 @@ public class CTNotifier
 	 */
 	public void notifyRunDeliveryDateTaken(@NonNull final CTRun run, @NonNull final CTRun otherRun, @NonNull final Instant slotStart)
 	{
-		final String runText = run.describe();
-		if (!notifiedRefusedSlots.add(runText + " " + slotStart))
+		if (!isFirstTime(reportedRefusedRunSlots, new RefusedRunSlotKey(run, slotStart)))
 		{
 			return;
 		}
+		final String runText = run.describe();
 		final String text = "Connect-Transport run " + runText + ": not sent, the delivery date " + run.getDeliveryDate()
 				+ " already belongs to the run of " + otherRun.getRunDate() + "; check the calendar of non-business days";
 
@@ -271,14 +364,15 @@ public class CTNotifier
 
 	/**
 	 * The stops of the run whose address (delivery or pickup) has no postcode are put into the file all the same (the place ID is the customer number only);
-	 * the dispatcher is told which addresses they are. Raised before the upload, so it says nothing about the upload outcome.
+	 * the dispatcher is warned which addresses they are (no {@code AD_Issue}: nothing failed). Raised before the upload, so it says nothing about the upload outcome.
 	 *
 	 * @param addresses one text per address: the customer, the street, the city and the order numbers
 	 */
 	public void notifyPostalMissing(@NonNull final CTDueSend run, @NonNull final Collection<String> addresses)
 	{
-		report("Connect-Transport run " + describe(run) + ": addresses without postcode are sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses),
-				MSG_PostalMissing, describe(run), String.join("; ", addresses));
+		final String text = "Connect-Transport run " + describe(run) + ": addresses without postcode are sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses);
+		log.info(text);
+		notifyRoleUsers(text, userNotice(MSG_PostalMissing, describe(run), String.join("; ", addresses)).withSeverity(NotificationSeverity.Warning));
 	}
 
 	/**
@@ -339,7 +433,7 @@ public class CTNotifier
 		final String fileOrDash = file != null ? file : "-";
 		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + fileOrDash + ": " + errorText;
 
-		if (file != null || isRepeatedFailureNotificationDue("fetch " + endpointName, FETCH_FAILED_NOTIFICATION_WINDOW))
+		if (file != null || isFirstTime(notifiedFetchFailureEndpoints, endpointName))
 		{
 			report(text, MSG_FetchFailed, endpointName, fileOrDash, errorText);
 		}
@@ -351,23 +445,20 @@ public class CTNotifier
 
 	// ------------------------------------------------------------------
 
-	/**
-	 * @param window after this time since its last notification the failure notifies again; {@code null}: it notifies once only
-	 * @return {@code true} (and records the notification) if the failure of the given key is to be notified now
-	 */
-	private boolean isRepeatedFailureNotificationDue(@NonNull final String key, @Nullable final Duration window)
+	/** @return a memory whose entries are forgotten the given time after they were remembered (measured with {@link SystemTime}) */
+	private static <K> Map<K, Boolean> newMemory(@NonNull final Duration expiry)
 	{
-		final Instant now = SystemTime.asInstant();
-		final boolean[] due = { false };
-		lastRepeatedFailureNotificationByKey.compute(key, (k, last) -> {
-			if (last == null || (window != null && !now.isBefore(last.plus(window))))
-			{
-				due[0] = true;
-				return now;
-			}
-			return last;
-		});
-		return due[0];
+		final Cache<K, Boolean> cache = CacheBuilder.newBuilder()
+				.expireAfterWrite(expiry.toMillis(), TimeUnit.MILLISECONDS)
+				.ticker(SYSTEM_TIME_TICKER)
+				.build();
+		return cache.asMap();
+	}
+
+	/** @return {@code true} (and remembers the key) if the key is not remembered yet */
+	private static <K> boolean isFirstTime(@NonNull final Map<K, Boolean> memory, @NonNull final K key)
+	{
+		return memory.putIfAbsent(key, Boolean.TRUE) == null;
 	}
 
 	/** An error that concerns no single record */
@@ -449,6 +540,18 @@ public class CTNotifier
 		@NonNull List<Object> params;
 		@With @NonNull NotificationSeverity severity;
 		@With @Nullable TargetRecordAction target;
+	}
+
+	/** The run of the file a send carries, as the notices about that file name it (see {@link CTRun#describe()}) */
+	private static String describeRun(@NonNull final I_CT_Send send)
+	{
+		return CTRun.ofSend(send).describe();
+	}
+
+	/** e.g. {@code CT-1002 of run 2026-11-23 N}, for the English AD_Issue texts */
+	private static String describeSendAndRun(@NonNull final I_CT_Send send)
+	{
+		return send.getDocumentNo() + " of run " + describeRun(send);
 	}
 
 	private static String describe(final CTDueSend run)

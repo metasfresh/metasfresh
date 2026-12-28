@@ -80,7 +80,8 @@ class DataImportServiceTestContext<ImportRecordType, ImportProcessType extends I
 			@NonNull final Class<ImportRecordType> importModelClass,
 			@NonNull final ImpFormatId impFormatId,
 			@NonNull final Supplier<ImportProcessType> importProcessFactory,
-			@Nullable final ImportRecordsAsyncExecutor importRecordsAsyncExecutor)
+			@Nullable final ImportRecordsAsyncExecutor importRecordsAsyncExecutor,
+			@Nullable final DatabaseReachabilityCheck databaseReachabilityCheck)
 	{
 		this.importModelClass = importModelClass;
 		this.importTableName = InterfaceWrapperHelper.getTableName(importModelClass);
@@ -100,7 +101,8 @@ class DataImportServiceTestContext<ImportRecordType, ImportProcessType extends I
 				importFormatsRepo,
 				new DataImportRunsService(),
 				importTableAppenderService,
-				Optional.ofNullable(importRecordsAsyncExecutor));
+				Optional.ofNullable(importRecordsAsyncExecutor),
+				databaseReachabilityCheck != null ? databaseReachabilityCheck : () -> { /* database reachable */ });
 
 		mockImportTableDescriptor(importTableName);
 

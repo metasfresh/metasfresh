@@ -169,13 +169,126 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		final String bodyLatin1 = new String(request.body, StandardCharsets.ISO_8859_1);
 		assertThat(bodyLatin1).containsPattern("name=\"token\"\r\n(Content-Type: [^\r]*\r\n)?\r\n" + TOKEN + "\r\n");
 		assertThat(bodyLatin1).containsPattern("name=\"upload\"; filename=\"[^\"]+\\.csv\"");
-		assertThat(bodyLatin1).containsIgnoringCase("Content-Type: text/plain");
-		// always UTF-8 and the default file name: the SFTP charset and file name pattern of the endpoint do not apply to an HTTP upload
+		assertThat(bodyLatin1).containsPattern("name=\"upload\"; filename=\"[^\"]+\"\r\nContent-Type: text/plain\r\n");
+		// without upload settings: UTF-8 and the default file name; the SFTP charset and file name pattern of the endpoint do not apply to an HTTP upload
 		assertThat(new String(request.body, StandardCharsets.UTF_8)).contains("ORDER_KEY;NAME\n\u00e4;\u00fc");
 		assertThat(bodyLatin1).containsPattern("name=\"upload\"; filename=\"C_Order_42_[^\"]+\\.csv\"");
 
 		assertThat(metasfresh.requests()).extracting(r -> r.method + " " + r.path)
 				.contains("POST /api/v2/externalstatus/4711/ok?httpResponseCode=200");
+	}
+
+	/** The endpoint's upload settings decide the file name, the charset of the file and the content type of its part. */
+	@Test
+	void configuredFilenamePatternCharsetAndContentType_reachTheUpload() throws Exception
+	{
+		receiver.respond(200, "{\"result\":[]}");
+
+		sendWithUploadSettings("ORDER_KEY;NAME\n\u00e4;\u00fc", """
+				"httpFilenamePattern" : "orders_{table}_{recordid}.txt",
+				"httpCharset" : "windows-1252",
+				"contentType" : "text/csv",
+				""");
+
+		assertThat(errorItems).isEmpty();
+		assertThat(receiver.requests()).hasSize(1);
+		final byte[] body = receiver.requests().get(0).body;
+		final String bodyLatin1 = new String(body, StandardCharsets.ISO_8859_1);
+		assertThat(bodyLatin1).contains("name=\"upload\"; filename=\"orders_C_Order_42.txt\"");
+		assertThat(bodyLatin1).containsPattern("name=\"upload\"; filename=\"[^\"]+\"\r\nContent-Type: text/csv\r\n");
+		// windows-1252 writes ä and ü as one byte each (0xE4, 0xFC); UTF-8 would write two
+		assertThat(bodyLatin1).contains("ORDER_KEY;NAME\n\u00e4;\u00fc");
+		assertThat(new String(body, StandardCharsets.UTF_8)).doesNotContain("\u00e4;\u00fc");
+		// the token field keeps its own content type
+		assertThat(bodyLatin1).containsPattern("name=\"token\"\r\n(Content-Type: text/plain[^\r]*\r\n)?\r\n" + TOKEN + "\r\n");
+	}
+
+	/** A file name with an umlaut (from the pattern or from a placeholder) is sent in ISO-8859-1, the charset of the part headers -- not as '?'. */
+	@Test
+	void umlautInTheFileName_isSentInIso88591() throws Exception
+	{
+		receiver.respond(200, "{\"result\":[]}");
+
+		sendWithUploadSettings("A;B", """
+				"httpFilenamePattern" : "Auftr\u00e4ge_{recordid}.csv",
+				""");
+
+		assertThat(errorItems).isEmpty();
+		assertThat(new String(receiver.requests().get(0).body, StandardCharsets.ISO_8859_1))
+				.contains("name=\"upload\"; filename=\"Auftr\u00e4ge_42.csv\"");
+	}
+
+	/** A file name with a character beyond ISO-8859-1 cannot be sent as it is: reported before anything is sent, not sent with a '?'. */
+	@Test
+	void fileNameBeyondIso88591_isRejectedWithAClearMessage() throws Exception
+	{
+		sendWithUploadSettings("A;B", """
+				"httpFilenamePattern" : "\u0141odz_{recordid}.csv",
+				""");
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("\u0141odz_42.csv");
+	}
+
+	/** A character the configured charset cannot write is a configuration error, reported before anything is sent -- not a silent '?'. */
+	@Test
+	void characterTheCharsetCannotWrite_isRejectedWithAClearMessage() throws Exception
+	{
+		sendWithUploadSettings("price;\u20ac", """
+				"httpCharset" : "ISO-8859-1",
+				""");
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("ISO-8859-1");
+	}
+
+	/** Blank settings are no settings: the upload keeps its defaults. */
+	@Test
+	void blankUploadSettings_giveTheDefaultFormat() throws Exception
+	{
+		receiver.respond(200, "{\"result\":[]}");
+
+		sendWithUploadSettings("A;\u00e4", """
+				"httpFilenamePattern" : " ",
+				"httpCharset" : " ",
+				"contentType" : " ",
+				""");
+
+		assertThat(errorItems).isEmpty();
+		final byte[] body = receiver.requests().get(0).body;
+		final String bodyLatin1 = new String(body, StandardCharsets.ISO_8859_1);
+		assertThat(bodyLatin1).containsPattern("name=\"upload\"; filename=\"C_Order_42_\\d{8}_\\d{6}\\.csv\"\r\nContent-Type: text/plain\r\n");
+		assertThat(new String(body, StandardCharsets.UTF_8)).contains("A;\u00e4");
+	}
+
+	/** An unknown charset name is a configuration error, reported as such before anything is sent. */
+	@Test
+	void unknownCharset_isRejectedWithAClearMessage() throws Exception
+	{
+		sendWithUploadSettings("A;B", """
+				"httpCharset" : "no-such-charset",
+				""");
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("no-such-charset");
+		assertThat(JsonHttpUploadFailure.ofErrorItemOrNull(errorItems.get(0), objectMapper)).as("no upload failure").isNull();
+	}
+
+	/** The upload succeeded; a failure of the success callback to metasfresh afterwards is no failure of the upload. */
+	@Test
+	void httpOk_failingOkCallback_isNoUploadFailure() throws Exception
+	{
+		receiver.respond(200, "{\"result\":[]}");
+		metasfresh.respond(503, "metasfresh is down");
+
+		send("A;B", 900);
+
+		assertThat(receiver.requests()).hasSize(1);
+		assertThat(errorItems).hasSize(1);
+		assertThat(JsonHttpUploadFailure.ofErrorItemOrNull(errorItems.get(0), objectMapper)).as("no upload failure").isNull();
 	}
 
 	@Test
@@ -258,9 +371,8 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	}
 
 	/**
-	 * Spec 2.2 § Response: if the client breaks off after the upload was sent completely, the import still runs to its end on the server ("Die Datei
-	 * in diesem Fall nicht sofort erneut senden"). A connection that closes after the whole request was sent, without a response, is therefore a
-	 * TIMEOUT (result unknown, not resent), not a TRANSPORT failure (retried).
+	 * A connection that closes after the whole request was sent, without a response, is a TIMEOUT (the receiver may still process the upload, so
+	 * its result is unknown), not a TRANSPORT failure (nothing reached the receiver).
 	 */
 	@Test
 	void connectionClosedAfterTheUploadWasSent_raisesATimeoutFailure() throws Exception
@@ -463,6 +575,23 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 
 	private void send(@NonNull final String csv, final int readTimeoutSec, @NonNull final String endpointUrl, final boolean isFileUpload, final boolean isArrayFanOut) throws Exception
 	{
+		send(csv, readTimeoutSec, endpointUrl, isFileUpload, isArrayFanOut, "");
+	}
+
+	/** @param uploadSettings further endpoint fields as JSON members, each followed by a comma; empty for none */
+	private void sendWithUploadSettings(@NonNull final String csv, @NonNull final String uploadSettings) throws Exception
+	{
+		send(csv, 900, "http://localhost:" + receiver.getPort() + "/sil-import/test?output=json", false, false, uploadSettings);
+	}
+
+	private void send(
+			@NonNull final String csv,
+			final int readTimeoutSec,
+			@NonNull final String endpointUrl,
+			final boolean isFileUpload,
+			final boolean isArrayFanOut,
+			@NonNull final String uploadSettings) throws Exception
+	{
 		final JavaScriptRepo javaScriptRepo = new JavaScriptRepo(context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}"));
 		scriptBaseDir = context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}");
 		javaScriptRepo.save(SCRIPT_IDENTIFIER, "function transform(m) { return " + objectMapper.writeValueAsString(csv) + "; }");
@@ -491,9 +620,10 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 								  "sftpCharset" : "%s",
 								  "sftpFilenamePattern" : "sftp_{recordid}.txt",
 								  "formTokenReadTimeoutSec" : %d,
+								  %s
 								  "isFileUpload" : %b,
 								  "arrayFanOut" : %b
-								}""".formatted(endpointUrl, TOKEN, charset, readTimeoutSec, isFileUpload, isArrayFanOut))
+								}""".formatted(endpointUrl, TOKEN, charset, readTimeoutSec, uploadSettings, isFileUpload, isArrayFanOut))
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_TABLE_NAME, "C_Order")
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_ID, "42")
 						.build());
