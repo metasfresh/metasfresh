@@ -95,16 +95,16 @@ public class CTTourLabelRepository
 				.deleteDirectly();
 	}
 
-	/**
-	 * @return the given shipment schedules that are being picked now: they have a line in a picking job that is neither completed (an earlier
-	 * delivery) nor voided (aborted)
-	 */
 	/** @return the given schedules that are in a picking job that is not voided (in progress or completed) */
 	public ImmutableSet<ShipmentScheduleId> getScheduleIdsWithPickingJob(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
 	{
 		return getScheduleIdsInPickingJob(scheduleIds, ImmutableList.of(X_M_Picking_Job.DOCSTATUS_Voided));
 	}
 
+	/**
+	 * @return the given shipment schedules that are being picked now: they have a line in a picking job that is neither completed (an earlier
+	 * delivery) nor voided (aborted)
+	 */
 	public ImmutableSet<ShipmentScheduleId> getScheduleIdsInOpenPickingJob(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
 	{
 		if (scheduleIds.isEmpty())

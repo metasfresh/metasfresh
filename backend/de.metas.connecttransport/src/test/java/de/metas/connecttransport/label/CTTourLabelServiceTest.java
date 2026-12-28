@@ -56,8 +56,12 @@ public class CTTourLabelServiceTest
 	/** a service whose stop prints run right away (the work package of the enqueuer, without a queue) */
 	static CTTourLabelService newService(final CTTourLabelPrinter printer, final CTNotifier notifier)
 	{
+		return newService(printer, notifier, Mockito.mock(CTTourLabelPrintEnqueuer.class));
+	}
+
+	private static CTTourLabelService newService(final CTTourLabelPrinter printer, final CTNotifier notifier, final CTTourLabelPrintEnqueuer printEnqueuer)
+	{
 		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
-		final CTTourLabelPrintEnqueuer printEnqueuer = Mockito.mock(CTTourLabelPrintEnqueuer.class);
 		final CTTourLabelService service = new CTTourLabelService(new CTTourLabelRepository(), planningRepository, new CTTourRepository(), printer, notifier,
 				CTMasterDataLoader.newInstanceForUnitTesting(), new CTRunLock(new CTTourInstanceRepository(), planningRepository), printEnqueuer,
 				Services.get(IDocumentNoBuilderFactory.class));
@@ -201,6 +205,25 @@ public class CTTourLabelServiceTest
 		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
 
 		Mockito.verifyZeroInteractions(printer);
+	}
+
+	/** picking started before the assignment, then the quantity was cut to 0 pieces: the labels of the removed pieces do not print at the assignment */
+	@Test
+	public void quantityCutBeforeTheAssignment_labelsOfRemovedPiecesDoNotPrint()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, null, 0, "P-100", "Winterreifen", "2", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
+		service.onPickingStarted(scheduleIds(planning1));
+		completeAllPickingJobs();
+		planning1.setPlannedLoadedQuantity(BigDecimal.ZERO);
+		saveRecord(planning1);
+
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		assign(planning1, tour, 3);
+		final CTTourLabelPrintEnqueuer printEnqueuer = Mockito.mock(CTTourLabelPrintEnqueuer.class);
+		newService(printer, notifier, printEnqueuer).onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		Mockito.verify(printEnqueuer, Mockito.never()).enqueue(any());
 	}
 
 	/** a manual print that failed leaves labels never printed; without a picking job, a later assignment of the stop does not print them */

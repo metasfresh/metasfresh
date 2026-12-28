@@ -170,13 +170,13 @@ public class CTTourLabelService
 	private boolean hasNeverPrintedLabels(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
 		final ImmutableSet<ShipmentScheduleId> picked = labelRepository.getScheduleIdsWithPickingJob(getScheduleIds(plannings));
-		final ImmutableSet<DeliveryPlanningId> pickedPlanningIds = plannings.stream()
+		final ImmutableMap<Integer, Integer> piecesOfPickedPlannings = plannings.stream()
 				.filter(planning -> picked.contains(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID())))
-				.map(CTTourLabelService::planningId)
-				.collect(ImmutableSet.toImmutableSet());
-		return labelRepository.getByPlanningIds(pickedPlanningIds)
+				.collect(ImmutableMap.toImmutableMap(I_M_Delivery_Planning::getM_Delivery_Planning_ID, CTTourLabelService::getPieces));
+		// only labels of current pieces: the labels of pieces cut from the quantity are not printed any more
+		return labelRepository.getByPlanningIds(piecesOfPickedPlannings.keySet().stream().map(DeliveryPlanningId::ofRepoId).collect(ImmutableSet.toImmutableSet()))
 				.stream()
-				.anyMatch(label -> label.getCT_PrintCount() == 0);
+				.anyMatch(label -> label.getCT_PrintCount() == 0 && label.getCT_PieceNo() <= piecesOfPickedPlannings.get(label.getM_Delivery_Planning_ID()));
 	}
 
 	private void notifyOutdatedLabels(@NonNull final List<TourAssignment> assignments)
