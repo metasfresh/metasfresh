@@ -1,5 +1,11 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.pickup.ReturnPickupStatus;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
+import de.metas.bpartner.service.IBPartnerDAO;
+import de.metas.bpartner.BPartnerId;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -103,6 +109,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 	@NonNull private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
+	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTReEntryService reEntryService;
@@ -116,6 +123,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final CTShipmentAttachmentService shipmentAttachmentService;
 	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTSendRepository sendRepository;
+	@NonNull private final ReturnPickupRepository returnPickupRepository;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
@@ -284,6 +292,11 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 
 		final Timestamp eventAt = new Timestamp(event.getEventTimestamp());
+		if (keyParts.getDirection() == CTDirection.PICKUP)
+		{
+			applyToReturnPickups(event, eventType, stopKey, keyParts, eventAt, isCustomerSide, batch);
+			return;
+		}
 		if (eventType == CTEventType.TOUR_ASSIGNED)
 		{
 			applyTourAssigned(TourEvent.builder()
@@ -325,6 +338,89 @@ public class CTEventApplierImpl implements CTEventApplier
 				.resultCode(resultCode)
 				.build();
 		trxManager.runInNewTrx(() -> apply(stopEvent, batch));
+	}
+
+	/**
+	 * A result of a return pickup stop: only the customer-side row ({@code A_}) counts, the depot-side row is the delivery of the goods at the depot.
+	 * A pickup has no tour of its own in metasfresh: {@code tour_assigned} / {@code tour_finished} change nothing and are no issue.
+	 */
+	private void applyToReturnPickups(
+			final JsonCTEvent event,
+			final CTEventType eventType,
+			final String stopKey,
+			final CTStopKey.Parts keyParts,
+			final Timestamp eventAt,
+			final boolean isCustomerSide,
+			final Batch batch)
+	{
+		if (!isCustomerSide || eventType == CTEventType.TOUR_ASSIGNED || eventType == CTEventType.TOUR_FINISHED)
+		{
+			return;
+		}
+		final Integer resultCode = getResultCodeToApply(event, eventType, stopKey, getExpectedKind(keyParts.getDirection(), true));
+		if (resultCode == null)
+		{
+			return;
+		}
+		trxManager.runInNewTrx(() -> applyToReturnPickups(eventType, stopKey, keyParts, eventAt, resultCode, batch));
+	}
+
+	private void applyToReturnPickups(
+			final CTEventType eventType,
+			final String stopKey,
+			final CTStopKey.Parts keyParts,
+			final Timestamp eventAt,
+			final int resultCode,
+			final Batch batch)
+	{
+		// the lock of the run is held until the end of the transaction: no send, cancel or goods receipt of that run changes the pickups meanwhile
+		final List<I_M_ReturnPickup> pickups = runLock.readUnderRunLocksOfRuns(
+				() -> returnPickupRepository.getByStopKey(keyParts.getRunDate(), stopKey),
+				read -> read.stream().map(CTRun::ofReturnPickupOrNull).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
+		if (pickups.isEmpty())
+		{
+			if (eventType.isCancel() && returnPickupRepository.existsWithLastEvent(keyParts.getBpartnerLocationRepoId(), eventAt, resultCode))
+			{
+				return; // the same cancel again: the pickup already left the run
+			}
+			reportIssue("event " + eventType.getCode() + " for stop " + stopKey + " has no return pickup"
+					+ (sendRepository.existsInSnapshotByStopKey(stopKey)
+					? " (the key was issued by an earlier send, the pickup is no longer planned under it)"
+					: " (the key was never issued by metasfresh)"));
+			return;
+		}
+
+		for (final I_M_ReturnPickup pickup : pickups)
+		{
+			if (pickup.getCT_LastEventAt() != null && eventAt.before(pickup.getCT_LastEventAt()))
+			{
+				continue; // the row with the highest EVENT_TIMESTAMP counts
+			}
+			final ReturnPickupStatus status = ReturnPickupStatus.ofCode(pickup.getReturnPickupStatus());
+			if (eventType == CTEventType.ORDER_FINISHED && (status == ReturnPickupStatus.SENT || status == ReturnPickupStatus.PICKED_UP))
+			{
+				returnPickupRepository.markPickedUp(pickup, eventAt, resultCode);
+			}
+			else if (eventType.isCancel() && status == ReturnPickupStatus.SENT)
+			{
+				returnPickupRepository.reopenAfterCTCancel(pickup, keyParts.getRunDate(), eventAt, resultCode);
+				batch.getReEnteredOrders().add("Rückholung R" + pickup.getM_ReturnPickup_ID() + " (" + getCustomerNo(pickup) + "): " + describeResult(resultCode));
+			}
+			else if (eventType == CTEventType.TOUR_CANCELLED && status == ReturnPickupStatus.PICKED_UP)
+			{
+				continue; // picked up before the tour was cancelled: stays picked up
+			}
+			else
+			{
+				reportIssue("event " + eventType.getCode() + " for stop " + stopKey + " not applied to return pickup R" + pickup.getM_ReturnPickup_ID()
+						+ ": its status is " + status.getCode());
+			}
+		}
+	}
+
+	private String getCustomerNo(final I_M_ReturnPickup pickup)
+	{
+		return bpartnerDAO.getById(BPartnerId.ofRepoId(pickup.getC_BPartner_ID())).getValue();
 	}
 
 	/** @return the code to store, or {@code null} if the event is not applied (reported, unless it is a "no result") */

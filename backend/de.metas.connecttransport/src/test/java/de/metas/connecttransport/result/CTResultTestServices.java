@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTRunTours;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.connecttransport.model.I_CT_PendingResult;
@@ -53,7 +54,8 @@ public class CTResultTestServices
 				new CTIssueReporter(),
 				new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()),
 				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
-				new CTSendRepository());
+				new CTSendRepository(),
+				new ReturnPickupRepository());
 	}
 
 	/** A green result of the stop (customer side, code 29999) that names its PDF and waits for it, as the applier parks it. */

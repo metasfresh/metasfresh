@@ -368,6 +368,52 @@ public class ReturnPickupRepository
 		return true;
 	}
 
+	/**
+	 * CT reported the pickup done (customer side, the caller holds the run's lock): picked up, with the code, the time of the result and the last
+	 * event. The same event again changes nothing.
+	 */
+	public void markPickedUp(@NonNull final I_M_ReturnPickup pickup, @NonNull final Timestamp eventAt, final int resultCode)
+	{
+		if (ReturnPickupStatus.PICKED_UP.getCode().equals(pickup.getReturnPickupStatus())
+				&& pickup.getCT_ResultCode() == resultCode
+				&& eventAt.equals(pickup.getCT_ResultAt())
+				&& eventAt.equals(pickup.getCT_LastEventAt()))
+		{
+			return;
+		}
+		pickup.setReturnPickupStatus(ReturnPickupStatus.PICKED_UP.getCode());
+		pickup.setCT_ResultCode(resultCode);
+		pickup.setCT_ResultAt(eventAt);
+		pickup.setCT_LastEventAt(eventAt);
+		save(pickup);
+	}
+
+	/**
+	 * CT reported the sent pickup not done (the caller holds the run's lock): open again, it leaves the run (key, run date, delivery date, tour type,
+	 * send and final flag cleared) and goes with a later delivery to its address, not with a later send of this run ({@code CT_ReEntryFromRunDate}).
+	 * The code, the time of the result and the last event are kept.
+	 */
+	public void reopenAfterCTCancel(@NonNull final I_M_ReturnPickup pickup, @NonNull final LocalDate runDate, @NonNull final Timestamp eventAt, final int resultCode)
+	{
+		pickup.setCT_ResultCode(resultCode);
+		pickup.setCT_ResultAt(eventAt);
+		pickup.setCT_LastEventAt(eventAt);
+		pickup.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(runDate));
+		pickup.setIsCT_FinalSent(false);
+		clearRun(pickup);
+	}
+
+	/** @return {@code true} if a pickup at the address carries this last event and code: a cancel of CT that was applied already */
+	public boolean existsWithLastEvent(final int bpartnerLocationRepoId, @NonNull final Timestamp eventAt, final int resultCode)
+	{
+		return queryBL.createQueryBuilder(I_M_ReturnPickup.class)
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_C_BPartner_Location_ID, bpartnerLocationRepoId)
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_LastEventAt, eventAt)
+				.addEqualsFilter(I_M_ReturnPickup.COLUMNNAME_CT_ResultCode, resultCode)
+				.create()
+				.anyMatch();
+	}
+
 	public void save(@NonNull final I_M_ReturnPickup pickup)
 	{
 		InterfaceWrapperHelper.saveRecord(pickup);

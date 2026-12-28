@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTRunTours;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -119,7 +120,8 @@ public class CTPodAttacherTest
 				new CTIssueReporter(),
 				shipmentAttachmentService,
 				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
-				new CTSendRepository());
+				new CTSendRepository(),
+				new ReturnPickupRepository());
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
 		attacher = new CTPodAttacherImpl(runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService);
 	}
