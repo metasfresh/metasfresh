@@ -51,7 +51,7 @@ public class CTPortalRestController
 	public ResponseEntity<JsonCTPortalLookupResponse> getOrders(
 			@ApiParam("metasfresh order no. of the sales order") //
 			@RequestParam(name = "documentNo", required = false) @Nullable final String documentNo,
-			@ApiParam("the customer's own order reference (POReference of the sales order)") //
+			@ApiParam("the customer's own order reference: POReference or ExternalId (externalHeaderId of the order candidate) of the sales order") //
 			@RequestParam(name = "customerReference", required = false) @Nullable final String customerReference,
 			@ApiParam("ORDER_KEY of a stop, with or without the A_/Z_ prefix; also the key of a stop the order left") //
 			@RequestParam(name = "orderKey", required = false) @Nullable final String orderKey)

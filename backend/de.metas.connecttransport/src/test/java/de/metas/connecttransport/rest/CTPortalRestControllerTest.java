@@ -234,6 +234,34 @@ public class CTPortalRestControllerTest
 			assertThat(onlyOrder(byCustomerReference("PO-0815")).getDocumentNo()).isEqualTo("1006");
 		}
 
+		/** The customer's supplier order reference arrives as the order candidate's external header id: it is found too, and is in the answer. */
+		@Test
+		public void byCustomerReference_externalId()
+		{
+			final I_C_Order order = order("1022", "PO-OTHER");
+			order.setExternalId("SOR-4711");
+			saveRecord(order);
+			planning(order, "P-100", "1", KEY_1, RUN_DATE);
+
+			final JsonCTPortalOrder jsonOrder = onlyOrder(byCustomerReference("SOR-4711"));
+
+			assertThat(jsonOrder.getDocumentNo()).isEqualTo("1022");
+			assertThat(jsonOrder.getPoReference()).isEqualTo("PO-OTHER");
+			assertThat(jsonOrder.getExternalId()).isEqualTo("SOR-4711");
+		}
+
+		/** One reference that is the POReference of one order and the external id of another: both, once each. */
+		@Test
+		public void byCustomerReference_POReferenceAndExternalId_bothOnce()
+		{
+			order("1023", "REF-1");
+			final I_C_Order byExternalId = order("1024", "OTHER");
+			byExternalId.setExternalId("REF-1");
+			saveRecord(byExternalId);
+
+			assertThat(byCustomerReference("REF-1").getBody().getOrders()).extracting(JsonCTPortalOrder::getDocumentNo).containsExactly("1023", "1024");
+		}
+
 		/** A reference the customer used on two orders: both. */
 		@Test
 		public void byCustomerReference_twoOrders_both()

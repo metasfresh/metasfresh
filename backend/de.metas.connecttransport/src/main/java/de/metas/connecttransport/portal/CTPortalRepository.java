@@ -51,13 +51,19 @@ public class CTPortalRepository
 				.list(I_C_Order.class);
 	}
 
+	/**
+	 * @return the sales orders that carry the reference as {@code POReference} (the customer's order reference) or as {@code ExternalId} (the customer's
+	 * supplier order reference, from the order candidate's {@code externalHeaderId})
+	 */
 	@NonNull
-	public List<I_C_Order> getSalesOrdersByPOReference(@NonNull final String poReference)
+	public List<I_C_Order> getSalesOrdersByCustomerReference(@NonNull final String customerReference)
 	{
-		return querySalesOrders()
-				.addEqualsFilter(I_C_Order.COLUMNNAME_POReference, poReference)
-				.create()
-				.list(I_C_Order.class);
+		final IQueryBuilder<I_C_Order> queryBuilder = querySalesOrders();
+		queryBuilder.addCompositeQueryFilter()
+				.setJoinOr()
+				.addEqualsFilter(I_C_Order.COLUMNNAME_POReference, customerReference)
+				.addEqualsFilter(I_C_Order.COLUMNNAME_ExternalId, customerReference);
+		return queryBuilder.create().list(I_C_Order.class);
 	}
 
 	@NonNull

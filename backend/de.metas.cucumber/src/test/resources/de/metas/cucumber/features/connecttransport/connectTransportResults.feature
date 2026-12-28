@@ -663,10 +663,10 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
   # ##########################################################################################################################
 
   @Id:S34380_TC54
-  Scenario: The customer's portal looks an order up by the customer's reference: the stop delivered with its tour, result, delivery note and proof of delivery
-  _Given an order entered through the order-candidate API with the customer's reference, sent with the final send
+  Scenario: The customer's portal looks an order up by the customer's references: the stop delivered with its tour, result, delivery note and proof of delivery
+  _Given an order entered through the order-candidate API with the customer's two references (poReference, externalHeaderId), sent with the final send
   _When the planned tour, the result (code 202) and the PDF of its stop come back from the carrier
-  _Then the portal finds the order by the customer's reference with the stop delivered, and downloads the PDF by the stop key; without a token it gets nothing
+  _Then the portal finds the order by either reference with the stop delivered, and downloads the PDF by the stop key; without a token it gets nothing
     Given REST context variable 'run' is set to a unique key
     And metasfresh contains External System
       | Name     | Value    |
@@ -744,5 +744,10 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     And CT: REST context variable stopKey is the stop key of shipment schedule schedule1
     When a 'GET' request is sent to metasfresh REST-API 'api/v2/connecttransport/portal/proofOfDelivery?orderKey=Z_@stopKey@' and fulfills with '200' status code
     Then CT: the REST answer is a PDF
+    # the customer's supplier order reference came as the order candidate's externalHeaderId
+    When a 'GET' request is sent to metasfresh REST-API 'api/v2/connecttransport/portal/orders?customerReference=ct-portal-@run@' and fulfills with '200' status code
+    Then CT: the portal answer is the order order1 with the stops:
+      | ShipmentSchedule | Status    | ResultCode | ProofOfDelivery |
+      | schedule1        | DELIVERED | 202        | Y               |
     When a 'GET' request is sent to metasfresh REST-API 'api/v2/connecttransport/portal/orders?customerReference=PORTAL%2Funknown-@run@' and fulfills with '404' status code
     And a 'GET' request without authentication is sent to metasfresh REST-API 'api/v2/connecttransport/portal/orders?customerReference=PORTAL%2F@run@' expecting status '401'

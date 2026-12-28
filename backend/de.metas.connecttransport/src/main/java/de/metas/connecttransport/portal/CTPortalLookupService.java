@@ -58,7 +58,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The portal lookup of the customer's sales orders (AC28): by the metasfresh order no., by the customer's own reference ({@code C_Order.POReference}) or by a
+ * The portal lookup of the customer's sales orders (AC28): by the metasfresh order no., by the customer's own references ({@code C_Order.POReference}, the
+ * customer order reference, or {@code C_Order.ExternalId}, the supplier order reference from the order candidate's {@code externalHeaderId}) or by a
  * stop key ({@code ORDER_KEY}), every stop of each completed, closed or reactivated order with the order's products on it, the status, tour, times and result
  * Connect-Transport reported, the delivery note, and the proof-of-delivery PDF of a stop.
  * <ul>
@@ -101,7 +102,7 @@ public class CTPortalLookupService
 	@NonNull
 	public JsonCTPortalLookupResponse getByCustomerReference(@NonNull final String customerReference)
 	{
-		return toResponse(portalRepository.getSalesOrdersByPOReference(customerReference));
+		return toResponse(portalRepository.getSalesOrdersByCustomerReference(customerReference));
 	}
 
 	/** @param orderKey the stop key, with or without the {@code A_}/{@code Z_} prefix of the files, in any case; also the key of a stop the order left */
@@ -176,6 +177,7 @@ public class CTPortalLookupService
 			response.order(JsonCTPortalOrder.builder()
 					.documentNo(order.getDocumentNo())
 					.poReference(StringUtils.trimBlankToNull(order.getPOReference()))
+					.externalId(StringUtils.trimBlankToNull(order.getExternalId()))
 					.bpartnerNo(bpartnerBL.getBPartnerValue(BPartnerId.ofRepoId(order.getC_BPartner_ID())))
 					.stops(toStops(plannings, StopEntries.of(plannings, stopAttachments), sentStops, toursById))
 					.build());
