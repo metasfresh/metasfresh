@@ -1,6 +1,5 @@
 package de.metas.connecttransport.pickup;
 
-import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.send.CTRun;
@@ -318,17 +317,6 @@ class ReturnPickupRepositoryTest
 	{
 		now = now.plusSeconds(1);
 		SystemTime.setFixedTimeSource(now.atZone(ZoneId.of("Europe/Berlin")));
-	}
-
-	@Test
-	void getByIds_inTheGivenOrder()
-	{
-		final I_M_ReturnPickup first = pickup("K1", RUN_DATE);
-		final I_M_ReturnPickup second = pickup("K2", RUN_DATE);
-
-		assertThat(repository.getByIds(ImmutableList.of(idOf(second), idOf(first))))
-				.extracting(I_M_ReturnPickup::getM_ReturnPickup_ID)
-				.containsExactly(second.getM_ReturnPickup_ID(), first.getM_ReturnPickup_ID());
 	}
 
 	@Test

@@ -1,9 +1,5 @@
 package de.metas.connecttransport.pickup;
 
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Maps;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
@@ -25,7 +21,6 @@ import org.springframework.stereotype.Repository;
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -44,21 +39,6 @@ public class ReturnPickupRepository
 	public I_M_ReturnPickup getById(@NonNull final ReturnPickupId id)
 	{
 		return InterfaceWrapperHelper.loadNotNull(id, I_M_ReturnPickup.class);
-	}
-
-	/** @return the pickups in the order of the given ids, loaded with one query */
-	@NonNull
-	public ImmutableList<I_M_ReturnPickup> getByIds(@NonNull final Collection<ReturnPickupId> ids)
-	{
-		final ImmutableMap<Integer, I_M_ReturnPickup> pickupsById = Maps.uniqueIndex(
-				InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(ids), I_M_ReturnPickup.class),
-				I_M_ReturnPickup::getM_ReturnPickup_ID);
-		return ids.stream()
-				.map(id -> {
-					final I_M_ReturnPickup pickup = pickupsById.get(id.getRepoId());
-					return pickup != null ? pickup : throwNotFound(id);
-				})
-				.collect(ImmutableList.toImmutableList());
 	}
 
 	/**
