@@ -1,6 +1,7 @@
 package de.metas.connecttransport.lock;
 
 import com.google.common.annotations.VisibleForTesting;
+import de.metas.connecttransport.CTBackOfficeComment;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -17,8 +18,6 @@ import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.i18n.AdMessageKey;
-import de.metas.i18n.IMsgBL;
-import de.metas.i18n.TranslatableStrings;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
@@ -26,8 +25,6 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
 import de.metas.quantity.Quantity;
-import de.metas.user.UserId;
-import de.metas.user.api.IUserDAO;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -37,15 +34,12 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.util.Env;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -73,8 +67,6 @@ public class CTLockService
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
-	private final IUserDAO userDAO = Services.get(IUserDAO.class);
-	private final IMsgBL msgBL = Services.get(IMsgBL.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
@@ -170,7 +162,7 @@ public class CTLockService
 		{
 			return; // nothing was released, so nothing to note
 		}
-		commentsRepository.createCommentEntry(buildComment(reason), TableRecordReference.of(I_C_Order.Table_Name, orderId));
+		commentsRepository.createCommentEntry(CTBackOfficeComment.build(MSG_LockReleasedComment, reason), TableRecordReference.of(I_C_Order.Table_Name, orderId));
 	}
 
 	/**
@@ -284,15 +276,6 @@ public class CTLockService
 	private BigDecimal getQtyShipped(final I_M_ShipmentSchedule schedule)
 	{
 		return shipmentScheduleBL.getQtyDelivered(schedule).toBigDecimal(); // as stored, no recompute
-	}
-
-	private String buildComment(final String reason)
-	{
-		final Optional<UserId> userId = Env.getLoggedUserIdIfExists();
-		final String userName = userId.map(userDAO::retrieveUserFullName).orElse("Connect-Transport");
-		final ZonedDateTime now = SystemTime.asZonedDateTime();
-		return msgBL.getTranslatableMsgText(MSG_LockReleasedComment, userName, TranslatableStrings.dateAndTime(now), reason)
-				.translate(Env.getADLanguageOrBaseLanguage());
 	}
 
 	@RequiredArgsConstructor

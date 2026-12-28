@@ -64,8 +64,9 @@ public class CT_Picking_StepDef
 	}
 
 	/**
-	 * Starts a picking job for the sales order as the mobile UI does with a launcher of the job list, but with a launcher made up from the order: the
-	 * picker's list may be older than the order's state. Asserts that the start fails with the given AD_Message, naming the order number.
+	 * Starts a picking job for the sales order through the mobile UI's start endpoint, with launcher parameters made up from the order (sales order and
+	 * delivery address, no schedule IDs; a launcher of the job list also names the order's schedules): the picker's list may be older than the order's
+	 * state. Asserts that the start fails with the given AD_Message, naming the order number.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example

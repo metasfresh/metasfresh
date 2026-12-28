@@ -2,6 +2,8 @@ package de.metas.connecttransport.picking;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import de.metas.connecttransport.CTBackOfficeComment;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.lock.CTLockService;
@@ -9,13 +11,10 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTShippingTypeFilter;
 import de.metas.i18n.AdMessageKey;
-import de.metas.i18n.IMsgBL;
-import de.metas.i18n.TranslatableStrings;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
-import de.metas.user.UserId;
-import de.metas.user.api.IUserDAO;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -23,12 +22,9 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.util.Env;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
-import java.time.ZonedDateTime;
-import java.util.Optional;
 
 /**
  * "Release for picking without Connect-Transport": the back office releases a sales order for picking by hand, e.g. when Connect-Transport's tour
@@ -42,8 +38,6 @@ public class CTPickingReleaseService
 	public static final AdMessageKey MSG_PickingReleasedComment = AdMessageKey.of("de.metas.connecttransport.PickingReleasedComment");
 
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
-	private final IUserDAO userDAO = Services.get(IUserDAO.class);
-	private final IMsgBL msgBL = Services.get(IMsgBL.class);
 
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
@@ -76,25 +70,19 @@ public class CTPickingReleaseService
 			planningRepository.save(planning);
 		}
 
-		commentsRepository.createCommentEntry(buildComment(note), TableRecordReference.of(I_C_Order.Table_Name, orderId));
+		commentsRepository.createCommentEntry(CTBackOfficeComment.build(MSG_PickingReleasedComment, note), TableRecordReference.of(I_C_Order.Table_Name, orderId));
 	}
 
 	private ImmutableList<ShipmentScheduleId> getOpenCTScheduleIds(@NonNull final OrderId orderId)
 	{
-		return shipmentScheduleBL.retrieveActiveByOrderId(orderId)
+		final ImmutableList<I_M_ShipmentSchedule> openSchedules = shipmentScheduleBL.retrieveActiveByOrderId(orderId)
 				.stream()
 				.filter(schedule -> !schedule.isProcessed())
-				.map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
-				.filter(shippingTypeFilter::isCTShippingType)
 				.collect(ImmutableList.toImmutableList());
-	}
-
-	private String buildComment(final String note)
-	{
-		final Optional<UserId> userId = Env.getLoggedUserIdIfExists();
-		final String userName = userId.map(userDAO::retrieveUserFullName).orElse("Connect-Transport");
-		final ZonedDateTime now = SystemTime.asZonedDateTime();
-		return msgBL.getTranslatableMsgText(MSG_PickingReleasedComment, userName, TranslatableStrings.dateAndTime(now), note)
-				.translate(Env.getADLanguageOrBaseLanguage());
+		final ImmutableSet<ShipmentScheduleId> ctScheduleIds = shippingTypeFilter.retainCTShippingType(openSchedules);
+		return openSchedules.stream()
+				.map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
+				.filter(ctScheduleIds::contains)
+				.collect(ImmutableList.toImmutableList());
 	}
 }
