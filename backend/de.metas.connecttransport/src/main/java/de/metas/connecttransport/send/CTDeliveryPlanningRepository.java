@@ -82,6 +82,29 @@ public class CTDeliveryPlanningRepository
 				.list(I_M_Delivery_Planning.class);
 	}
 
+	/**
+	 * @return the active plannings with one of the run dates and one of the stop keys, by planning: one query for several stops (the caller keeps the
+	 * pairs it asked for). Unlike {@link #getByStopKey} the keys match as given or in upper case (the keys of a stop's plannings are written alike).
+	 */
+	@NonNull
+	public List<I_M_Delivery_Planning> getByRunDatesAndStopKeys(@NonNull final Collection<LocalDate> runDates, @NonNull final Collection<String> stopKeys)
+	{
+		if (runDates.isEmpty() || stopKeys.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+		final ImmutableSet<String> keys = stopKeys.stream()
+				.flatMap(key -> Stream.of(key, key.toUpperCase()))
+				.collect(ImmutableSet.toImmutableSet());
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, runDates.stream().map(TimeUtil::asTimestamp).collect(ImmutableSet.toImmutableSet()))
+				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, keys)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
 	/** @return the active plannings the given Connect-Transport tour carries (its stops), by planning */
 	@NonNull
 	public List<I_M_Delivery_Planning> getByTourId(@NonNull final CTTourId tourId)

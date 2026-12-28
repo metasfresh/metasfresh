@@ -10,6 +10,7 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.wrapper.POJOWrapper;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Order;
@@ -22,6 +23,8 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -34,6 +37,7 @@ final class CTTourLabelTestData
 
 	final I_C_BPartner customer;
 	final I_C_BPartner_Location shipTo;
+	private final Map<String, I_M_Product> productsByNo = new HashMap<>();
 
 	CTTourLabelTestData()
 	{
@@ -76,6 +80,32 @@ final class CTTourLabelTestData
 		saveRecord(line);
 	}
 
+	/** the product with the given number; created at its first use */
+	I_M_Product product(@NonNull final String productNo, @NonNull final String productName)
+	{
+		return productsByNo.computeIfAbsent(productNo, no -> {
+			final I_M_Product product = newInstance(I_M_Product.class);
+			product.setValue(no);
+			product.setName(productName);
+			saveRecord(product);
+			return product;
+		});
+	}
+
+	static I_M_ShipmentSchedule schedule(@NonNull final I_M_Delivery_Planning planning)
+	{
+		return InterfaceWrapperHelper.load(planning.getM_ShipmentSchedule_ID(), I_M_ShipmentSchedule.class);
+	}
+
+	/** the schedule's stock situation changed: {@code qtyDelivered} shipped so far, {@code qtyToDeliver} what can be delivered now */
+	static void setScheduleQtys(@NonNull final I_M_Delivery_Planning planning, @NonNull final String qtyDelivered, @NonNull final String qtyToDeliver)
+	{
+		final I_M_ShipmentSchedule schedule = schedule(planning);
+		schedule.setQtyDelivered(new BigDecimal(qtyDelivered));
+		schedule.setQtyToDeliver(new BigDecimal(qtyToDeliver));
+		saveRecord(schedule);
+	}
+
 	I_C_Order order(@NonNull final String orderNo)
 	{
 		final I_C_Order order = newInstance(I_C_Order.class);
@@ -104,15 +134,16 @@ final class CTTourLabelTestData
 		POJOWrapper.getWrapper(orderLine).setValue(CTStopJsonMapper.COLUMNNAME_C_OrderLine_EndCustomerReference, commission);
 		saveRecord(orderLine);
 
+		// what Connect-Transport is sent: the schedule's quantity to deliver, to its partner and location
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 		schedule.setC_Order_ID(order.getC_Order_ID());
 		schedule.setC_OrderLine_ID(orderLine.getC_OrderLine_ID());
+		schedule.setQtyToDeliver(new BigDecimal(qty));
+		schedule.setC_BPartner_ID(customer.getC_BPartner_ID());
+		schedule.setC_BPartner_Location_ID(shipTo.getC_BPartner_Location_ID());
 		saveRecord(schedule);
 
-		final I_M_Product product = newInstance(I_M_Product.class);
-		product.setValue(productNo);
-		product.setName(productName);
-		saveRecord(product);
+		final I_M_Product product = product(productNo, productName);
 
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());

@@ -105,17 +105,17 @@ FROM AD_Table t WHERE t.TableName = 'C_Order'
 ;
 
 -- 6. Messages ({n} = parameters)
-INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, Updated, UpdatedBy, Value)
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
 VALUES (0, 0, 546142 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 18:00:17', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y',
-        'Kommissionierung von Auftrag {0} gestartet, bevor Connect-Transport die Tour zugeordnet hat. Die Tour-Etiketten werden gedruckt, sobald die Zuordnung eintrifft.', 'I', TO_TIMESTAMP('2026-12-28 18:00:17', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelsWaitForTourAssignment'),
+        'Kommissionierung von Auftrag {0} gestartet, bevor Connect-Transport die Tour zugeordnet hat. Die Tour-Etiketten werden gedruckt, sobald die Zuordnung eintrifft.', 'I', NULL, TO_TIMESTAMP('2026-12-28 18:00:17', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelsWaitForTourAssignment'),
        (0, 0, 546143 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 18:00:18', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y',
-        'Die Tour-Etiketten von Auftrag {0} sind veraltet: Connect-Transport hat den Stopp verschoben, jetzt Tour {1}, Stopp {2}. Bitte die Etiketten erneut drucken.', 'I', TO_TIMESTAMP('2026-12-28 18:00:18', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelsOutdated'),
+        'Die Tour-Etiketten von Auftrag {0} sind veraltet: Connect-Transport hat den Stopp verschoben, jetzt Tour {1}, Stopp {2}. Bitte die Etiketten erneut drucken.', 'I', NULL, TO_TIMESTAMP('2026-12-28 18:00:18', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelsOutdated'),
        (0, 0, 546144 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 18:00:19', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y',
-        'Die Tour-Etiketten von Auftrag {0} wurden nicht gedruckt: {1}', 'E', TO_TIMESTAMP('2026-12-28 18:00:19', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelPrintFailed'),
+        'Die Tour-Etiketten von Auftrag {0} wurden nicht gedruckt: {1}', 'E', 'CT_TOUR_LABEL_PRINT_FAILED', TO_TIMESTAMP('2026-12-28 18:00:19', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelPrintFailed'),
        (0, 0, 546145 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 18:00:20', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y',
-        'Das Tour-Etikett {0} gehört nicht zu diesem Auftrag.', 'E', TO_TIMESTAMP('2026-12-28 18:00:20', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelNotOfOrder'),
+        'Das Tour-Etikett {0} gehört nicht zu diesem Auftrag.', 'E', 'CT_TOUR_LABEL_NOT_OF_ORDER', TO_TIMESTAMP('2026-12-28 18:00:20', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.TourLabelNotOfOrder'),
        (0, 0, 546146 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 18:00:21', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y',
-        'Keine Tour-Etiketten: Connect-Transport hat noch keine Tour zugeordnet, oder es wurden noch keine Etiketten gedruckt.', 'E', TO_TIMESTAMP('2026-12-28 18:00:21', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.NoTourLabels')
+        'Keine Tour-Etiketten: Connect-Transport hat noch keine Tour zugeordnet, oder es wurden noch keine Etiketten gedruckt.', 'E', 'CT_NO_TOUR_LABELS', TO_TIMESTAMP('2026-12-28 18:00:21', 'YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.NoTourLabels')
 ;
 
 INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)

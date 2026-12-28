@@ -7,7 +7,10 @@ import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.I_M_Picking_Job_Step;
 import de.metas.handlingunits.model.X_M_Picking_Job;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Locator;
 import org.compiere.model.I_M_Warehouse;
@@ -61,11 +64,11 @@ public class CTTourLabelReportTest
 	@Test
 	public void stopOfTwoOrders_givesOneLabelPerPiece_withEveryField()
 	{
-		final I_M_Locator locatorA = locator("15/3/22/2");
+		final I_M_Locator locatorA = locator("A-01-02");
 		final I_M_Delivery_Planning planningA = planning("SO-1", 10, "P-100", "Winterreifen 205/55 R16", "4", "Kommission: Muster");
 		final I_M_Picking_Job job = pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress);
 		pickingStep(job, planningA, "3", locatorA);
-		pickingStep(job, planningA, "1", locator("15/3/22/3"));
+		pickingStep(job, planningA, "1", locator("A-01-03"));
 		final I_M_Delivery_Planning planningB = planning("SO-2", 10, "P-200", "Felge 16 Zoll", "1", null);
 
 		final List<I_CT_TourLabel> labels = service.ensureLabels(ImmutableList.of(planningA, planningB));
@@ -75,7 +78,7 @@ public class CTTourLabelReportTest
 		assertThat(data).extracting(CTTourLabelData::getLabelId).doesNotHaveDuplicates().allMatch(id -> id.startsWith("T"));
 		assertThat(data).extracting(CTTourLabelData::getPositionNo).containsExactly(1, 1, 1, 1, 2);
 		assertThat(data).extracting(CTTourLabelData::getPieceNo).containsExactly(1, 2, 3, 4, 1);
-		assertThat(data).extracting(CTTourLabelData::getStoragePlace).containsExactly("15/3/22/2", "15/3/22/2", "15/3/22/2", "15/3/22/3", null);
+		assertThat(data).extracting(CTTourLabelData::getStoragePlace).containsExactly("A-01-02", "A-01-02", "A-01-02", "A-01-03", null);
 		assertThat(data).extracting(CTTourLabelData::getOrderNo).containsExactly("SO-1", "SO-1", "SO-1", "SO-1", "SO-2");
 		assertThat(data).extracting(CTTourLabelData::getProductNo).containsExactly("P-100", "P-100", "P-100", "P-100", "P-200");
 		assertThat(data).extracting(CTTourLabelData::getProductName).containsExactly("Winterreifen 205/55 R16", "Winterreifen 205/55 R16", "Winterreifen 205/55 R16", "Winterreifen 205/55 R16", "Felge 16 Zoll");
@@ -93,19 +96,88 @@ public class CTTourLabelReportTest
 		}
 	}
 
+	/** ordered 4, only 2 in stock: Connect-Transport gets 2, so 2 labels, each saying 2 */
+	@Test
+	public void partialStock_labelsOfTheQuantitySent()
+	{
+		final I_M_Delivery_Planning planning = planning("SO-1", 10, "P-100", "Winterreifen", "4", null);
+		CTTourLabelTestData.setScheduleQtys(planning, "0", "2");
+
+		final List<CTTourLabelData> data = service.getPrintData(service.ensureLabels(ImmutableList.of(planning)), PRINT_TIME);
+
+		assertThat(data).hasSize(2);
+		assertThat(data).extracting(d -> d.getQty().toPlainString()).containsExactly("2", "2");
+	}
+
+	/** the remainder of a partial delivery, sent later on the same planning, gets labels of its own (new label IDs) */
+	@Test
+	public void remainderSentLater_newLabelsForTheRemainder()
+	{
+		final I_M_Delivery_Planning planning = planning("SO-1", 10, "P-100", "Winterreifen", "4", null);
+		CTTourLabelTestData.setScheduleQtys(planning, "0", "3");
+		final List<I_CT_TourLabel> first = service.ensureLabels(ImmutableList.of(planning));
+		CTTourLabelTestData.setScheduleQtys(planning, "3", "1");
+
+		final List<I_CT_TourLabel> remainder = service.ensureLabels(ImmutableList.of(planning));
+
+		assertThat(first).extracting(I_CT_TourLabel::getCT_PieceNo).containsExactly(1, 2, 3);
+		assertThat(remainder).extracting(I_CT_TourLabel::getCT_PieceNo).containsExactly(4);
+		assertThat(service.getPrintData(remainder, PRINT_TIME)).extracting(d -> d.getQty().toPlainString()).containsExactly("1");
+	}
+
+	/** the position counts products within the stop: one product on two orders is one position */
+	@Test
+	public void sameProductOnTwoOrders_onePosition()
+	{
+		final I_M_Delivery_Planning planningA = planning("SO-1", 10, "P-100", "Winterreifen", "2", null);
+		final I_M_Delivery_Planning planningB = planning("SO-2", 10, "P-100", "Winterreifen", "1", null);
+		final I_M_Delivery_Planning planningC = planning("SO-2", 20, "P-200", "Felge", "1", null);
+
+		final List<CTTourLabelData> data = service.getPrintData(service.ensureLabels(ImmutableList.of(planningA, planningB, planningC)), PRINT_TIME);
+
+		assertThat(data).extracting(CTTourLabelData::getOrderNo).containsExactly("SO-1", "SO-1", "SO-2", "SO-2");
+		assertThat(data).extracting(CTTourLabelData::getPositionNo).containsExactly(1, 1, 1, 2);
+	}
+
+	/** a schedule with another partner / location than its order line: the label shows the ones Connect-Transport is sent */
+	@Test
+	public void overriddenPartnerAndLocation_shownAsSent()
+	{
+		final I_M_Delivery_Planning planning = planning("SO-1", 10, "P-100", "Winterreifen", "1", null);
+		final I_C_BPartner otherCustomer = newInstance(I_C_BPartner.class);
+		otherCustomer.setValue("20077");
+		otherCustomer.setName("Reifen Beispiel AG");
+		saveRecord(otherCustomer);
+		final I_C_BPartner_Location otherShipTo = newInstance(I_C_BPartner_Location.class);
+		otherShipTo.setC_BPartner_ID(otherCustomer.getC_BPartner_ID());
+		otherShipTo.setBPartnerName("Reifen Beispiel Lager");
+		otherShipTo.setAddress("Industriestr. 9\n68159 Mannheim");
+		saveRecord(otherShipTo);
+		final I_M_ShipmentSchedule schedule = CTTourLabelTestData.schedule(planning);
+		schedule.setC_BPartner_Override_ID(otherCustomer.getC_BPartner_ID());
+		schedule.setC_BP_Location_Override_ID(otherShipTo.getC_BPartner_Location_ID());
+		saveRecord(schedule);
+
+		final CTTourLabelData data = service.getPrintData(service.ensureLabels(ImmutableList.of(planning)), PRINT_TIME).get(0);
+
+		assertThat(data.getCustomerNo()).isEqualTo("20077");
+		assertThat(data.getCustomerName()).isEqualTo("Reifen Beispiel Lager");
+		assertThat(data.getDeliveryAddress()).isEqualTo("Industriestr. 9\n68159 Mannheim");
+	}
+
 	/** the report reads these names (fields of {@code de/metas/docs/label/ct_tour_label/report.jrxml}) */
 	@Test
 	public void reportData_json()
 	{
 		final CTTourLabelData label = CTTourLabelData.builder()
-				.labelId("T1000000").tourRef("T-4711").stopNo(20).positionNo(1).pieceNo(2).storagePlace("15/3/22/2")
+				.labelId("T1000000").tourRef("T-4711").stopNo(20).positionNo(1).pieceNo(2).storagePlace("A-01-02")
 				.customerNo("10045").customerName("Autohaus Muster").deliveryAddress("Hauptstr. 1\n79100 Freiburg")
 				.orderNo("SO-1").productNo("P-100").productName("Winterreifen").qty(new BigDecimal("40")).commission("Kommission: Muster")
 				.tourType("N").printedAt(LocalDateTime.of(2027, 1, 18, 6, 30))
 				.build();
 
 		assertThat(CTTourLabelReportData.toJsonString(ImmutableList.of(label))).isEqualTo("{\"labels\":[{"
-				+ "\"labelId\":\"T1000000\",\"tourRef\":\"T-4711\",\"stopNo\":20,\"positionNo\":1,\"pieceNo\":2,\"storagePlace\":\"15/3/22/2\","
+				+ "\"labelId\":\"T1000000\",\"tourRef\":\"T-4711\",\"stopNo\":20,\"positionNo\":1,\"pieceNo\":2,\"storagePlace\":\"A-01-02\","
 				+ "\"customerNo\":\"10045\",\"customerName\":\"Autohaus Muster\",\"deliveryAddress\":\"Hauptstr. 1\\n79100 Freiburg\","
 				+ "\"orderNo\":\"SO-1\",\"productNo\":\"P-100\",\"productName\":\"Winterreifen\",\"qty\":40,\"commission\":\"Kommission: Muster\","
 				+ "\"tourType\":\"N\",\"printedAt\":\"2027-01-18T06:30:00\"}]}");

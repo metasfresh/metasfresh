@@ -31,10 +31,10 @@ public class CTTourLabelData
 	/** 10, 20, 30 … in Connect-Transport's stop order as of the last tour assignment ({@code NR} × 10) */
 	@JsonProperty("stopNo") int stopNo;
 
-	/** 1, 2 … per product (order line) within the stop */
+	/** 1, 2 … per product within the stop; the order lines of one product on the stop share it */
 	@JsonProperty("positionNo") int positionNo;
 
-	/** 1 … n within the position */
+	/** the piece's number on its order line (numbered after the pieces delivered before); not printed */
 	@JsonProperty("pieceNo") int pieceNo;
 
 	/** the value of the locator the piece is picked from, if a picking job knows it */
@@ -47,7 +47,7 @@ public class CTTourLabelData
 	@Nullable @JsonProperty("productNo") String productNo;
 	@Nullable @JsonProperty("productName") String productName;
 
-	/** the quantity of the position (order line of the stop) */
+	/** the quantity of the label's order line on the stop: what Connect-Transport is sent for it (quantity to deliver), not the ordered one */
 	@NonNull @JsonProperty("qty") BigDecimal qty;
 
 	/** the commission text of the order line ({@code C_OrderLine.EndCustomerReference}) */

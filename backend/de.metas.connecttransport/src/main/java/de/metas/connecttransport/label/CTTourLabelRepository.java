@@ -32,8 +32,10 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
 /**
- * Repository Cluster: Connect-Transport tour labels.
- * Repository Tables: CT_TourLabel (read, create, update, delete); M_Picking_Job, M_Picking_Job_Line, M_Picking_Job_Step, M_Locator (read: whether and where a piece is picked)
+ * Repository Tables: CT_TourLabel (read, create, update, delete); M_Picking_Job, M_Picking_Job_Line, M_Picking_Job_Step (read only: whether and where a
+ * piece is picked); M_Locator (read only, through IWarehouseDAO)
+ * Repository Cluster: CTTourLabelRepository, PickingJobRepository (owner of the M_Picking_Job tables; read only here; core does not name this
+ * downstream class by design), WarehouseDAO (owner of M_Locator)
  */
 @Repository
 public class CTTourLabelRepository

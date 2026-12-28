@@ -2,11 +2,11 @@ package de.metas.connecttransport.label;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Multimaps;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.label.async.CTTourLabelPrintEnqueuer;
 import de.metas.connecttransport.model.I_CT_Tour;
@@ -16,6 +16,7 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTMasterDataLoader;
 import de.metas.connecttransport.send.CTRecordsById;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTScheduleSelector;
 import de.metas.connecttransport.send.CTStopJsonMapper;
 import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
@@ -23,6 +24,8 @@ import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.document.sequence.IDocumentNoBuilderFactory;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
 import de.metas.organization.IOrgDAO;
@@ -35,6 +38,7 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
@@ -66,6 +70,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -87,6 +92,7 @@ public class CTTourLabelService
 
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
+	@NonNull private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 	@NonNull private final CTTourLabelRepository labelRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTTourRepository tourRepository;
@@ -154,6 +160,10 @@ public class CTTourLabelService
 				{
 					printEnqueuer.enqueue(stopPlannings.get(0));
 				}
+				else
+				{
+					notifyDueAgainLabels(stopPlannings);
+				}
 			}
 		}
 		catch (final Exception ex)
@@ -170,13 +180,37 @@ public class CTTourLabelService
 	private boolean hasNeverPrintedLabels(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
 		final ImmutableSet<ShipmentScheduleId> picked = labelRepository.getScheduleIdsWithPickingJob(getScheduleIds(plannings));
-		final ImmutableMap<Integer, Integer> piecesOfPickedPlannings = plannings.stream()
+		final Map<Integer, Pieces> piecesOfPickedPlannings = getPieces(plannings.stream()
 				.filter(planning -> picked.contains(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID())))
-				.collect(ImmutableMap.toImmutableMap(I_M_Delivery_Planning::getM_Delivery_Planning_ID, CTTourLabelService::getPieces));
+				.collect(ImmutableList.toImmutableList()));
 		// only labels of current pieces: the labels of pieces cut from the quantity are not printed any more
 		return labelRepository.getByPlanningIds(piecesOfPickedPlannings.keySet().stream().map(DeliveryPlanningId::ofRepoId).collect(ImmutableSet.toImmutableSet()))
 				.stream()
-				.anyMatch(label -> label.getCT_PrintCount() == 0 && label.getCT_PieceNo() <= piecesOfPickedPlannings.get(label.getM_Delivery_Planning_ID()));
+				.anyMatch(label -> label.getCT_PrintCount() == 0 && piecesOfPickedPlannings.get(label.getM_Delivery_Planning_ID()).contains(label.getCT_PieceNo()));
+	}
+
+	/**
+	 * Labels printed before and due again (the stop left its tour after the picking, e.g. a cancelled tour), whose goods were picked already: no job
+	 * start prints them again, so the new assignment tells the dispatcher to reprint (per order).
+	 */
+	private void notifyDueAgainLabels(@NonNull final List<I_M_Delivery_Planning> assignedPlannings)
+	{
+		final Map<Integer, Pieces> pieces = getPieces(assignedPlannings);
+		final Set<Integer> dueAgainPlanningIds = labelRepository.getByPlanningIds(assignedPlannings.stream().map(CTTourLabelService::planningId).collect(ImmutableSet.toImmutableSet()))
+				.stream()
+				.filter(label -> label.getCT_PrintCount() > 0 && label.getCT_LastPrintedAt() == null && pieces.get(label.getM_Delivery_Planning_ID()).contains(label.getCT_PieceNo()))
+				.map(I_CT_TourLabel::getM_Delivery_Planning_ID)
+				.collect(ImmutableSet.toImmutableSet());
+		final Map<String, I_M_Delivery_Planning> dueAgainByOrderNo = new LinkedHashMap<>();
+		final List<I_M_Delivery_Planning> dueAgain = assignedPlannings.stream().filter(planning -> dueAgainPlanningIds.contains(planning.getM_Delivery_Planning_ID())).collect(ImmutableList.toImmutableList());
+		if (dueAgain.isEmpty())
+		{
+			return;
+		}
+		final CTRecordsById<OrderId, I_C_Order> orders = masterDataLoader.getOrdersByIds(dueAgain.stream().map(planning -> OrderId.ofRepoId(planning.getC_Order_ID())).collect(ImmutableSet.toImmutableSet()));
+		dueAgain.forEach(planning -> dueAgainByOrderNo.putIfAbsent(orders.get(OrderId.ofRepoId(planning.getC_Order_ID())).getDocumentNo(), planning));
+		dueAgainByOrderNo.forEach((orderNo, planning) ->
+				notifier.notifyLabelsOutdated(orderNo, tourRepository.getById(CTTourId.ofRepoId(planning.getCT_Tour_ID())).getTourRef(), toStopNo(planning)));
 	}
 
 	private void notifyOutdatedLabels(@NonNull final List<TourAssignment> assignments)
@@ -263,12 +297,7 @@ public class CTTourLabelService
 	/** Prints all labels of the tour's stops (also those printed before). */
 	public void printTour(@NonNull final CTTourId tourId)
 	{
-		final List<I_M_Delivery_Planning> plannings = planningRepository.getByTourId(tourId).stream()
-				.filter(CTTourLabelService::isAssigned)
-				.collect(ImmutableList.toImmutableList());
-		// own transaction on purpose: the label report runs out of the caller's transaction (@RunOutOfTrx) and commits its archive and print job at
-		// once, so the label rows must be committed before they are printed; it can go once the print joins the caller's transaction
-		final List<I_CT_TourLabel> labels = trxManager.callInNewTrx(() -> ensureLabels(plannings));
+		final List<I_CT_TourLabel> labels = ensureLabelsUnderRunLocks(() -> planningRepository.getByTourId(tourId), tourId);
 		if (labels.isEmpty())
 		{
 			throw new AdempiereException(MSG_NoTourLabels).markAsUserValidationError();
@@ -289,12 +318,11 @@ public class CTTourLabelService
 		{
 			// checked before any label is created: a rejected reprint leaves nothing a later assignment would print.
 			// Only a label of a current piece: after a quantity cut, the labels of the pieces that are gone are no labels of the order any more
-			final ImmutableMap<Integer, Integer> piecesByPlanningId = plannings.stream()
-					.collect(ImmutableMap.toImmutableMap(I_M_Delivery_Planning::getM_Delivery_Planning_ID, CTTourLabelService::getPieces));
+			final Map<Integer, Pieces> piecesByPlanningId = getPieces(plannings);
 			final List<I_CT_TourLabel> label = labelRepository.getByPlanningIds(plannings.stream().map(CTTourLabelService::planningId).collect(ImmutableSet.toImmutableSet()))
 					.stream()
 					.filter(existing -> labelId.equals(existing.getDocumentNo()))
-					.filter(existing -> existing.getCT_PieceNo() <= piecesByPlanningId.getOrDefault(existing.getM_Delivery_Planning_ID(), 0))
+					.filter(existing -> piecesByPlanningId.get(existing.getM_Delivery_Planning_ID()).contains(existing.getCT_PieceNo()))
 					.collect(ImmutableList.toImmutableList());
 			if (label.isEmpty())
 			{
@@ -304,7 +332,7 @@ public class CTTourLabelService
 			return;
 		}
 
-		final List<I_CT_TourLabel> labels = getCurrentLabels(plannings);
+		final List<I_CT_TourLabel> labels = ensureLabelsUnderRunLocks(() -> planningRepository.getByOrderId(orderId), orderId);
 		if (labels.isEmpty())
 		{
 			throw new AdempiereException(MSG_NoTourLabels).markAsUserValidationError();
@@ -315,15 +343,25 @@ public class CTTourLabelService
 	/** @return {@code true} if the order has pieces on a stop with a tour assignment, i.e. tour labels to (re)print */
 	public boolean hasLabels(@NonNull final OrderId orderId)
 	{
-		return planningRepository.getByOrderId(orderId).stream().anyMatch(planning -> isAssigned(planning) && getPieces(planning) > 0);
+		final List<I_M_Delivery_Planning> assigned = planningRepository.getByOrderId(orderId).stream()
+				.filter(CTTourLabelService::isAssigned)
+				.collect(ImmutableList.toImmutableList());
+		return getPieces(assigned).values().stream().anyMatch(pieces -> !pieces.isEmpty());
 	}
 
-	/** The labels of the given (assigned) plannings' current pieces (missing ones are created), by planning and piece no. */
-	private List<I_CT_TourLabel> getCurrentLabels(@NonNull final List<I_M_Delivery_Planning> plannings)
+	/**
+	 * The labels of the current pieces of the read plannings that have a tour assignment (missing ones are created), by planning and piece no. The
+	 * plannings are read and the labels created under the locks of the plannings' runs, as the automatic print of their stops creates labels too.
+	 */
+	private List<I_CT_TourLabel> ensureLabelsUnderRunLocks(@NonNull final Supplier<List<I_M_Delivery_Planning>> plannings, @NonNull final Object context)
 	{
 		// own transaction on purpose: the label report runs out of the caller's transaction (@RunOutOfTrx) and commits its archive and print job at
-		// once, so the label rows must be committed before they are printed; it can go once the print joins the caller's transaction
-		return trxManager.callInNewTrx(() -> ensureLabels(plannings));
+		// once, so the label rows must be committed before they are printed; it can go once the print joins the caller's transaction.
+		// Retried on a deadlock: the plannings may be on several runs (see CTRunLock)
+		return DeadlockRetryPolicy.DEFAULT.call(() -> trxManager.callInNewTrx(() -> ensureLabels(
+				runLock.readUnderRunLocks(plannings, Function.identity()).stream()
+						.filter(CTTourLabelService::isAssigned)
+						.collect(ImmutableList.toImmutableList()))), context);
 	}
 
 	// ------------------------------------------------------------------ labels
@@ -335,6 +373,7 @@ public class CTTourLabelService
 	 */
 	public List<I_CT_TourLabel> ensureLabels(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
+		final Map<Integer, Pieces> piecesByPlanningId = getPieces(plannings);
 		final ImmutableListMultimap<Integer, I_CT_TourLabel> existing = Multimaps.index(
 				labelRepository.getByPlanningIds(plannings.stream().map(CTTourLabelService::planningId).collect(ImmutableSet.toImmutableSet())),
 				I_CT_TourLabel::getM_Delivery_Planning_ID);
@@ -344,8 +383,8 @@ public class CTTourLabelService
 		{
 			final Map<Integer, I_CT_TourLabel> byPieceNo = existing.get(planning.getM_Delivery_Planning_ID()).stream()
 					.collect(Collectors.toMap(I_CT_TourLabel::getCT_PieceNo, Function.identity()));
-			final int pieces = getPieces(planning);
-			for (int pieceNo = 1; pieceNo <= pieces; pieceNo++)
+			final Pieces pieces = piecesByPlanningId.get(planning.getM_Delivery_Planning_ID());
+			for (int pieceNo = pieces.getFirstPieceNo(); pieceNo <= pieces.getLastPieceNo(); pieceNo++)
 			{
 				final I_CT_TourLabel label = byPieceNo.get(pieceNo);
 				result.add(label != null ? label : labelRepository.create(planning, pieceNo, newLabelId()));
@@ -355,13 +394,52 @@ public class CTTourLabelService
 	}
 
 	/**
-	 * One piece per unit of the planning's quantity (the quantity on the stop); a fraction counts as one piece. Connect-Transport's goods are
-	 * counted in pieces (tyres, rims).
+	 * The current pieces of each planning: one piece per unit of the quantity Connect-Transport is sent for its schedule (the effective quantity to
+	 * deliver, {@link CTScheduleSelector#computeQtyToDeliver(IShipmentScheduleEffectiveBL, I_M_ShipmentSchedule)}), not the ordered quantity; a
+	 * fraction counts as one piece. The pieces are numbered after those delivered so far, so a remainder delivered later gets labels of its own. A
+	 * planning that is not its schedule's current planning (a remainder got a new one) or that has nothing left to deliver has no pieces.
+	 * Connect-Transport's goods are counted in pieces (tyres, rims).
+	 *
+	 * @return the pieces by planning ID, for each of the given plannings
 	 */
-	private static int getPieces(@NonNull final I_M_Delivery_Planning planning)
+	private Map<Integer, Pieces> getPieces(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
-		final BigDecimal qty = planning.getPlannedLoadedQuantity();
-		return qty != null && qty.signum() > 0 ? qty.setScale(0, RoundingMode.CEILING).intValueExact() : 0;
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = getScheduleIds(plannings);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataLoader.getShipmentSchedulesByIds(scheduleIds);
+		final Map<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningRepository.getCurrentPlannings(scheduleIds, CTMasterDataLoader.MAX_IDS_PER_QUERY);
+
+		final Map<Integer, Pieces> result = new HashMap<>();
+		for (final I_M_Delivery_Planning planning : plannings)
+		{
+			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID());
+			final I_M_Delivery_Planning current = currentPlannings.get(scheduleId);
+			final BigDecimal qtyToDeliver = CTScheduleSelector.computeQtyToDeliver(scheduleEffectiveBL, schedules.get(scheduleId));
+			if (current == null || current.getM_Delivery_Planning_ID() != planning.getM_Delivery_Planning_ID() || qtyToDeliver.signum() <= 0)
+			{
+				result.put(planning.getM_Delivery_Planning_ID(), Pieces.NONE);
+				continue;
+			}
+			final BigDecimal qtyDelivered = CoalesceUtil.coalesceNotNull(schedules.get(scheduleId).getQtyDelivered(), BigDecimal.ZERO);
+			final int firstPieceNo = qtyDelivered.setScale(0, RoundingMode.FLOOR).intValueExact() + 1;
+			final int pieceCount = qtyToDeliver.setScale(0, RoundingMode.CEILING).intValueExact();
+			result.put(planning.getM_Delivery_Planning_ID(), new Pieces(firstPieceNo, firstPieceNo + pieceCount - 1, qtyToDeliver));
+		}
+		return result;
+	}
+
+	/** The pieces of a planning on its stop: piece numbers {@code firstPieceNo} … {@code lastPieceNo}, their quantity {@code qty} */
+	@Value
+	private static class Pieces
+	{
+		static final Pieces NONE = new Pieces(1, 0, BigDecimal.ZERO);
+
+		int firstPieceNo;
+		int lastPieceNo;
+		@NonNull BigDecimal qty;
+
+		boolean isEmpty() {return lastPieceNo < firstPieceNo;}
+
+		boolean contains(final int pieceNo) {return pieceNo >= firstPieceNo && pieceNo <= lastPieceNo;}
 	}
 
 	/**
@@ -381,7 +459,7 @@ public class CTTourLabelService
 	}
 
 	/**
-	 * Prints the (committed) labels in print order - by stop, position and piece - and marks each one printed in its own transaction right after its
+	 * Prints the (committed) labels in print order - by stop, position, order and piece - and marks each one printed in its own transaction right after its
 	 * print: the label report runs out of the caller's transaction ({@code @RunOutOfTrx}), its archive and print job are committed at once, so a
 	 * label is marked as soon as it is printed and a later failure does not undo that.
 	 */
@@ -421,7 +499,7 @@ public class CTTourLabelService
 
 	/**
 	 * @param labels labels of plannings that have a tour assignment (tour, stop key and stop number)
-	 * @return what each label shows at a print at {@code printTime}, in print order: by stop, position and piece
+	 * @return what each label shows at a print at {@code printTime}, in print order: by stop, position, order and piece
 	 */
 	public List<CTTourLabelData> getPrintData(@NonNull final List<I_CT_TourLabel> labels, @NonNull final Instant printTime)
 	{
@@ -433,13 +511,17 @@ public class CTTourLabelService
 
 		final MasterData masterData = loadMasterData(plannings);
 		final Map<Integer, Integer> positionNos = getPositionNos(plannings);
+		final Map<Integer, Pieces> pieces = getPieces(plannings);
 
 		final ArrayList<CTTourLabelData> result = new ArrayList<>(labels.size());
 		for (final I_CT_TourLabel label : labels)
 		{
 			final I_M_Delivery_Planning planning = Objects.requireNonNull(planningsById.get(label.getM_Delivery_Planning_ID()));
-			final I_C_BPartner customer = masterData.getCustomers().get(BPartnerId.ofRepoId(planning.getC_BPartner_ID()));
-			final I_C_BPartner_Location shipTo = masterData.getShipTos().get(BPartnerLocationId.ofRepoId(planning.getC_BPartner_ID(), planning.getC_BPartner_Location_ID()));
+			// partner and location as Connect-Transport's stop carries them: the schedule's effective ones (overrides), see CTScheduleSelector
+			final I_M_ShipmentSchedule schedule = masterData.getSchedules().get(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID()));
+			final I_C_BPartner customer = masterData.getCustomers().get(scheduleEffectiveBL.getBPartnerId(schedule));
+			final I_C_BPartner_Location shipTo = masterData.getShipTos().get(scheduleEffectiveBL.getBPartnerLocationId(schedule));
+			final Pieces planningPieces = pieces.get(planning.getM_Delivery_Planning_ID());
 			final I_M_Product product = masterData.getProducts().get(ProductId.ofRepoId(planning.getM_Product_ID()));
 
 			result.add(CTTourLabelData.builder()
@@ -449,14 +531,14 @@ public class CTTourLabelService
 					.stopNo(toStopNo(planning))
 					.positionNo(Objects.requireNonNull(positionNos.get(planning.getM_Delivery_Planning_ID())))
 					.pieceNo(label.getCT_PieceNo())
-					.storagePlace(getStoragePlace(masterData.getPickSteps().get(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID())), planning, label.getCT_PieceNo()))
+					.storagePlace(getStoragePlace(masterData.getPickSteps().get(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID())), planning, label.getCT_PieceNo() - planningPieces.getFirstPieceNo() + 1))
 					.customerNo(customer.getValue())
 					.customerName(CTStopJsonMapper.getCustomerName(shipTo, customer))
 					.deliveryAddress(shipTo.getAddress())
 					.orderNo(masterData.getOrders().get(OrderId.ofRepoId(planning.getC_Order_ID())).getDocumentNo())
 					.productNo(product.getValue())
 					.productName(product.getName())
-					.qty(toPlainQty(planning.getPlannedLoadedQuantity()))
+					.qty(toPlainQty(planningPieces.getQty()))
 					.commission(CTStopJsonMapper.getEndCustomerReference(masterData.getOrderLines().get(OrderLineId.ofRepoId(planning.getC_OrderLine_ID()))))
 					.tourType(planning.getCT_TourType())
 					.printedAt(LocalDateTime.ofInstant(printTime, orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(planning.getAD_Org_ID()))))
@@ -465,19 +547,22 @@ public class CTTourLabelService
 		result.sort(Comparator.comparing(CTTourLabelData::getTourRef)
 				.thenComparingInt(CTTourLabelData::getStopNo)
 				.thenComparingInt(CTTourLabelData::getPositionNo)
+				.thenComparing(CTTourLabelData::getOrderNo, Comparator.nullsFirst(Comparator.naturalOrder())) // the order lines of one position
 				.thenComparingInt(CTTourLabelData::getPieceNo));
 		return ImmutableList.copyOf(result);
 	}
 
 	private MasterData loadMasterData(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataLoader.getShipmentSchedulesByIds(getScheduleIds(plannings));
 		return MasterData.builder()
+				.schedules(schedules)
 				.tours(tourRepository.getByIds(plannings.stream().map(planning -> CTTourId.ofRepoId(planning.getCT_Tour_ID())).collect(ImmutableSet.toImmutableSet()))
 						.stream().collect(Collectors.toMap(I_CT_Tour::getCT_Tour_ID, Function.identity())))
 				.orders(masterDataLoader.getOrdersByIds(plannings.stream().map(planning -> OrderId.ofRepoId(planning.getC_Order_ID())).collect(ImmutableSet.toImmutableSet())))
 				.orderLines(masterDataLoader.getOrderLinesByIds(plannings.stream().map(planning -> OrderLineId.ofRepoId(planning.getC_OrderLine_ID())).collect(ImmutableSet.toImmutableSet())))
-				.customers(masterDataLoader.getBPartnersByIds(plannings.stream().map(planning -> BPartnerId.ofRepoId(planning.getC_BPartner_ID())).collect(ImmutableSet.toImmutableSet())))
-				.shipTos(masterDataLoader.getBPartnerLocationsByIds(plannings.stream().map(planning -> BPartnerLocationId.ofRepoId(planning.getC_BPartner_ID(), planning.getC_BPartner_Location_ID())).collect(ImmutableSet.toImmutableSet())))
+				.customers(masterDataLoader.getBPartnersByIds(schedules.getRecords().stream().map(scheduleEffectiveBL::getBPartnerId).collect(ImmutableSet.toImmutableSet())))
+				.shipTos(masterDataLoader.getBPartnerLocationsByIds(schedules.getRecords().stream().map(scheduleEffectiveBL::getBPartnerLocationId).collect(ImmutableSet.toImmutableSet())))
 				.products(masterDataLoader.getProductsByIds(plannings.stream().map(planning -> ProductId.ofRepoId(planning.getM_Product_ID())).collect(ImmutableSet.toImmutableSet())))
 				.pickSteps(labelRepository.getPickSteps(getScheduleIds(plannings)))
 				.build();
@@ -488,6 +573,7 @@ public class CTTourLabelService
 	@Builder
 	private static class MasterData
 	{
+		@NonNull CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules;
 		@NonNull Map<Integer, I_CT_Tour> tours;
 		@NonNull CTRecordsById<OrderId, I_C_Order> orders;
 		@NonNull CTRecordsById<OrderLineId, I_C_OrderLine> orderLines;
@@ -499,7 +585,7 @@ public class CTTourLabelService
 
 	/**
 	 * The value of the locator the piece is picked from: the steps of the schedule's picking job, in their order, each covering its quantity to
-	 * pick; {@code null} if no step covers the piece (no picking job yet) or a step counts in another unit than the planning.
+	 * pick ({@code pieceNo}: 1 … n within the current delivery, the one the job picks); {@code null} if no step covers the piece (no picking job yet) or a step counts in another unit than the planning.
 	 */
 	@Nullable
 	private static String getStoragePlace(@NonNull final List<CTTourLabelRepository.PickStep> steps, @NonNull final I_M_Delivery_Planning planning, final int pieceNo)
@@ -521,26 +607,35 @@ public class CTTourLabelService
 		return null;
 	}
 
-	/** The position numbers of the given plannings within their stops: 1, 2 … per order line of the stop, by order no. and line no. */
+	/**
+	 * The position numbers of the given plannings within their stops: 1, 2 … per product of the stop, in the order of their first order line (by
+	 * order no. and line no.); the order lines of one product on the stop share a position. Only plannings with pieces count. One query for all
+	 * stops.
+	 */
 	private Map<Integer, Integer> getPositionNos(@NonNull final Collection<I_M_Delivery_Planning> plannings)
 	{
+		final Set<StopKey> stops = groupByStop(plannings).keySet();
+		final List<I_M_Delivery_Planning> allStopPlannings = planningRepository.getByRunDatesAndStopKeys(
+						stops.stream().map(StopKey::getRunDate).collect(ImmutableSet.toImmutableSet()),
+						plannings.stream().map(I_M_Delivery_Planning::getCT_StopKey).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()))
+				.stream()
+				.filter(planning -> planning.getCT_StopKey() != null && planning.getCT_RunDate() != null && stops.contains(StopKey.of(planning)))
+				.collect(ImmutableList.toImmutableList());
+		final Map<Integer, Pieces> pieces = getPieces(allStopPlannings);
+		final CTRecordsById<OrderId, I_C_Order> orders = masterDataLoader.getOrdersByIds(allStopPlannings.stream().map(p -> OrderId.ofRepoId(p.getC_Order_ID())).collect(ImmutableSet.toImmutableSet()));
+		final CTRecordsById<OrderLineId, I_C_OrderLine> orderLines = masterDataLoader.getOrderLinesByIds(allStopPlannings.stream().map(p -> OrderLineId.ofRepoId(p.getC_OrderLine_ID())).collect(ImmutableSet.toImmutableSet()));
+
 		final Map<Integer, Integer> result = new HashMap<>();
-		for (final List<I_M_Delivery_Planning> ofStop : groupByStop(plannings).values())
+		for (final List<I_M_Delivery_Planning> stopPlannings : groupByStop(allStopPlannings).values())
 		{
-			final List<I_M_Delivery_Planning> stopPlannings = getStopPlannings(ofStop.get(0)).stream()
-					.filter(stopPlanning -> getPieces(stopPlanning) > 0)
-					.collect(ImmutableList.toImmutableList());
-			final CTRecordsById<OrderId, I_C_Order> orders = masterDataLoader.getOrdersByIds(stopPlannings.stream().map(p -> OrderId.ofRepoId(p.getC_Order_ID())).collect(ImmutableSet.toImmutableSet()));
-			final CTRecordsById<OrderLineId, I_C_OrderLine> orderLines = masterDataLoader.getOrderLinesByIds(stopPlannings.stream().map(p -> OrderLineId.ofRepoId(p.getC_OrderLine_ID())).collect(ImmutableSet.toImmutableSet()));
-			int positionNo = 0;
-			for (final I_M_Delivery_Planning stopPlanning : stopPlannings.stream()
+			final Map<Integer, Integer> positionByProductId = new HashMap<>();
+			stopPlannings.stream()
+					.filter(stopPlanning -> !pieces.get(stopPlanning.getM_Delivery_Planning_ID()).isEmpty())
 					.sorted(Comparator.comparing((I_M_Delivery_Planning p) -> orders.get(OrderId.ofRepoId(p.getC_Order_ID())).getDocumentNo())
 							.thenComparingInt(p -> orderLines.get(OrderLineId.ofRepoId(p.getC_OrderLine_ID())).getLine())
 							.thenComparingInt(I_M_Delivery_Planning::getM_Delivery_Planning_ID))
-					.collect(Collectors.toList()))
-			{
-				result.put(stopPlanning.getM_Delivery_Planning_ID(), ++positionNo);
-			}
+					.forEach(stopPlanning -> result.put(stopPlanning.getM_Delivery_Planning_ID(),
+							positionByProductId.computeIfAbsent(stopPlanning.getM_Product_ID(), productId -> positionByProductId.size() + 1)));
 		}
 		return result;
 	}

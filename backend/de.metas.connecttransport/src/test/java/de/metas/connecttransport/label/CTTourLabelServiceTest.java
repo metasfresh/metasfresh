@@ -215,8 +215,7 @@ public class CTTourLabelServiceTest
 		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
 		service.onPickingStarted(scheduleIds(planning1));
 		completeAllPickingJobs();
-		planning1.setPlannedLoadedQuantity(BigDecimal.ZERO);
-		saveRecord(planning1);
+		CTTourLabelTestData.setScheduleQtys(planning1, "0", "0");
 
 		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
 		assign(planning1, tour, 3);
@@ -240,6 +239,49 @@ public class CTTourLabelServiceTest
 		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
 
 		Mockito.verifyZeroInteractions(printer);
+	}
+
+	/**
+	 * the tour was cancelled after the picking (job completed, labels printed) and the stop got a new tour: the paper labels show the old tour and
+	 * stop, the dispatcher is told to reprint (the goods are picked already, no new job start prints them)
+	 */
+	@Test
+	public void tourCancelledAfterACompletedPicking_newAssignment_labelsOutdatedNotice()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+		CTTourLabelTestData.pickingJob(X_M_Picking_Job.DOCSTATUS_InProgress, planning1);
+		service.onPickingStarted(scheduleIds(planning1));
+		completeAllPickingJobs();
+		assertThat(printedLabelIds()).hasSize(2);
+
+		// tour cancelled: the interceptor makes the printed labels due again
+		planning1.setCT_Tour_ID(0);
+		planning1.setCT_StopSeqNo(0);
+		saveRecord(planning1);
+		new CTTourLabelRepository().markDueAgain(planning1);
+
+		final CTTourLabelService.StopPosition before = CTTourLabelService.StopPosition.of(planning1);
+		final I_CT_Tour newTour = CTTourLabelTestData.tour("T-4712");
+		assign(planning1, newTour, 3);
+		service.onTourAssigned(ImmutableList.of(CTTourLabelService.TourAssignment.of(planning1, before)));
+
+		assertThat(printedLabelIds()).hasSize(2);
+		Mockito.verify(notifier).notifyLabelsOutdated("SO-1", "T-4712", 30);
+	}
+
+	/** delivered: nothing left to deliver on the order, no labels to reprint */
+	@Test
+	public void reprintOrder_delivered_noLabels()
+	{
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+		service.onPickingStarted(scheduleIds(planning1));
+		CTTourLabelTestData.setScheduleQtys(planning1, "2", "0");
+
+		assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null))
+				.hasMessageContaining(CTTourLabelService.MSG_NoTourLabels.toAD_Message());
+		assertThatThrownBy(() -> service.printTour(CTTourId.ofRepoId(tour.getCT_Tour_ID())))
+				.hasMessageContaining(CTTourLabelService.MSG_NoTourLabels.toAD_Message());
+		assertThat(printedLabelIds()).hasSize(2);
 	}
 
 	/** the stop moved while its labels were rendered: the labels printed with the old position stay due, the dispatcher is told */
@@ -408,8 +450,7 @@ public class CTTourLabelServiceTest
 	{
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
 		service.onPickingStarted(scheduleIds(planning1));
-		planning1.setPlannedLoadedQuantity(new BigDecimal("2"));
-		saveRecord(planning1);
+		CTTourLabelTestData.setScheduleQtys(planning1, "0", "2");
 
 		service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), null);
 
@@ -437,8 +478,7 @@ public class CTTourLabelServiceTest
 		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "4", null);
 		service.onPickingStarted(scheduleIds(planning1));
 		final String labelOfPiece4 = printedLabelIds().get(3);
-		planning1.setPlannedLoadedQuantity(new BigDecimal("2"));
-		saveRecord(planning1);
+		CTTourLabelTestData.setScheduleQtys(planning1, "0", "2");
 
 		assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), labelOfPiece4))
 				.hasMessageContaining(CTTourLabelService.MSG_LabelNotOfOrder.toAD_Message());

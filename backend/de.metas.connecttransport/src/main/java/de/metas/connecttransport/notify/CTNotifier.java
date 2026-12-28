@@ -431,7 +431,10 @@ public class CTNotifier
 						.withSeverity(NotificationSeverity.Warning));
 	}
 
-	/** Connect-Transport moved a stop whose tour labels were printed: the labels show the old tour or stop number and must be reprinted. */
+	/**
+	 * Connect-Transport moved a stop whose tour labels were printed, or gave a stop whose printed labels were due again (tour cancelled after the
+	 * picking) a new tour: the labels show the old tour or stop number and must be reprinted.
+	 */
 	public void notifyLabelsOutdated(@NonNull final String orderNo, @NonNull final String tourRef, final int stopNo)
 	{
 		log.info("Connect-Transport: tour labels of order {} outdated, now tour {} stop {}", orderNo, tourRef, stopNo);
@@ -440,7 +443,10 @@ public class CTNotifier
 						.withSeverity(NotificationSeverity.Warning));
 	}
 
-	/** The automatic print of tour labels failed; nothing of it was printed. */
+	/**
+	 * The automatic print of tour labels of a stop failed. The labels printed before the failure stay printed, the others stay due; the notice goes
+	 * to every order of the stop, also one whose labels were printed before the failure.
+	 */
 	public void notifyLabelPrintFailed(@NonNull final String orderNo, @NonNull final String errorText)
 	{
 		report("Connect-Transport tour labels of order " + orderNo + " not printed: " + errorText, MSG_TourLabelPrintFailed, orderNo, errorText);
