@@ -133,7 +133,7 @@ public class ReturnPickupRepository
 	}
 
 	/**
-	 * Keys the pickup into the run's send (decision 4), compare-and-set on the stored row under its row lock: only if the row was not changed
+	 * Keys the pickup into the run's send, compare-and-set on the stored row under its row lock: only if the row was not changed
 	 * since it was selected ({@code Updated}) and its stored status is open, sent with the same run, or sent with an earlier run that was not
 	 * finally sent. Sets the status, key, run and delivery date and tour type; clears the re-entry run date and the final flag.
 	 *

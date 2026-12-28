@@ -1,8 +1,8 @@
 package de.metas.connecttransport.pickup;
 
 import com.google.common.collect.ImmutableList;
-import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourType;
@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;

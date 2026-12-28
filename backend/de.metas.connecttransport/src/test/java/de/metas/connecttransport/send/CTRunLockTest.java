@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
@@ -14,6 +15,7 @@ import org.mockito.Mockito;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -52,7 +54,7 @@ class CTRunLockTest
 					reads.incrementAndGet();
 					return pickups;
 				},
-				state -> state.stream().map(CTRun::ofReturnPickupOrNull).filter(java.util.Objects::nonNull).collect(ImmutableList.toImmutableList()));
+				state -> state.stream().map(CTRun::ofReturnPickupOrNull).filter(Objects::nonNull).collect(ImmutableList.toImmutableList()));
 
 		assertThat(result).isSameAs(pickups);
 		assertThat(reads).as("read again after locking").hasValue(2);
@@ -60,7 +62,7 @@ class CTRunLockTest
 		inOrder.verify(tourInstanceRepository).lockForNoKeyUpdate(TourInstanceId.ofRepoId(10));
 		inOrder.verify(tourInstanceRepository).lockForNoKeyUpdate(TourInstanceId.ofRepoId(30));
 		Mockito.verify(tourInstanceRepository, Mockito.times(2)).lockForNoKeyUpdate(any());
-		Mockito.verify(tourInstanceRepository, Mockito.times(2)).getByRuns(ImmutableList.of(night, day).stream().collect(com.google.common.collect.ImmutableSet.toImmutableSet()));
+		Mockito.verify(tourInstanceRepository, Mockito.times(2)).getByRuns(ImmutableSet.of(night, day));
 	}
 
 	@Test
@@ -85,7 +87,7 @@ class CTRunLockTest
 		assertThat(reads).hasValue(2);
 		Mockito.verify(tourInstanceRepository).lockForNoKeyUpdate(TourInstanceId.ofRepoId(20));
 		Mockito.verify(tourInstanceRepository, Mockito.times(2))
-				.getByRuns(com.google.common.collect.ImmutableSet.of(CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1))));
+				.getByRuns(ImmutableSet.of(CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1))));
 	}
 
 	private static I_M_ReturnPickup pickupOf(final CTRun run)
