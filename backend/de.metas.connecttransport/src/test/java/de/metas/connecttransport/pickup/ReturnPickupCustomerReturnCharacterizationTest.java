@@ -10,7 +10,9 @@ import de.metas.handlingunits.inout.returns.customer.CustomerReturnInOutRecordFa
 import de.metas.handlingunits.inout.returns.customer.CustomerReturnLineCandidate;
 import de.metas.handlingunits.inout.returns.customer.CustomerReturnsWithoutHUsProducer;
 import de.metas.handlingunits.inventory.InventoryService;
+import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.model.I_M_HU_Assignment;
+import de.metas.handlingunits.model.I_M_InOutLine;
 import de.metas.handlingunits.model.I_M_Warehouse;
 import de.metas.handlingunits.trace.HUAccessService;
 import de.metas.handlingunits.trace.HUTraceEventsService;
@@ -20,6 +22,7 @@ import de.metas.organization.OrgId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.UomId;
+import de.metas.util.Services;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -29,7 +32,6 @@ import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_DocType;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_InOut;
-import de.metas.handlingunits.model.I_M_InOutLine;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.X_C_DocType;
 import org.compiere.model.X_C_UOM;
@@ -52,6 +54,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * pickup has (product, qty in the stock UOM, ship-to address, no original shipment line), before any pickup code uses it.
  * <p>
  * The product is tyre-shaped: piece UOM, a gross weight, no packing instruction.
+ * <p>
+ * Document completion is simulated in unit tests (the plain document engine only sets the status); the real completion is
+ * covered by the goods-received cucumber scenario (TC67).
  */
 class ReturnPickupCustomerReturnCharacterizationTest
 {
@@ -74,7 +79,6 @@ class ReturnPickupCustomerReturnCharacterizationTest
 				new HUAccessService(),
 				InventoryService.newInstanceForUnitTesting()));
 
-		// wired as in de.metas.pos.returns.POSReturnServiceTest
 		returnsServiceFacade = new ReturnsServiceFacade(
 				new CustomerReturnsWithoutHUsProducer(new CustomerReturnInOutRecordFactory()));
 
@@ -127,7 +131,9 @@ class ReturnPickupCustomerReturnCharacterizationTest
 		final I_M_InOut customerReturn = load(returnIds.get(0), I_M_InOut.class);
 		final I_M_InOutLine line = linesOf(customerReturn).get(0);
 		assertThat(line.getM_HU_PI_Item_Product_ID()).isLessThanOrEqualTo(0);
-		assertThat(huAssignmentsOf(line)).hasSize(1);
+		final List<I_M_HU_Assignment> huAssignments = huAssignmentsOf(line);
+		assertThat(huAssignments).hasSize(1);
+		assertThat(Services.get(IHandlingUnitsBL.class).isVirtual(huAssignments.get(0).getM_HU())).isTrue();
 	}
 
 	@Test
@@ -136,7 +142,8 @@ class ReturnPickupCustomerReturnCharacterizationTest
 		createWarehouse("Normal", false);
 
 		assertThatThrownBy(() -> returnsServiceFacade.createCustomerReturnsFromCandidates(ImmutableList.of(pickupCandidate())))
-				.isInstanceOf(AdempiereException.class);
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("NoQualityWarehouse");
 		assertThat(POJOLookupMap.get().getRecords(I_M_InOut.class)).isEmpty();
 	}
 
