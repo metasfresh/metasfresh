@@ -28,30 +28,30 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | Identifier | M_PriceList_ID |
       | plv        | pl             |
     And metasfresh contains M_Products:
-      | Identifier | WeightGross |
-      | tyreA      | 12.00 KGM   |
-      | tyreB      | 12.21 KGM   |
+      | Identifier | WeightGross | REST.Context.Value |
+      | tyreA      | 12.00 KGM   | tyreAValue         |
+      | tyreB      | 12.21 KGM   | tyreBValue         |
     And metasfresh contains M_ProductPrices
       | M_PriceList_Version_ID | M_Product_ID | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
       | plv                    | tyreA        | 80.00    | PCE               | Normal                        |
       | plv                    | tyreB        | 90.00    | PCE               | Normal                        |
 
     And metasfresh contains C_BPartners without locations:
-      | Identifier | IsCustomer | M_PricingSystem_ID |
-      | customer   | Y          | ps                 |
-      | customer2  | Y          | ps                 |
+      | Identifier | IsCustomer | M_PricingSystem_ID | REST.Context.C_BPartner_ID |
+      | customer   | Y          | ps                 | customerId                 |
+      | customer2  | Y          | ps                 | customer2Id                |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier | C_BPartner_ID | IsBillToDefault | IsShipToDefault | Address1        | Postal | City        |
-      | location   | customer      | true            | true            | Musterstrasse 5 | 12345  | Musterstadt |
-      | location2  | customer2     | true            | true            | Beispielweg 7   | 12346  | Musterstadt |
+      | Identifier | C_BPartner_ID | IsBillToDefault | IsShipToDefault | Address1        | Postal | City        | REST.Context.C_BPartner_Location_ID |
+      | location   | customer      | true            | true            | Musterstrasse 5 | 12345  | Musterstadt | locationId                          |
+      | location2  | customer2     | true            | true            | Beispielweg 7   | 12346  | Musterstadt | location2Id                         |
 
     And metasfresh contains M_Warehouse:
-      | Identifier | CarrierPlaceId |
-      | depot      | 0-55500        |
+      | Identifier | CarrierPlaceId | REST.Context.Value |
+      | depot      | 0-55500        | depotValue         |
     And contains M_Shippers
-      | Identifier   |
-      | ctShipper    |
-      | otherShipper |
+      | Identifier   | REST.Context   |
+      | ctShipper    | ctShipperId    |
+      | otherShipper | otherShipperId |
     And update M_Shipper:
       | Identifier | ShipperGateway   | OrderTransmissionStartTime | OrderCutOffTime |
       | ctShipper  | connecttransport | 06:30                      | 14:30           |
@@ -657,3 +657,92 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     Then CT: the Connect-Transport tours of the run of send "finalN" are, in any order:
       | TourRef              | DriverName | IsFinished | TourStart           |
       | 2026_12_01_Nachttour | driver.one | Y          | 2026-12-01T18:33:03 |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC54
+  Scenario: The customer's portal looks an order up by the customer's reference: the stop delivered with its tour, result, delivery note and proof of delivery
+  _Given an order entered through the order-candidate API with the customer's reference, sent with the final send
+  _When the planned tour, the result (code 202) and the PDF of its stop come back from the carrier
+  _Then the portal finds the order by the customer's reference with the stop delivered, and downloads the PDF by the stop key; without a token it gets nothing
+    Given REST context variable 'run' is set to a unique key
+    And metasfresh contains External System
+      | Name     | Value    |
+      | CTPortal | CTPortal |
+    When a 'POST' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/bulk' and fulfills with '201' status code
+    """
+{
+  "requests": [
+    {
+      "orgCode": "001",
+      "externalHeaderId": "ct-portal-@run@",
+      "externalLineId": "ct-portal-@run@-1",
+      "externalSystemCode": "CTPortal",
+      "dataSource": "int-Shopware",
+      "bpartner": {
+        "bpartnerIdentifier": "@customerId@",
+        "bpartnerLocationIdentifier": "@locationId@"
+      },
+      "dateRequired": "2026-11-23",
+      "dateOrdered": "2026-11-20",
+      "orderDocType": "SalesOrder",
+      "paymentTerm": "val-1000002",
+      "productIdentifier": "val-@tyreAValue@",
+      "qty": 4,
+      "currencyCode": "EUR",
+      "poReference": "PORTAL/@run@",
+      "warehouseCode": "@depotValue@",
+      "shipper": "@ctShipperId@",
+      "deliveryViaRule": "S",
+      "deliveryRule": "F"
+    }
+  ]
+}
+"""
+    And a 'PUT' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/process' and fulfills with '200' status code
+"""
+{
+    "externalHeaderId": "ct-portal-@run@",
+    "externalSystemCode": "CTPortal",
+    "ship": false,
+    "invoice": false,
+    "closeOrder": false
+}
+"""
+    Then process metasfresh response
+      | C_Order_ID.Identifier | M_InOut_ID.Identifier | C_Invoice_ID.Identifier |
+      | order1                |                       |                         |
+    And validate the created order lines
+      | C_OrderLine_ID.Identifier | C_Order_ID.Identifier | DateOrdered | M_Product_ID.Identifier | qtydelivered | QtyOrdered | qtyinvoiced | price | discount | currencyCode | processed |
+      | line1                     | order1                | 2026-11-20  | tyreA                   | 0            | 4          | 0           | 80.00 | 0        | EUR          | true      |
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+
+    # the carrier: the planned tour (the stop is the 5th), then the result of the stop with its PDF
+    When CT: the feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is posted for its stops:
+      | FileStop                     | ShipmentSchedule |
+      | 20261201-N-1000101-D-0-12345 | schedule1        |
+    And CT: the feedback file "1797537818022_order_finished_driver.one_example.com_Z_20261217-N-1000104-D-0-12345.csv" is posted for its stops:
+      | FileStop                     | ShipmentSchedule |
+      | 20261217-N-1000104-D-0-12345 | schedule1        |
+    And CT: the proof of delivery file "Z_20261217-N-1000104-D-0-12345.pdf" is posted for the stop of shipment schedule schedule1
+
+    # the portal
+    When a 'GET' request is sent to metasfresh REST-API 'api/v2/connecttransport/portal/orders?customerReference=PORTAL%2F@run@' and fulfills with '200' status code
+    Then CT: the portal answer is the order order1 with the stops:
+      | ShipmentSchedule | Status    | TourRef              | StopNo | ResultCode | DeliveryNoteContains                           | ProofOfDelivery | ProductQty |
+      | schedule1        | DELIVERED | 2026_12_01_Nachttour | 5      | 202        | Lieferung für das Büro, Unterschrift vorhanden | Y               | 4          |
+    And CT: REST context variable stopKey is the stop key of shipment schedule schedule1
+    When a 'GET' request is sent to metasfresh REST-API 'api/v2/connecttransport/portal/proofOfDelivery?orderKey=Z_@stopKey@' and fulfills with '200' status code
+    Then CT: the REST answer is a PDF
+    When a 'GET' request is sent to metasfresh REST-API 'api/v2/connecttransport/portal/orders?customerReference=PORTAL%2Funknown-@run@' and fulfills with '404' status code
+    And a 'GET' request without authentication is sent to metasfresh REST-API 'api/v2/connecttransport/portal/orders?customerReference=PORTAL%2F@run@' expecting status '401'

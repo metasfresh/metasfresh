@@ -490,7 +490,8 @@ public class CT_Result_StepDef
 		return result.toString();
 	}
 
-	private String getStopKey(final String scheduleIdentifier)
+	/** @return the key of the stop of the schedule's current planning, or the last one seen if the planning re-entered */
+	String getStopKey(final String scheduleIdentifier)
 	{
 		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(shipmentScheduleTable.get(scheduleIdentifier).getM_ShipmentSchedule_ID());
 		final I_M_Delivery_Planning planning = deliveryPlanningRepository.getCurrentPlanning(scheduleId)
