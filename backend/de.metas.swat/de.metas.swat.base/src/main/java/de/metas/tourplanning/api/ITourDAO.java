@@ -4,6 +4,7 @@
 package de.metas.tourplanning.api;
 
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.organization.OrgId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
@@ -24,6 +25,10 @@ import java.util.Properties;
 public interface ITourDAO extends ISingletonService
 {
 	I_M_Tour getById(TourId tourId);
+
+	/** Creates and saves an active tour with the given name in the given organization. */
+	@NonNull
+	TourId createTour(@NonNull String name, @NonNull OrgId orgId);
 
 	List<I_M_Tour> retriveAllTours(Properties ctx);
 

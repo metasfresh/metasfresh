@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_CT_PendingResult extends org.compiere.model.PO implements I_CT_PendingResult, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1923538717L;
+	private static final long serialVersionUID = -710286385L;
 
     /** Standard Constructor */
     public X_CT_PendingResult (final Properties ctx, final int CT_PendingResult_ID, @Nullable final String trxName)
@@ -59,6 +59,17 @@ public class X_CT_PendingResult extends org.compiere.model.PO implements I_CT_Pe
 	public java.lang.String getCT_StopKey() 
 	{
 		return get_ValueAsString(COLUMNNAME_CT_StopKey);
+	}
+
+	@Override
+	public void setCT_Tour_ID (final int CT_Tour_ID)
+	{
+		throw new IllegalArgumentException ("CT_Tour_ID is virtual column");	}
+
+	@Override
+	public int getCT_Tour_ID() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_Tour_ID);
 	}
 
 	@Override

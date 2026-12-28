@@ -5,13 +5,21 @@ import { Backend } from "../utils/Backend";
 import { LoginPage } from "../utils/pages/LoginPage";
 import { DashboardPage } from "../utils/pages/DashboardPage";
 import { FRONTEND_BASE_URL, VERY_SLOW_ACTION_TIMEOUT } from "../utils/common";
+import { openWindowOnOwnRows } from "../utils/WebAPISetup";
+import { WEBAPI_BASE_URL } from "../utils/WebAPIValidation";
 import {
   CT_PENDING_RESULT_WINDOW_ID,
   CT_TOUR_WINDOW_ID,
 } from "../utils/WindowIds";
 
-/** AD_Tab_ID of the tab "Stopps" (M_Delivery_Planning) of the tour window */
-const STOPS_TAB_ID = 549671;
+/** the date-time columns of the tab Stopps */
+const STOPS_DATE_TIME_COLUMNS = [
+  "CT_ETA_Arrived",
+  "CT_ETA_Done",
+  "CT_ResultAt",
+  "CT_AssignedReceivedAt",
+  "CT_LastEventAt",
+];
 
 const LANGUAGES = [
   { language: "de_DE", label: "German" },
@@ -20,7 +28,8 @@ const LANGUAGES = [
 
 /**
  * Two Connect-Transport tours of the carrier's feedback: the tour T1 with the stops of the orders SO1 and SO2,
- * the tour T2 with the stop of the order SO3. The stops are the delivery plannings metasfresh creates for the
+ * the tour T2 with the stop of the order SO3. Each order is for its own customer: a stop is an address of a run, and
+ * one stop is on one tour only. The stops are the delivery plannings metasfresh creates for the
  * orders (their shipper creates delivery plannings); the tours are what the tour_assigned file leaves.
  */
 const createToursFixture = async (language) =>
@@ -31,6 +40,7 @@ const createToursFixture = async (language) =>
       bpartners: {
         C1: { isCustomer: true, isSoPriceList: true },
         C2: { isCustomer: true, isSoPriceList: true },
+        C3: { isCustomer: true, isSoPriceList: true },
       },
       products: {
         P1: { type: "Item", prices: [{ price: 10.0, currencyCode: "EUR" }] },
@@ -53,7 +63,7 @@ const createToursFixture = async (language) =>
           lines: [{ product: "P1", qty: 2 }],
         },
         SO3: {
-          bpartner: "C1",
+          bpartner: "C3",
           warehouse: "wh",
           shipper: "ct",
           datePromised: tomorrow(),
@@ -61,7 +71,7 @@ const createToursFixture = async (language) =>
         },
       },
       ctTours: {
-        T1: { salesOrders: ["SO1", "SO2"] },
+        T1: { salesOrders: ["SO1", "SO2"], isWithPendingResult: true },
         T2: { salesOrders: ["SO3"] },
       },
     },
@@ -75,25 +85,13 @@ const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
  */
 const openTourAndReadStops = async ({ page, ctTourId, expectedCount }) =>
   await test.step(`Open tour ${ctTourId} and read its tab Stopps`, async () => {
-    const stopsTabLoaded = page.waitForResponse(
-      (response) =>
-        response.request().method() === "GET" &&
-        response
-          .url()
-          .includes(
-            `/window/${CT_TOUR_WINDOW_ID}/${ctTourId}/AD_Tab-${STOPS_TAB_ID}`,
-          ) &&
-        response.ok(),
-      { timeout: VERY_SLOW_ACTION_TIMEOUT },
-    );
+    // waits for the rows on the page, not for the tab's response, which can arrive before a response listener is registered
     await page.goto(
       `${FRONTEND_BASE_URL}/window/${CT_TOUR_WINDOW_ID}/${ctTourId}`,
     );
-    await stopsTabLoaded;
 
-    const rows = page.locator(
-      '.tab-pane table tbody tr[data-testid^="table-row-"]',
-    );
+    // the tour window has one grid: its tab Stopps
+    const rows = page.locator('tr[data-testid^="table-row-"]');
     await expect(
       rows,
       `the tab Stopps of tour ${ctTourId} lists only the stops of that tour`,
@@ -131,7 +129,8 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
 2. Opens T1 in the tour window: the tab Stopps lists exactly the two delivery plannings of T1, in no case
    other plannings of the system.
 3. Opens T2: the tab Stopps lists exactly its one delivery planning.
-4. Opens the waiting-results window: its list is created with the default filter "Processed = No".
+4. A waiting result of the first stop of T1: its grid row shows T1, and the zoom opens T1 in the tour window.
+5. Opens the waiting-results window: its list is created with the default filter "Processed = No".
 `);
 
       const masterdata = await createToursFixture(language);
@@ -159,6 +158,14 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
         expect(stopIds).toEqual(
           [...tour1.deliveryPlanningIds].sort((a, b) => a - b),
         );
+
+        // the date-time columns are wide enough for date and time (widget size M; without one they get the narrowest column class)
+        for (const column of STOPS_DATE_TIME_COLUMNS) {
+          await expect(
+            page.locator(`[data-testid="column-${column}"]`),
+            `column ${column} of the tab Stopps`,
+          ).toHaveClass(/\btd-md\b/);
+        }
       });
 
       await test.step("Tour T2: the tab Stopps lists exactly its one stop", async () => {
@@ -170,20 +177,76 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
         expect(stopIds).toEqual(tour2.deliveryPlanningIds);
       });
 
-      await test.step("The waiting-results window opens with its default filter Processed = No", async () => {
-        const viewCreated = page.waitForResponse(
-          (response) =>
-            response.request().method() === "POST" &&
-            response
-              .url()
-              .endsWith(`/documentView/${CT_PENDING_RESULT_WINDOW_ID}`) &&
-            response.ok(),
+      await test.step("A waiting result of a stop of tour T1 shows that tour and zooms into it", async () => {
+        await openWindowOnOwnRows(page, CT_PENDING_RESULT_WINDOW_ID, [
+          tour1.pendingResultId,
+        ]);
+        const tourCell = page
+          .locator(`tr[data-testid="table-row-${tour1.pendingResultId}"]`)
+          .locator('[data-cy="cell-CT_Tour_ID"]');
+        await expect(tourCell, "the tour of the waiting result").toContainText(
+          tour1.tourRef,
           { timeout: VERY_SLOW_ACTION_TIMEOUT },
         );
+
+        for (const column of ["EventTimestamp", "ReceivedAt"]) {
+          await expect(
+            page.locator(`[data-testid="column-${column}"]`),
+            `column ${column} of the waiting results`,
+          ).toHaveClass(/\btd-md\b/);
+        }
+
+        await tourCell.click({ button: "right" });
+        // the menu caption is translated; the icon is not
+        const zoomIntoItem = page
+          .locator(".context-menu-open .context-menu-item")
+          .filter({ has: page.locator("i.meta-icon-share") });
+        await expect(zoomIntoItem).toHaveCount(1);
+        const zoomResolved = page.waitForResponse(
+          (response) =>
+            response.url().includes("/field/CT_Tour_ID/zoomInto") &&
+            response.status() === 200,
+          { timeout: VERY_SLOW_ACTION_TIMEOUT },
+        );
+        // a grid zoom opens the target in a new tab
+        const tourTabOpened = page.context().waitForEvent("page");
+        await zoomIntoItem.click();
+
+        const zoomPayload = await (await zoomResolved).json();
+        expect(String(zoomPayload.documentPath.windowId)).toBe(
+          String(CT_TOUR_WINDOW_ID),
+        );
+        expect(String(zoomPayload.documentPath.documentId)).toBe(
+          String(tour1.ctTourId),
+        );
+        const tourTab = await tourTabOpened;
+        await tourTab.waitForLoadState("domcontentloaded");
+        expect(tourTab.url()).toContain(
+          `/window/${CT_TOUR_WINDOW_ID}/${tour1.ctTourId}`,
+        );
+        await tourTab.close();
+      });
+
+      await test.step("The waiting-results window opens with its default filter Processed = No", async () => {
+        // Read the list the window created by its viewId in the URL (the frontend sets it once the view exists) and then the view
+        // through the web API, rather than catching the creating POST in flight, which can complete before a listener is registered.
+        const viewIdOf = (url) =>
+          new URL(url.toString()).searchParams.get("viewId");
+        const previousViewId = viewIdOf(page.url());
         await page.goto(
           `${FRONTEND_BASE_URL}/window/${CT_PENDING_RESULT_WINDOW_ID}`,
         );
-        const view = await (await viewCreated).json();
+        await page.waitForURL(
+          (url) => !!viewIdOf(url) && viewIdOf(url) !== previousViewId,
+          { timeout: VERY_SLOW_ACTION_TIMEOUT },
+        );
+        const viewResponse = await page.request.get(
+          `${WEBAPI_BASE_URL}/documentView/${CT_PENDING_RESULT_WINDOW_ID}/${viewIdOf(page.url())}?firstRow=0&pageLength=1`,
+        );
+        expect(viewResponse.ok(), "the list of the window can be read").toBe(
+          true,
+        );
+        const view = await viewResponse.json();
 
         const processedParameters = (view.filters || []).flatMap((filter) =>
           (filter.parameters || []).filter(
@@ -199,12 +262,11 @@ test.describe("Connect-Transport windows - a tour with its stops, and the waitin
           "the default of the filter Processed is No",
         ).toBe(false);
 
+        // the list shows the tour of each waiting result (a link to the tour window)
         await expect(
-          page.locator(".document-list-wrapper table"),
-          "the list is shown",
-        ).toBeVisible({
-          timeout: VERY_SLOW_ACTION_TIMEOUT,
-        });
+          page.locator('[data-testid="column-CT_Tour_ID"]'),
+          "the list has the column of the tour",
+        ).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT });
       });
     });
   }
