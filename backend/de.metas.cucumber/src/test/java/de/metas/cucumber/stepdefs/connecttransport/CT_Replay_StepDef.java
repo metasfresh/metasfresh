@@ -137,6 +137,7 @@ public class CT_Replay_StepDef
 	@NonNull private final C_OrderLine_StepDef orderLineStepDef;
 	@NonNull private final M_Tour_StepDef tourStepDef;
 	@NonNull private final M_Inventory_StepDef inventoryStepDef;
+	@NonNull private final CT_ReturnPickup_StepDef returnPickupStepDef;
 	@NonNull private final C_OrderLine_StepDefData orderLineTable;
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
@@ -173,7 +174,7 @@ public class CT_Replay_StepDef
 	@Given("^CT reference data is created from CT upload file \"([^\"]*)\" for run date \"([^\"]*)\"$")
 	public void createReferenceData(@NonNull final String fileName, @NonNull final String runDateString) throws Throwable
 	{
-		createReferenceData(fileName, runDateString, false);
+		createReferenceData(fileName, runDateString, PickupRows.REFUSED);
 	}
 
 	/**
@@ -189,22 +190,53 @@ public class CT_Replay_StepDef
 	@Given("^CT reference data is created from CT upload file \"([^\"]*)\" for run date \"([^\"]*)\" without pickups$")
 	public void createReferenceDataWithoutPickups(@NonNull final String fileName, @NonNull final String runDateString) throws Throwable
 	{
-		createReferenceData(fileName, runDateString, true);
+		createReferenceData(fileName, runDateString, PickupRows.SKIPPED);
 	}
 
-	private void createReferenceData(final String fileName, final String runDateString, final boolean withoutPickups) throws Throwable
+	/**
+	 * Like the step without {@code with pickups}, but every pickup row ({@code Z_ITEM_RETURNCODE} = 400) becomes an open return pickup, as the back office
+	 * enters it in the window "Rückholung": customer and address of {@code A_PLACE_ID} (the place it is collected from), product and quantity of
+	 * {@code ITEM_DESCRIPTION}. The products of the pickup rows are created like the delivered ones (no., name, brand, GTIN, unit weight; a product
+	 * only picked up is in the standard category). Pickup rows give no order, no stock, no depot and no customer: the address must be a delivery address
+	 * of the file, as a pickup goes only with a delivery to its address. The comparison step then compares the pickup stops, too.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_ReturnPickup_StepDefData (identifier {@code replayPickup<record no>})
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Given CT reference data is created from CT upload file "replay-smoke-pickup.csv" for run date "2026-11-23" with pickups
+	 * }</pre>
+	 */
+	@Given("^CT reference data is created from CT upload file \"([^\"]*)\" for run date \"([^\"]*)\" with pickups$")
+	public void createReferenceDataWithPickups(@NonNull final String fileName, @NonNull final String runDateString) throws Throwable
 	{
-		CTUploadFile file = CTUploadFileParser.parse(fileName);
-		if (file.hasPickups())
+		createReferenceData(fileName, runDateString, PickupRows.REBUILT);
+	}
+
+	/** what the rebuild does with the pickup rows of the file */
+	private enum PickupRows
+	{
+		/** a file with pickup rows is an error */
+		REFUSED,
+		/** left out, by the rebuild and by the comparison */
+		SKIPPED,
+		/** one return pickup per row */
+		REBUILT
+	}
+
+	private void createReferenceData(final String fileName, final String runDateString, final PickupRows pickupRows) throws Throwable
+	{
+		final CTUploadFile file = CTUploadFileParser.parse(fileName);
+		if (file.hasPickups() && pickupRows == PickupRows.REFUSED)
 		{
-			if (!withoutPickups)
-			{
-				throw new AdempiereException("pickup rows are not rebuilt here; use the 'without pickups' variant");
-			}
-			file = file.withoutPickups();
+			throw new AdempiereException("pickup rows are not rebuilt here; use the 'without pickups' or the 'with pickups' variant");
+		}
+		if (pickupRows == PickupRows.SKIPPED)
+		{
 			filesWithoutPickups.add(fileName);
 		}
-		assertThat(file.getRows()).as("rows of CT upload file %s", fileName).isNotEmpty();
+		final CTUploadFile deliveries = file.withoutPickups();
+		assertThat(deliveries.getRows()).as("delivery rows of CT upload file %s", fileName).isNotEmpty();
 
 		final LocalDate runDate = LocalDate.parse(runDateString);
 		for (final Row row : file.getRows())
@@ -212,13 +244,38 @@ public class CT_Replay_StepDef
 			assertThat(row.getTourNameDate()).as("date of TOUR_NAME in record %s", row.getLineNo()).isEqualTo(runDate);
 		}
 
-		createPricing(file);
-		createShipperAndTours(file);
-		final Map<String, String> depotIdentifiers = createDepots(file);
-		createProducts(file);
-		createCustomers(file);
-		createStock(file, runDate, depotIdentifiers);
-		createOrders(file, runDate, depotIdentifiers);
+		createPricing(deliveries);
+		createShipperAndTours(deliveries);
+		final Map<String, String> depotIdentifiers = createDepots(deliveries);
+		createProducts(pickupRows == PickupRows.REBUILT ? file : deliveries);
+		createCustomers(deliveries);
+		createStock(deliveries, runDate, depotIdentifiers);
+		createOrders(deliveries, runDate, depotIdentifiers);
+		if (pickupRows == PickupRows.REBUILT)
+		{
+			createReturnPickups(file);
+		}
+	}
+
+	/** one open return pickup per pickup row, at the delivery address of the row's {@code A_PLACE_ID} */
+	private void createReturnPickups(final CTUploadFile file)
+	{
+		final List<List<String>> pickupValues = new ArrayList<>();
+		for (final Row row : file.getRows())
+		{
+			if (!row.isPickup())
+			{
+				continue;
+			}
+			final String placeId = row.getTrimmed("A_PLACE_ID");
+			if (!bpartnerLocationTable.getOptional(locationIdentifier(placeId)).isPresent())
+			{
+				throw new AdempiereException("pickup row " + row.getLineNo() + ": A_PLACE_ID " + placeId + " is no delivery address of the file; a pickup goes only with a delivery to its address");
+			}
+			final Item item = row.getItem();
+			pickupValues.add(values("replayPickup" + row.getLineNo(), customerIdentifier(row.getCustomerNo()), locationIdentifier(placeId), productIdentifier(item.getProductNo()), item.getQty().toPlainString()));
+		}
+		returnPickupStepDef.createReturnPickups(tableOfRows(columns("Identifier", "C_BPartner_ID", "C_BPartner_Location_ID", "M_Product_ID", "Qty"), pickupValues));
 	}
 
 	/**
@@ -394,8 +451,9 @@ public class CT_Replay_StepDef
 			{
 				product.setManufacturer_ID(bpartnerTable.get(brandIdentifiers.get(item.getBrand())).getC_BPartner_ID());
 			}
-			// deliveries without space (valves, sensors, ...) are the excluded category
-			final boolean isAccessory = entry.getValue().stream()
+			// deliveries without space (valves, sensors, ...) are the excluded category; pickups count no space whatever the category
+			final List<Row> deliveryRows = entry.getValue().stream().filter(row -> !row.isPickup()).collect(Collectors.toList());
+			final boolean isAccessory = !deliveryRows.isEmpty() && deliveryRows.stream()
 					.allMatch(row -> row.getDecimal("ITEM_SPACE") != null && row.getDecimal("ITEM_SPACE").signum() == 0);
 			if (isAccessory)
 			{
@@ -651,11 +709,11 @@ public class CT_Replay_StepDef
 	 * Compares the stops of the last final send with a CT upload file, per stop (tour x depot x delivery address x direction): weights, space, item
 	 * rows (unit weight, space, brand, price and Kommission part of the description), address fields, time windows, place ids, return codes. The
 	 * allowed differences of the replay (separator, empty skills, new order key and ERP references, order numbers, placeholders, e-mail, depot
-	 * coordinates, the depot split of one key, the pickup rows of a file read {@code without pickups}) are not differences. Fails with a report of
-	 * all differences per stop.
+	 * coordinates, the depot split of one key, the pickup rows of a file read {@code without pickups}) are not differences. The pickup rows of a file
+	 * read {@code with pickups} are compared with the pickup stops (A = customer, Z = depot). Fails with a report of all differences per stop.
 	 *
 	 * @cucumber.stepdef
-	 * @cucumber.columns <b>StopCount</b> — (required) the number of stops of the final send (and of the reference file, without its skipped pickup rows)
+	 * @cucumber.columns <b>StopCount</b> — (required) the number of stops of the final send (and of the reference file, without its skipped pickup rows), pickup stops included
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Then the CT file of that final send matches CT upload file "replay-smoke.csv" with the allowed differences

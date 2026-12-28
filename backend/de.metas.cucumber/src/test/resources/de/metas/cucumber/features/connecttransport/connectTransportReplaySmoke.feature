@@ -6,7 +6,8 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
   ## Rebuilds depots, customers, products and sales orders from a reference CT upload file, runs the final send of the run day
   ## and compares the stops of the final send with the file, per stop (tour, depot, delivery address, direction).
   ## The allowed differences (separator, empty skills, new order key and ERP references, order numbers, placeholders, e-mail, depot coordinates,
-  ## the depot split of one key) are not differences. Pickup rows are skipped by the variant "without pickups".
+  ## the depot split of one key) are not differences. Pickup rows are skipped by the variant "without pickups"; the variant "with pickups"
+  ## rebuilds each of them as a return pickup at the address it is collected from (A_PLACE_ID).
   ## Run day in all scenarios: Monday 2026-11-23, send start 06:30, cut-off 14:30, final send 14:40.
 
   Background:
@@ -52,3 +53,18 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
     Then the CT file of that final send matches CT upload file "replay-smoke-pickup.csv" with the allowed differences
       | StopCount |
       | 5         |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC69
+  Scenario: The pickup row of a file is rebuilt as a return pickup and goes with the delivery of the lower depot to its address
+  _Given the same file plus the pickup of 2 old tyres at customer 10001, whose address gets deliveries from depots 0-55500 and 0-55600
+  _When the final send of the run day is made and its upload is reported OK
+  _Then the final send has the 5 delivery stops and the pickup stop of the file, the pickup with depot 0-55500 (the lower warehouse id)
+    Given CT reference data is created from CT upload file "replay-smoke-pickup.csv" for run date "2026-11-23" with pickups
+    When the CT final send of run date "2026-11-23" is executed and reported uploaded
+    Then the CT file of that final send matches CT upload file "replay-smoke-pickup.csv" with the allowed differences
+      | StopCount |
+      | 6         |
