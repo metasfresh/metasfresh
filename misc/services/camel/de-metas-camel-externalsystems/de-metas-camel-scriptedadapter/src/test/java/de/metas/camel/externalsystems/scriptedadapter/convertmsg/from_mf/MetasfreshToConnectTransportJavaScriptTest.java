@@ -184,6 +184,24 @@ class MetasfreshToConnectTransportJavaScriptTest
 		assertThat(splitFields(lines[1]).get(aOrderErpRef)).isEqualTo("7000010/7000011-10010-");
 	}
 
+	/** A return pickup has no shipment schedule: its item is keyed by the pickup ({@code R<id>}), the order reference by its pickup numbers */
+	@Test
+	void pickupItem_erpRefStartsWithR_orderRefR() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_return_pickup.json")).split("\n");
+		assertThat(lines).hasSize(3); // header + 2 rows
+		final List<String> header = splitFields(lines[0]);
+		final List<String> first = splitFields(lines[1]);
+		final List<String> second = splitFields(lines[2]);
+
+		assertThat(first.get(header.indexOf("ITEM_ERP_REF"))).isEqualTo("R4711-10009-90000010-28.12.2026");
+		assertThat(second.get(header.indexOf("ITEM_ERP_REF"))).isEqualTo("R4712-10009-90000011-28.12.2026");
+		assertThat(first.get(header.indexOf("A_ORDER_ERP_REF"))).isEqualTo("R4711/R4712");
+		assertThat(first.get(header.indexOf("Z_ORDER_ERP_REF"))).isEqualTo("R4711/R4712");
+		assertThat(first.get(header.indexOf("ITEM_DESCRIPTION"))).startsWith("/ R4711 / 2x 90000010");
+		assertThat(String.join("|", first)).doesNotContain("undefined").doesNotContain("null");
+	}
+
 	@Test
 	void givenCoordinates_whenExecuteScript_thenWrittenWithDecimalCommaAndFullPrecision_emptyStaysEmpty() throws IOException
 	{

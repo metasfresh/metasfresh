@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.send.CTRunTours;
 import com.google.common.collect.ImmutableList;
 import de.metas.attachments.AttachmentEntry;
@@ -118,7 +119,8 @@ public class CTEventApplierTest
 				new CTIssueReporter(),
 				shipmentAttachmentService,
 				pickingStartedChecker,
-				new CTSendRepository());
+				new CTSendRepository(),
+				new ReturnPickupRepository());
 	}
 
 	@AfterEach

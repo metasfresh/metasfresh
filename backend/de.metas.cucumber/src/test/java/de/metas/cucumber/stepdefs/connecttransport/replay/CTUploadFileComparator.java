@@ -7,7 +7,6 @@ import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.CTU
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Item;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Row;
 import lombok.NonNull;
-import org.adempiere.exceptions.AdempiereException;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
@@ -23,6 +22,11 @@ import java.util.regex.Pattern;
 /**
  * Compares the stops that a final send hands to the Connect-Transport export (the outbound JSON, which the export script turns into the
  * CT file) with a reference CT upload file, per stop (tour x depot x delivery address x direction).
+ * <p>
+ * A pickup row ({@code Z_ITEM_RETURNCODE} 400) is the other way round: A is the customer's address it is collected from (with its coordinates),
+ * Z the depot it is brought to; its {@code Z_PLACE_ID} is {@code <customer no>-<depot postcode>}, as the export script writes it. Pickup stops
+ * are keyed (tour x {@code Z_PLACE_ID} x {@code A_PLACE_ID} x P) and compared per stop: a pickup has no time window, no {@code Z_ASG}, no space and
+ * is not part of the depot split of the deliveries.
  * <p>
  * The allowed differences are not compared, or are normalised before comparing:
  * <ul>
@@ -67,13 +71,23 @@ public final class CTUploadFileComparator
 			"Sender Stadt", "Empfänger Stadt",
 			"Sender Adresse", "Empfänger Adresses",
 			"Empfänger E-Mail");
+	/** the columns a pickup row leaves empty: the depot (Z) side has no coordinates, there is no time window and no drop-off permission */
+	private static final ImmutableSet<String> PICKUP_EMPTY_COLUMNS = ImmutableSet.of(
+			"A_ADDRESS_ADDITIONAL", "Z_ADDRESS_ADDITIONAL",
+			"A_PHONE", "Z_PHONE", "A_EMAIL",
+			"A_ORDER_REMARK",
+			"A_ORDER_TIME_EARLIEST", "Z_ORDER_TIME_EARLIEST", "A_ORDER_TIME_LATEST", "Z_ORDER_TIME_LATEST",
+			"A_ORDER_SERVICE_TIME", "Z_ORDER_SERVICE_TIME",
+			"Z_ADDRESS_LATITUDE", "Z_ADDRESS_LONGITUDE",
+			"Z_ASG");
+
 	private static final Pattern NUMBERED_PLACEHOLDER = Pattern.compile("Kundenvermerk \\d+");
 
 	private CTUploadFileComparator() {}
 
 	/**
-	 * @param reference the reference file; its pickup rows must already be removed (a remaining pickup row is an error: pickups are not replayed yet)
-	 * @param produced  the stops of the final send(s)
+	 * @param reference the reference file, with the pickup rows only if the replay rebuilt them as return pickups
+	 * @param produced  the stops of the final send(s), deliveries and pickups
 	 * @return one message per difference, empty if the produced stops match the reference
 	 */
 	public static List<String> compare(
@@ -81,11 +95,6 @@ public final class CTUploadFileComparator
 			@NonNull final List<JsonCTStop> produced,
 			final int expectedStopCount)
 	{
-		if (reference.hasPickups())
-		{
-			throw new AdempiereException("pickup rows are not compared here; use the 'without pickups' variant");
-		}
-
 		final List<String> diffs = new ArrayList<>();
 
 		final Map<String, List<Row>> referenceStops = groupReference(reference);
@@ -114,6 +123,10 @@ public final class CTUploadFileComparator
 			{
 				diffs.add(key + ": stop is in the reference file but not in the final send");
 			}
+			else if (rows.get(0).isPickup())
+			{
+				comparePickupStop(key, rows, stop, diffs);
+			}
 			else
 			{
 				compareStop(key, rows, stop, diffs);
@@ -132,7 +145,9 @@ public final class CTUploadFileComparator
 		final Map<String, List<Row>> result = new LinkedHashMap<>();
 		for (final Row row : reference.getRows())
 		{
-			final String key = stopKey(row.getTrimmed("TOUR_NAME"), row.getTrimmed("A_PLACE_ID"), row.getTrimmed("Z_PLACE_ID"));
+			final String key = row.isPickup()
+					? pickupStopKey(row.getTrimmed("TOUR_NAME"), row.getTrimmed("Z_PLACE_ID"), row.getTrimmed("A_PLACE_ID"))
+					: stopKey(row.getTrimmed("TOUR_NAME"), row.getTrimmed("A_PLACE_ID"), row.getTrimmed("Z_PLACE_ID"));
 			result.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
 		}
 		return result;
@@ -143,11 +158,20 @@ public final class CTUploadFileComparator
 		final Map<String, JsonCTStop> result = new LinkedHashMap<>();
 		for (final JsonCTStop stop : produced)
 		{
-			if (!"D".equals(stop.getDirection()))
+			final String key;
+			if (isPickup(stop))
 			{
-				diffs.add(stop.getStopKey().getAsString() + ": produced stop has direction " + stop.getDirection() + " but only deliveries are replayed");
+				key = pickupStopKey(tourName(stop), depotPlaceIdOfPickup(stop), addressPlaceId(stop));
 			}
-			final String key = stopKey(tourName(stop), stop.getDepotPlaceId(), addressPlaceId(stop));
+			else if ("D".equals(stop.getDirection()))
+			{
+				key = stopKey(tourName(stop), stop.getDepotPlaceId(), addressPlaceId(stop));
+			}
+			else
+			{
+				diffs.add(stop.getStopKey().getAsString() + ": produced stop has the unknown direction " + stop.getDirection());
+				continue;
+			}
 			if (result.put(key, stop) != null)
 			{
 				diffs.add(key + ": the final sends have more than one stop for this tour, depot and address");
@@ -161,6 +185,23 @@ public final class CTUploadFileComparator
 		return "stop[" + tourName + ", depot " + depotPlaceId + ", address " + addressPlaceId + ", D]";
 	}
 
+	/** keyed like the pickup row of the file: depot side {@code Z_PLACE_ID} ({@code <customer no>-<depot postcode>}), address side {@code A_PLACE_ID} */
+	private static String pickupStopKey(final String tourName, final String depotSidePlaceId, final String addressPlaceId)
+	{
+		return "stop[" + tourName + ", depot " + depotSidePlaceId + ", address " + addressPlaceId + ", P]";
+	}
+
+	private static boolean isPickup(final JsonCTStop stop)
+	{
+		return "P".equals(stop.getDirection());
+	}
+
+	/** {@code <customer no>-<depot postcode>}, like the export script's {@code Z_PLACE_ID} of a pickup */
+	private static String depotPlaceIdOfPickup(final JsonCTStop stop)
+	{
+		return placeId(stop.getCustomerNo(), stop.getDepotPostal());
+	}
+
 	/** {@code yyyy_MM_dd_Nachttour|Tagtour} of the run date, like the export script */
 	private static String tourName(final JsonCTStop stop)
 	{
@@ -170,7 +211,13 @@ public final class CTUploadFileComparator
 	/** {@code <customer no>-<postcode>}, like the export script's Z_PLACE_ID */
 	private static String addressPlaceId(final JsonCTStop stop)
 	{
-		return stop.getCustomerNo() + "-" + stop.getPostal();
+		return placeId(stop.getCustomerNo(), stop.getPostal());
+	}
+
+	/** like the export script: customer no and postcode; the customer no alone without a postcode */
+	private static String placeId(final String customerNo, @Nullable final String postal)
+	{
+		return postal == null || postal.trim().isEmpty() ? customerNo : customerNo + "-" + postal;
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
@@ -239,6 +286,58 @@ public final class CTUploadFileComparator
 		compareItems(key, rows, stop, diffs);
 	}
 
+	/** a pickup stop: A = the customer's address it is collected from, Z = the depot */
+	private static void comparePickupStop(final String key, final List<Row> rows, final JsonCTStop stop, final List<String> diffs)
+	{
+		final Row first = rows.get(0);
+
+		for (final Row row : rows)
+		{
+			if (!"300".equals(row.getTrimmed("A_ITEM_RETURNCODE")) || !"400".equals(row.getTrimmed("Z_ITEM_RETURNCODE")))
+			{
+				diffs.add(key + ": reference row " + row.getLineNo() + " is not a pickup (A_ITEM_RETURNCODE " + row.getTrimmed("A_ITEM_RETURNCODE") + ", Z_ITEM_RETURNCODE " + row.getTrimmed("Z_ITEM_RETURNCODE") + ")");
+			}
+			for (final String column : PICKUP_EMPTY_COLUMNS)
+			{
+				if (!row.getTrimmed(column).isEmpty())
+				{
+					diffs.add(key + ": reference row " + row.getLineNo() + " has " + column + " '" + row.getTrimmed(column) + "' but the final send sends it empty for a pickup");
+				}
+			}
+		}
+
+		// A: the customer's address
+		compareText(key, "A_NAME", first.getTrimmed("A_NAME"), stop.getCustomerName(), diffs);
+		compareText(key, "A_ADDRESS_STREET", first.getTrimmed("A_ADDRESS_STREET"), stop.getAddress1(), diffs);
+		compareText(key, "A_ADDRESS_POSTCODE", first.getTrimmed("A_ADDRESS_POSTCODE"), stop.getPostal(), diffs);
+		compareText(key, "A_ADDRESS_CITY", first.getTrimmed("A_ADDRESS_CITY"), stop.getCity(), diffs);
+		compareText(key, "A_ADDRESS_COUNTRYCODE", first.getTrimmed("A_ADDRESS_COUNTRYCODE"), stop.getCountryCode(), diffs);
+		compareCoordinate(key, "A_ADDRESS_LATITUDE", first.getDecimal("A_ADDRESS_LATITUDE"), stop.getLatitude(), diffs);
+		compareCoordinate(key, "A_ADDRESS_LONGITUDE", first.getDecimal("A_ADDRESS_LONGITUDE"), stop.getLongitude(), diffs);
+		compareText(key, "Z_ORDER_REMARK", first.getTrimmed("Z_ORDER_REMARK"), stop.getDeliveryInfo(), diffs);
+
+		// Z: the depot
+		compareText(key, "Z_NAME", first.getTrimmed("Z_NAME"), stop.getDepotName(), diffs);
+		compareText(key, "Z_ADDRESS_STREET", first.getTrimmed("Z_ADDRESS_STREET"), stop.getDepotAddress1(), diffs);
+		compareText(key, "Z_ADDRESS_POSTCODE", first.getTrimmed("Z_ADDRESS_POSTCODE"), stop.getDepotPostal(), diffs);
+		compareText(key, "Z_ADDRESS_CITY", first.getTrimmed("Z_ADDRESS_CITY"), stop.getDepotCity(), diffs);
+		compareText(key, "Z_ADDRESS_COUNTRYCODE", first.getTrimmed("Z_ADDRESS_COUNTRYCODE"), stop.getDepotCountryCode(), diffs);
+
+		// ORDER_WEIGHT: the capped sum of the lines, and the file's (one pickup key: no depot split); no space
+		BigDecimal linesWeight = BigDecimal.ZERO;
+		BigDecimal qty = BigDecimal.ZERO;
+		for (final JsonCTStopItem item : stop.getItems())
+		{
+			linesWeight = linesWeight.add(item.getQty().multiply(item.getUnitGrossWeightKg()));
+			qty = qty.add(item.getQty());
+		}
+		compareNumber(key, "ORDER_WEIGHT (capped sum of the lines)", linesWeight.min(MAX_WEIGHT_KG), stop.getWeightKg(), WEIGHT_TOLERANCE, diffs);
+		compareNumber(key, "ORDER_WEIGHT", first.getDecimal("ORDER_WEIGHT"), stop.getWeightKg(), qty.multiply(UNIT_WEIGHT_ROUNDING), diffs);
+		compareNumber(key, "ORDER_SPACE", first.getDecimal("ORDER_SPACE"), stop.getSpace(), BigDecimal.ZERO, diffs);
+
+		compareItems(key, rows, stop, diffs);
+	}
+
 	private static void compareItems(final String key, final List<Row> rows, final JsonCTStop stop, final List<String> diffs)
 	{
 		final List<Row> referenceRows = new ArrayList<>(rows);
@@ -269,10 +368,12 @@ public final class CTUploadFileComparator
 			compareNumber(what, "ITEM_SPACE", row.getDecimal("ITEM_SPACE"), producedItem.getSpaceQty(), BigDecimal.ZERO, diffs);
 			compareText(what, "Kommission (ITEM_DESCRIPTION)", item.getCommissionText(), producedItem.getEndCustomerReference(), diffs);
 
-			// the price is printed only for price customers: reference with price <=> flag set and same net price
+			// the price is printed only for price customers and only where the line has one (a pickup has none):
+			// reference with price <=> flag set and same net price
+			final boolean isPricePrinted = stop.isShipmentPricePrinted() && !(isPickup(stop) && producedItem.getPriceActual() == null);
 			if (item.getPrice() != null)
 			{
-				if (!stop.isShipmentPricePrinted())
+				if (!isPricePrinted)
 				{
 					diffs.add(what + ": ITEM_DESCRIPTION of the reference has the price " + item.getPrice() + " but the customer is not flagged to print it");
 				}
@@ -281,7 +382,7 @@ public final class CTUploadFileComparator
 					compareNumber(what, "price (ITEM_DESCRIPTION)", item.getPrice(), producedItem.getPriceActual(), BigDecimal.ZERO, diffs);
 				}
 			}
-			else if (stop.isShipmentPricePrinted())
+			else if (isPricePrinted)
 			{
 				diffs.add(what + ": ITEM_DESCRIPTION of the reference has no price but the customer is flagged to print it");
 			}
@@ -324,6 +425,10 @@ public final class CTUploadFileComparator
 		{
 			for (final Row row : rows)
 			{
+				if (row.isPickup())
+				{
+					continue; // compared per pickup stop
+				}
 				final String addressKey = addressKey(row.getTrimmed("TOUR_NAME"), row.getTrimmed("Z_PLACE_ID"));
 				referenceQty.merge(addressKey, row.getItem().getQty(), BigDecimal::add);
 				// ORDER_WEIGHT / ORDER_SPACE repeat on every row of the old key: count each old key once
@@ -341,6 +446,10 @@ public final class CTUploadFileComparator
 		for (final Map.Entry<String, JsonCTStop> entry : producedStops.entrySet())
 		{
 			final JsonCTStop stop = entry.getValue();
+			if (isPickup(stop))
+			{
+				continue; // compared per pickup stop
+			}
 			final String addressKey = addressKey(tourName(stop), addressPlaceId(stop));
 			producedWeight.merge(addressKey, stop.getWeightKg(), BigDecimal::add);
 			producedSpace.merge(addressKey, stop.getSpace(), BigDecimal::add);

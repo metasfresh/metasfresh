@@ -16,7 +16,10 @@ import java.math.BigDecimal;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class JsonCTStopItem
 {
-	int shipmentScheduleId;
+	/** the shipment schedule of an order line; {@code null} for a return pickup */
+	@Nullable Integer shipmentScheduleId;
+	/** the return pickup ({@code M_ReturnPickup_ID}) of a pickup item; {@code null} for an order line */
+	@Nullable Integer returnPickupId;
 	@NonNull String orderNo;
 	/** the order reference {@code ITEM_DESCRIPTION} starts with: the customer's order reference ({@code C_Order.POReference}) if the order has one, else {@link #orderNo} */
 	@NonNull String orderReference;

@@ -16,6 +16,7 @@ import de.metas.location.LocationId;
 import de.metas.order.OrderLineId;
 import de.metas.product.ProductId;
 import de.metas.tourplanning.model.TourId;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
@@ -102,9 +103,8 @@ public class CTStopJsonMapper
 		final Set<String> orderNos = new LinkedHashSet<>();
 		for (final CTStopItem item : stop.getItems())
 		{
-			final I_M_ShipmentSchedule schedule = masterData.getSchedules().get(item.getShipmentScheduleId());
 			orderNos.add(item.getOrderNo());
-			items.add(toJson(item, schedule, masterData));
+			items.add(toJson(item, masterData));
 		}
 
 		final BPartnerLocationId locationId = stop.getBpartnerLocationId();
@@ -347,16 +347,20 @@ public class CTStopJsonMapper
 		return CoalesceUtil.firstNotBlank(shipToContactEmail, location.getEMail(), invoiceEmail);
 	}
 
-	private static JsonCTStopItem toJson(final CTStopItem item, final I_M_ShipmentSchedule schedule, final CTStopsMasterData masterData)
+	/** An order line item has its shipment schedule (product, price, end customer reference); a return pickup item has only its product. */
+	private static JsonCTStopItem toJson(final CTStopItem item, final CTStopsMasterData masterData)
 	{
-		final I_M_Product product = masterData.getProducts().get(ProductId.ofRepoId(schedule.getM_Product_ID()));
+		Check.assume(!item.getItemRef().isPickup() || item.getProductId() != null, "the return pickup item {} names its product", item);
+		final I_M_ShipmentSchedule schedule = item.getItemRef().isPickup() ? null : masterData.getSchedules().get(item.getShipmentScheduleId());
+		final ProductId productId = item.getProductId() != null ? item.getProductId() : ProductId.ofRepoId(schedule.getM_Product_ID());
+		final I_M_Product product = masterData.getProducts().get(productId);
 		final String brand = product.getManufacturer_ID() > 0
 				? masterData.getBpartners().get(BPartnerId.ofRepoId(product.getManufacturer_ID())).getName()
 				: null;
 
 		BigDecimal priceActual = null;
 		String endCustomerReference = null;
-		if (schedule.getC_OrderLine_ID() > 0)
+		if (schedule != null && schedule.getC_OrderLine_ID() > 0)
 		{
 			final I_C_OrderLine orderLine = masterData.getOrderLines().get(OrderLineId.ofRepoId(schedule.getC_OrderLine_ID()));
 			priceActual = orderLine.getPriceActual();
@@ -364,8 +368,10 @@ public class CTStopJsonMapper
 			endCustomerReference = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, COLUMNNAME_C_OrderLine_EndCustomerReference));
 		}
 
+		final CTItemRef itemRef = item.getItemRef();
 		return JsonCTStopItem.builder()
-				.shipmentScheduleId(item.getShipmentScheduleId().getRepoId())
+				.shipmentScheduleId(itemRef.isPickup() ? null : itemRef.getShipmentScheduleIdNotNull().getRepoId())
+				.returnPickupId(itemRef.isPickup() ? itemRef.getReturnPickupIdNotNull().getRepoId() : null)
 				.orderNo(item.getOrderNo())
 				.orderReference(item.getOrderReference())
 				.qty(item.getQty())
@@ -379,7 +385,6 @@ public class CTStopJsonMapper
 				.endCustomerReference(endCustomerReference)
 				.build();
 	}
-
 
 	@Nullable
 	private static String formatTime(@Nullable final Timestamp time)

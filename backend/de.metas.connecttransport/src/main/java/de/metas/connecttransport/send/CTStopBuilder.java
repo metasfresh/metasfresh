@@ -19,7 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Groups open schedule lines into Connect-Transport stops and computes key, weight and space.
+ * Groups open schedule lines and return pickups into Connect-Transport stops and computes key, weight and space (pickups count no space).
  */
 @Component
 public class CTStopBuilder
@@ -70,7 +70,8 @@ public class CTStopBuilder
 			}
 
 			items.add(new CTStopItem(
-					line.getShipmentScheduleId(),
+					line.getItemRef(),
+					line.getProductId(),
 					line.getOrderNo(),
 					line.getOrderReference(),
 					line.getProductNo(),
@@ -81,7 +82,7 @@ public class CTStopBuilder
 		}
 
 		return new CTStop(
-				CTStopKey.of(first.getRunDate(), first.getTourType(), first.getBpartnerLocationId(), first.getDirection(), first.getCtPlaceId()),
+				keyOf(first),
 				first.getRunDate(),
 				first.getDeliveryDate(),
 				first.getTourType(),
@@ -91,6 +92,12 @@ public class CTStopBuilder
 				items.build(),
 				weight.min(MAX_WEIGHT_KG),
 				space.min(MAX_SPACE));
+	}
+
+	/** @return the key of the stop the line goes into: the lines of one stop share it */
+	public static CTStopKey keyOf(@NonNull final CTScheduleLine line)
+	{
+		return CTStopKey.of(line.getRunDate(), line.getTourType(), line.getBpartnerLocationId(), line.getDirection(), line.getCtPlaceId());
 	}
 
 	private static boolean isExcluded(final CTScheduleLine line, final ImmutableSet<String> excludedCategoryNames)

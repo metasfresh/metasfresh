@@ -5,6 +5,7 @@ import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import lombok.Builder;
 import lombok.NonNull;
 import org.mockito.Mockito;
@@ -23,10 +24,11 @@ public class CTSendTestServices
 	@Builder.Default @NonNull private final CTRunLock runLock = new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository());
 	@Builder.Default @NonNull private final CTSendRepository sendRepository = new CTSendRepository();
 	@Builder.Default @NonNull private final CTInvoiceEmailSource invoiceEmailSource = bpartnerIds -> ImmutableMap.of();
+	@Builder.Default @NonNull private final ReturnPickupRepository returnPickupRepository = new ReturnPickupRepository();
 
 	public CTUploadResultService newUploadResultService()
 	{
-		return new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository());
+		return new CTUploadResultService(invoker, notifier, new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), returnPickupRepository);
 	}
 
 	public CTSendService newSendService()
@@ -52,6 +54,8 @@ public class CTSendTestServices
 				new CTStopBuilder(),
 				new CTUploadLock(),
 				uploadResults,
-				new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository()));
+				new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository()),
+				new CTPickupSelector(returnPickupRepository, CTMasterDataLoader.newInstanceForUnitTesting()),
+				returnPickupRepository);
 	}
 }

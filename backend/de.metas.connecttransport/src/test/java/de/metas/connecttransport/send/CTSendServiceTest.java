@@ -8,6 +8,9 @@ import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.connecttransport.pickup.ReturnPickupId;
+import de.metas.product.ProductId;
+import de.metas.tourplanning.model.TourId;
 import org.adempiere.warehouse.WarehouseId;
 import com.google.common.collect.ImmutableMap;
 import de.metas.bpartner.BPartnerId;
@@ -1774,10 +1777,53 @@ public class CTSendServiceTest
 		assertThat(texts.get(1)).as("no untranslated word: the address, then its order numbers").endsWith(", Andere Strasse 9, Andernorts: ORD-OTHER");
 	}
 
+	/** A pickup item names its return pickup, not a shipment schedule, and has no order line: no price, no end customer reference. */
+	@Test
+	public void pickupItem_jsonHasReturnPickupIdNoScheduleNoPrice()
+	{
+		final ScheduleBuilder address = schedule().orderNo("ORD-DELIVERY").price("99.90");
+		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), address.location.getC_BPartner_Location_ID());
+		final CTStop pickupStop = new CTStop(CTStopKey.ofString("20261123-N-1-P-0-90001"), MON, TUE, CTTourType.NIGHT, CTDirection.PICKUP, locationId,
+				WarehouseId.ofRepoId(warehouse.getM_Warehouse_ID()),
+				ImmutableList.of(new CTStopItem(CTItemRef.ofPickup(ReturnPickupId.ofRepoId(4711)), ProductId.ofRepoId(product.getM_Product_ID()),
+						"R4711", "R4711", product.getValue(), product.getName(), new BigDecimal("2"), new BigDecimal("9.80"), BigDecimal.ZERO)),
+				new BigDecimal("19.60"), BigDecimal.ZERO);
+
+		final List<JsonCTStop> json = new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource)
+				.toJson(ImmutableList.of(pickupStop), TourId.ofRepoId(nightTour.getM_Tour_ID()));
+
+		assertThat(json).hasSize(1);
+		assertThat(json.get(0).getDirection()).isEqualTo("P");
+		assertThat(json.get(0).getOrderNos()).containsExactly("R4711");
+		final JsonCTStopItem item = json.get(0).getItems().get(0);
+		assertThat(item.getReturnPickupId()).isEqualTo(4711);
+		assertThat(item.getShipmentScheduleId()).isNull();
+		assertThat(item.getPriceActual()).isNull();
+		assertThat(item.getEndCustomerReference()).isNull();
+		assertThat(item.getProductNo()).isEqualTo("90000001");
+		assertThat(item.getGtin()).isEqualTo("4000000000017");
+		assertThat(item.getBrand()).isNotBlank();
+		assertThat(item.getQty()).isEqualByComparingTo("2");
+	}
+
+	@Test
+	public void getScheduleIds_skipsPickupItems()
+	{
+		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), schedule().location.getC_BPartner_Location_ID());
+		final CTStop deliveryStop = stopOf(locationId, CTDirection.DELIVERY, "ORD-1");
+		final CTStop pickupStop = new CTStop(CTStopKey.ofString("key-R1"), MON, MON, CTTourType.NIGHT, CTDirection.PICKUP, locationId,
+				WarehouseId.ofRepoId(warehouse.getM_Warehouse_ID()),
+				ImmutableList.of(new CTStopItem(CTItemRef.ofPickup(ReturnPickupId.ofRepoId(1)), ProductId.ofRepoId(product.getM_Product_ID()),
+						"R1", "R1", "P1", "Product", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO)),
+				BigDecimal.ONE, BigDecimal.ZERO);
+
+		assertThat(CTSendService.getScheduleIds(ImmutableList.of(deliveryStop, pickupStop))).containsExactly(ShipmentScheduleId.ofRepoId(1));
+	}
+
 	private CTStop stopOf(final BPartnerLocationId locationId, final CTDirection direction, final String orderNo)
 	{
 		return new CTStop(CTStopKey.ofString("key-" + orderNo), MON, MON, CTTourType.NIGHT, direction, locationId, WarehouseId.ofRepoId(warehouse.getM_Warehouse_ID()),
-				ImmutableList.of(new CTStopItem(ShipmentScheduleId.ofRepoId(1), orderNo, orderNo, "P1", "Product", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE)),
+				ImmutableList.of(new CTStopItem(CTItemRef.ofSchedule(ShipmentScheduleId.ofRepoId(1)), null, orderNo, orderNo, "P1", "Product", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE)),
 				BigDecimal.ONE, BigDecimal.ONE);
 	}
 

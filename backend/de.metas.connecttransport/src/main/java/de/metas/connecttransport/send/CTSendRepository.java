@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -31,7 +32,8 @@ import java.util.Optional;
  * <p>
  * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
  * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file),
- * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance)
+ * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance), ReturnPickupRepository (reads CT_Send_Planning to know whether a
+ * return pickup was ever sent)
  */
 @Repository
 public class CTSendRepository
@@ -132,6 +134,34 @@ public class CTSendRepository
 			snapshotLine.setCT_StopKey(entry.getValue().getAsString());
 			InterfaceWrapperHelper.saveRecord(snapshotLine);
 		}
+	}
+
+	/** Writes the pickup rows of the send's snapshot: one {@code CT_Send_Planning} per given pickup, with the key it was sent with. */
+	public void saveSnapshotOfPickups(@NonNull final I_CT_Send send, @NonNull final Map<ReturnPickupId, CTStopKey> stopKeysByPickupId)
+	{
+		for (final Map.Entry<ReturnPickupId, CTStopKey> entry : stopKeysByPickupId.entrySet())
+		{
+			final I_CT_Send_Planning snapshotLine = InterfaceWrapperHelper.newInstance(I_CT_Send_Planning.class);
+			snapshotLine.setAD_Org_ID(send.getAD_Org_ID());
+			snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
+			snapshotLine.setM_ReturnPickup_ID(entry.getKey().getRepoId());
+			snapshotLine.setCT_StopKey(entry.getValue().getAsString());
+			InterfaceWrapperHelper.saveRecord(snapshotLine);
+		}
+	}
+
+	/** Deletes the snapshot rows of the given pickups in the given send. */
+	public void deleteSnapshotLinesOfPickups(@NonNull final I_CT_Send send, @NonNull final Collection<ReturnPickupId> pickupIds)
+	{
+		if (pickupIds.isEmpty())
+		{
+			return;
+		}
+		queryBL.createQueryBuilder(I_CT_Send_Planning.class, send)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
+				.addInArrayFilter(I_CT_Send_Planning.COLUMNNAME_M_ReturnPickup_ID, pickupIds)
+				.create()
+				.deleteDirectly();
 	}
 
 	/** Deletes the snapshot rows of the given plannings in the given send. */
