@@ -212,7 +212,7 @@ public class CTSendServicePickupTest
 		final Delivery delivery = new Delivery();
 		final I_M_ReturnPickup pickup = pickup(delivery.location, "2");
 		// the pickup was changed after the selection read it (or its status is no longer sendable)
-		Mockito.doReturn(false).when(returnPickupRepository).markSent(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
+		Mockito.doReturn(false).when(returnPickupRepository).markSent(ArgumentMatchers.any(), ArgumentMatchers.any());
 
 		final CTSendResult result = service.send(due(false));
 

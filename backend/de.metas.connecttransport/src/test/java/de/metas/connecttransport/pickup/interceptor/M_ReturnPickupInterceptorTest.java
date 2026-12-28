@@ -158,6 +158,20 @@ class M_ReturnPickupInterceptorTest
 	}
 
 	@Test
+	void deactivateSentPickup_rejected()
+	{
+		// an inactive pickup is in no file and gets no result: once sent, it must stay active
+		final I_M_ReturnPickup pickup = newPickup(tyre, "2");
+		pickup.setReturnPickupStatus(ReturnPickupStatus.SENT.getCode());
+		saveRecord(pickup);
+
+		pickup.setIsActive(false);
+		assertThatThrownBy(() -> saveRecord(pickup))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(ReturnPickupConstants.MSG_ReturnPickupNotEditable.toAD_Message());
+	}
+
+	@Test
 	void entryChangeWhileBeingSent_refused()
 	{
 		final I_M_ReturnPickup pickup = newPickup(tyre, "2");

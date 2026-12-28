@@ -39,7 +39,7 @@ import java.math.BigDecimal;
  * Entry defaults and the edit / delete rules of a return pickup:
  * <ul>
  * <li>the original shipment line fills partner, ship-to, product and quantity; the UOM is always the product's stock UOM;</li>
- * <li>the entry fields can be changed only while the <b>stored</b> status is open: the check locks the stored row, so it waits for a send that
+ * <li>the entry fields and the active flag can be changed only while the <b>stored</b> status is open: the check locks the stored row, so it waits for a send that
  * is keying the pickup and then sees its status;</li>
  * <li>a pickup can be deleted only if it is open and was never sent (no snapshot row), so the snapshot's reference never breaks.</li>
  * </ul>
@@ -59,7 +59,9 @@ public class M_ReturnPickup
 			I_M_ReturnPickup.COLUMNNAME_M_Product_ID,
 			I_M_ReturnPickup.COLUMNNAME_Qty,
 			I_M_ReturnPickup.COLUMNNAME_C_UOM_ID,
-			I_M_ReturnPickup.COLUMNNAME_Description);
+			I_M_ReturnPickup.COLUMNNAME_Description,
+			// an inactive pickup is in no file and gets no result: once sent, it stays active
+			I_M_ReturnPickup.COLUMNNAME_IsActive);
 
 	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);

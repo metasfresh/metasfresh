@@ -6,7 +6,7 @@
 
 -- de.metas.connecttransport.ReturnPickupNotEditable
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-SELECT 0, 0, 546133 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 13:00:01','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Die Rückholung ist nicht mehr offen: Geschäftspartner, Lieferadresse, Lieferposition, Produkt, Menge und Beschreibung können nicht mehr geändert werden.', 'E', 'CT_RETURN_PICKUP_NOT_EDITABLE', TO_TIMESTAMP('2026-12-28 13:00:01','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReturnPickupNotEditable'
+SELECT 0, 0, 546133 /*From ID Server*/, TO_TIMESTAMP('2026-12-28 13:00:01','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Die Rückholung ist nicht mehr offen: Geschäftspartner, Lieferadresse, Lieferposition, Produkt, Menge, Beschreibung und Aktiv können nicht mehr geändert werden.', 'E', 'CT_RETURN_PICKUP_NOT_EDITABLE', TO_TIMESTAMP('2026-12-28 13:00:01','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReturnPickupNotEditable'
 WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID = 546133)
 ;
 INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
@@ -17,11 +17,11 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546133
 ;
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-28 13:00:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'de_DE' AND AD_Message_ID = 546133
 ;
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Die Rückholung ist nicht mehr offen: Geschäftspartner, Lieferadresse, Lieferposition, Produkt, Menge und Beschreibung können nicht mehr geändert werden.', Updated = TO_TIMESTAMP('2026-12-28 13:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'de_CH' AND AD_Message_ID = 546133
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Die Rückholung ist nicht mehr offen: Geschäftspartner, Lieferadresse, Lieferposition, Produkt, Menge, Beschreibung und Aktiv können nicht mehr geändert werden.', Updated = TO_TIMESTAMP('2026-12-28 13:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'de_CH' AND AD_Message_ID = 546133
 ;
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The return pickup is no longer open: business partner, delivery address, shipment line, product, quantity and description can no longer be changed.', Updated = TO_TIMESTAMP('2026-12-28 13:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546133
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The return pickup is no longer open: business partner, delivery address, shipment line, product, quantity, description and active can no longer be changed.', Updated = TO_TIMESTAMP('2026-12-28 13:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546133
 ;
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'L’enlèvement retour n’est plus ouvert : partenaire, adresse de livraison, ligne de livraison, produit, quantité et description ne peuvent plus être modifiés.', Updated = TO_TIMESTAMP('2026-12-28 13:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546133
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'L’enlèvement retour n’est plus ouvert : partenaire, adresse de livraison, ligne de livraison, produit, quantité, description et actif ne peuvent plus être modifiés.', Updated = TO_TIMESTAMP('2026-12-28 13:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546133
 ;
 
 -- de.metas.connecttransport.ReturnPickupNotDeletable

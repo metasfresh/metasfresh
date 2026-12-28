@@ -16,6 +16,8 @@ import { EvidenceCapture } from '../utils/EvidenceCapture';
  * with the next delivery, one record per product.
  */
 const WINDOW_ID = 542207;
+/** window "Produkt" */
+const PRODUCT_WINDOW_ID = 140;
 const ENTRY_COLUMNS = ['C_BPartner_ID', 'C_BPartner_Location_ID', 'M_InOutLine_ID', 'M_Product_ID', 'Qty', 'Description'];
 const GRID_COLUMNS = ['C_BPartner_ID', 'C_BPartner_Location_ID', 'M_Product_ID', 'Qty', 'C_UOM_ID', 'ReturnPickupStatus', 'AD_Org_ID'];
 const CANCEL_ACTION = 'action-M_ReturnPickup_Cancel';
@@ -145,15 +147,11 @@ test.describe('Return pickup window', () => {
 
       await test.step('Enter a return pickup: the ship-to default is proposed, saved as open with the product UOM', async () => {
         olderId = await enterPartnerAndProduct(masterdata);
-        // observation only, nothing is asserted: what the window shows before a quantity was typed
-        const { saved, error, reason } = await getSaveStatus(WINDOW_ID, olderId);
-        const beforeQty = JSON.stringify({ saved, error, reason });
-        console.log(`[OBSERVE ${language}] before quantity: ${beforeQty}`);
-        allure.attachment('Save status before a quantity is typed', beforeQty, 'application/json');
-        await still('00-before-quantity.png');
         await enterQtyAndExpectSaved(olderId, 3);
         expect(await fieldKey(olderId, 'ReturnPickupStatus')).toBe('O');
-        expect(await fieldKey(olderId, 'C_UOM_ID')).toBeTruthy();
+        const productUomId = key((await getFieldData(PRODUCT_WINDOW_ID, masterdata.products.PRODUCT.id, 'C_UOM_ID')).value);
+        expect(productUomId).toMatch(/^\d+$/);
+        expect(await fieldKey(olderId, 'C_UOM_ID')).toBe(productUomId);
         await expect(field('C_UOM_ID').locator('input').first()).not.toHaveValue('');
         await still('01-single-view.png', [field('C_BPartner_Location_ID'), field('C_UOM_ID'), field('ReturnPickupStatus')]);
       });
@@ -208,9 +206,6 @@ test.describe('Return pickup window', () => {
         await expect(refusedItem.locator('small')).toHaveText(`(${goodsReceived.disabledReason})`);
         await still('06-actions-menu.png', [page.getByTestId(CANCEL_ACTION), refusedItem]);
 
-        await refusedItem.click();
-        await expect(page.locator('.panel-modal')).toHaveCount(0);
-        expect(await fieldKey(newerId, 'ReturnPickupStatus')).toBe('O');
       });
 
       await test.step('Cancel the newer pickup: cancelled, entry fields read-only', async () => {

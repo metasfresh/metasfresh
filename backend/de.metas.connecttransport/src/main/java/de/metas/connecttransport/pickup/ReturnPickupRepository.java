@@ -299,24 +299,19 @@ public class ReturnPickupRepository
 	 * @param isSendable decides on the stored row, read under its row lock
 	 * @return {@code false} if the pickup was left as it is (the caller leaves it out of the file)
 	 */
-	public boolean markSent(
-			@NonNull final ReturnPickupId id,
-			@NonNull final Timestamp updatedAsRead,
-			@NonNull final CTStopKey stopKey,
-			@NonNull final CTRun run,
-			@NonNull final Predicate<I_M_ReturnPickup> isSendable)
+	public boolean markSent(@NonNull final ReturnPickupMarkSentRequest request, @NonNull final Predicate<I_M_ReturnPickup> isSendable)
 	{
-		final I_M_ReturnPickup stored = getForUpdate(id);
-		if (!updatedAsRead.equals(stored.getUpdated()) || !isSendable.test(stored))
+		final I_M_ReturnPickup stored = getForUpdate(request.getReturnPickupId());
+		if (!request.getUpdatedAsRead().equals(stored.getUpdated()) || !isSendable.test(stored))
 		{
 			return false;
 		}
 
 		stored.setReturnPickupStatus(ReturnPickupStatus.SENT.getCode());
-		stored.setCT_StopKey(stopKey.getAsString());
-		stored.setCT_RunDate(TimeUtil.asTimestamp(run.getRunDate()));
-		stored.setCT_DeliveryDate(TimeUtil.asTimestamp(run.getDeliveryDate()));
-		stored.setCT_TourType(run.getTourType().getCode());
+		stored.setCT_StopKey(request.getStopKey().getAsString());
+		stored.setCT_RunDate(TimeUtil.asTimestamp(request.getRun().getRunDate()));
+		stored.setCT_DeliveryDate(TimeUtil.asTimestamp(request.getRun().getDeliveryDate()));
+		stored.setCT_TourType(request.getRun().getTourType().getCode());
 		stored.setCT_ReEntryFromRunDate(null);
 		stored.setIsCT_FinalSent(false);
 		save(stored);

@@ -3,7 +3,8 @@
 -- creates the customer return from it. Neutral table name (no CT_ prefix); only its Connect-Transport stop-state columns carry CT_.
 -- The CT_* / IsCT_FinalSent columns have the same names and AD_Elements as on M_Delivery_Planning.
 -- ReturnPickupStatus: O open, S sent, P picked up, R received, X cancelled (R and X are final).
--- The entry columns are read-only unless the stored status is open (@ReturnPickupStatus/O@!O).
+-- The entry columns and IsActive are read-only unless the stored status is open (@ReturnPickupStatus/O@!O): an inactive pickup is in no file
+-- and gets no Connect-Transport result.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5842460 (file prefix)
 --   AD_Table 542668
@@ -193,7 +194,7 @@ VALUES
      542668, 348, 'IsActive', 20, NULL, NULL, 1,
      'N', 'N', 'Y', 'Y', 'N', 'N', NULL,
      'N', 'N', 'N', 'Y', 'Y',
-     'Y', NULL, 'de.metas.connecttransport', 'NP', 0),
+     'Y', '@ReturnPickupStatus/O@!O', 'de.metas.connecttransport', 'NP', 0),
 (594061 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-28 10:00:39','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-28 10:00:39','YYYY-MM-DD HH24:MI:SS'), 100,
      542668, 245, 'Created', 16, NULL, NULL, 29,
      'N', 'N', 'Y', 'N', 'N', 'N', NULL,

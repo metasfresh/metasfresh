@@ -316,7 +316,13 @@ class ReturnPickupRepositoryTest
 	/** keys the pickup with the send rule of {@code CTSendService} */
 	private boolean markSent(final ReturnPickupId id, final Timestamp updatedAsRead, final CTStopKey stopKey, final CTRun run)
 	{
-		return repository.markSent(id, updatedAsRead, stopKey, run, stored -> ReturnPickupSendRule.isSendable(stored, run));
+		final ReturnPickupMarkSentRequest request = ReturnPickupMarkSentRequest.builder()
+				.returnPickupId(id)
+				.updatedAsRead(updatedAsRead)
+				.stopKey(stopKey)
+				.run(run)
+				.build();
+		return repository.markSent(request, stored -> ReturnPickupSendRule.isSendable(stored, run));
 	}
 
 	private void advanceClock()
