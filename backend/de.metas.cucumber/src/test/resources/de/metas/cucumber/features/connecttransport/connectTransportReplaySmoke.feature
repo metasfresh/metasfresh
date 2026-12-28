@@ -71,9 +71,9 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
     # the first delivery of the file is the 4th stop of the tour, the second one the 5th
     When CT feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is applied to the stops of run date "2026-11-23"
     And the shipment schedules of the CT feedback file stops are loaded:
-      | FileStop                     | M_ShipmentSchedule_ID |
-      | 20261201-N-1000102-D-0-12345 | replaySchedule1       |
-      | 20261201-N-1000101-D-0-12345 | replaySchedule2       |
+      | FileStop                     | M_ShipmentSchedule_ID | Z_PLACE_ID  | A_PLACE_ID |
+      | 20261201-N-1000102-D-0-12345 | replaySchedule1       | 10001-54321 | 0-55500    |
+      | 20261201-N-1000101-D-0-12345 | replaySchedule2       | 10001-54321 | 0-55600    |
     And CT: the current planning of shipment schedule replaySchedule1 is loaded as replayPlanning1
     And CT: the current planning of shipment schedule replaySchedule2 is loaded as replayPlanning2
     Then CT: the Connect-Transport tours of the run of send "replayFinalN" are, in any order:
@@ -87,8 +87,8 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
     # the result file of the carrier for one stop: code 202 (delivered, signed), with the PDF it names
     When CT feedback file "1797537818022_order_finished_driver.one_example.com_Z_20261217-N-1000104-D-0-12345.csv" is applied to the stops of run date "2026-11-23"
     And the shipment schedules of the CT feedback file stops are loaded:
-      | FileStop                     | M_ShipmentSchedule_ID |
-      | 20261217-N-1000104-D-0-12345 | replaySchedule1       |
+      | FileStop                     | M_ShipmentSchedule_ID | Z_PLACE_ID  | A_PLACE_ID |
+      | 20261217-N-1000104-D-0-12345 | replaySchedule1       | 10001-54321 | 0-55500    |
     And CT: the current planning of shipment schedule replaySchedule1 is loaded as replayPlanning1
     And CT: the current planning of shipment schedule replaySchedule2 is loaded as replayPlanning2
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:

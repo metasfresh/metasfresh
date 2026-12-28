@@ -127,6 +127,8 @@ public class CT_Replay_StepDef
 	/** send start 06:30, cut-off 14:30 + final send delay 10 min = final send at 14:40 */
 	private static final String FINAL_SEND_TIME = "T14:40";
 	private static final String COLUMN_FileStop = "FileStop";
+	private static final String COLUMN_Z_PLACE_ID = "Z_PLACE_ID";
+	private static final String COLUMN_A_PLACE_ID = "A_PLACE_ID";
 	/** {@code side} of an event of the import script: the {@code Z_} row of a stop, its delivery address */
 	private static final String SIDE_DELIVERY = "Z";
 
@@ -329,7 +331,7 @@ public class CT_Replay_StepDef
 			String identifier = identifierByPlaceId.get(placeId);
 			if (identifier == null)
 			{
-				identifier = "depot_" + placeId;
+				identifier = depotIdentifier(placeId);
 				identifierByPlaceId.put(placeId, identifier);
 
 				warehouseStepDef.create_M_Warehouse(table(columns("Identifier", "CarrierPlaceId"), values(identifier, placeId)));
@@ -717,7 +719,8 @@ public class CT_Replay_StepDef
 	 * events endpoint and then every proof-of-delivery PDF the file names for a re-keyed stop is posted (from the fixtures' PDFs, under the re-keyed name).
 	 * The n-th delivery stop of the file (in the order its {@code Z_} rows first appear) is put on the n-th delivery stop of the run's final sends in
 	 * {@code Z_PLACE_ID} order (customer no. and postcode; ties in stop key order); its {@code A_} rows go with it. Rows whose key is no delivery stop of
-	 * the file (depot rows) are posted unchanged. Fails when the file has more delivery stops than the run.
+	 * the file get no stop of the run: depot rows give no event, and the events of a key without a {@code Z_} row are posted with the file's key. Fails when
+	 * the file has more delivery stops than the run.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -761,12 +764,10 @@ public class CT_Replay_StepDef
 			{
 				continue;
 			}
-			event.put("orderKey", stopKey);
 			final String pdfFixture = event.path("pdfFileName").asText("");
+			final String pdfFileName = CT_Result_StepDef.rekey(event, fileStop, stopKey);
 			if (!pdfFixture.isEmpty())
 			{
-				final String pdfFileName = pdfFixture.replace(fileStop, stopKey);
-				event.put("pdfFileName", pdfFileName);
 				pdfFixtureByPdfFileName.put(pdfFileName, pdfFixture);
 			}
 		}
@@ -786,20 +787,21 @@ public class CT_Replay_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>FileStop</b> — (required) the key of a delivery stop of an applied feedback file, without {@code A_} / {@code Z_}<br>
-	 *   <b>M_ShipmentSchedule_ID</b> — (required) identifier under which the shipment schedule is registered
-	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
+	 *   <b>M_ShipmentSchedule_ID</b> — (required) identifier under which the shipment schedule is registered<br>
+	 *   <b>Z_PLACE_ID</b>, <b>A_PLACE_ID</b> — (optional) expected place ids of the run's stop in the reference CT upload file: its delivery address and its depot
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData, C_BPartner_Location_StepDefData, M_Warehouse_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Given the shipment schedules of the CT feedback file stops are loaded:
-	 *   | FileStop                     | M_ShipmentSchedule_ID |
-	 *   | 20261201-N-1000102-D-0-12345 | replaySchedule1       |
+	 *   | FileStop                     | M_ShipmentSchedule_ID | Z_PLACE_ID  | A_PLACE_ID |
+	 *   | 20261201-N-1000102-D-0-12345 | replaySchedule1       | 10001-54321 | 0-55500    |
 	 * }</pre>
 	 */
 	@Given("^the shipment schedules of the CT feedback file stops are loaded:$")
 	public void loadShipmentSchedulesOfFeedbackFileStops(@NonNull final DataTable dataTable)
 	{
 		final DataTableRows rows = DataTableRows.of(dataTable);
-		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID));
+		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, COLUMN_Z_PLACE_ID, COLUMN_A_PLACE_ID));
 		for (final DataTableRow row : rows.toList())
 		{
 			final String fileStop = row.getAsString(COLUMN_FileStop);
@@ -808,6 +810,12 @@ public class CT_Replay_StepDef
 			final List<I_M_Delivery_Planning> plannings = deliveryPlanningRepository.getByStopKey(stop.getRunDate(), stop.getStopKey());
 			assertThat(plannings).as("delivery plannings of stop %s (file stop %s)", stop.getStopKey(), fileStop).isNotEmpty();
 			final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(plannings.get(0).getM_ShipmentSchedule_ID(), I_M_ShipmentSchedule.class);
+			row.getAsOptionalString(COLUMN_Z_PLACE_ID).ifPresent(placeId -> assertThat(schedule.getC_BPartner_Location_ID())
+					.as("delivery address of the run's stop of file stop %s: %s", fileStop, placeId)
+					.isEqualTo(bpartnerLocationTable.get(locationIdentifier(placeId)).getC_BPartner_Location_ID()));
+			row.getAsOptionalString(COLUMN_A_PLACE_ID).ifPresent(placeId -> assertThat(schedule.getM_Warehouse_ID())
+					.as("depot of the run's stop of file stop %s: %s", fileStop, placeId)
+					.isEqualTo(warehouseTable.get(depotIdentifier(placeId)).getM_Warehouse_ID()));
 			shipmentScheduleTable.putOrReplace(row.getAsIdentifier(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID), schedule);
 		}
 	}
@@ -845,6 +853,11 @@ public class CT_Replay_StepDef
 	private static String customerIdentifier(final String customerNo)
 	{
 		return "customer_" + customerNo;
+	}
+
+	private static String depotIdentifier(final String placeId)
+	{
+		return "depot_" + placeId;
 	}
 
 	private static String locationIdentifier(final String placeId)

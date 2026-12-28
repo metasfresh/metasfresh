@@ -187,7 +187,7 @@ public class CT_Result_StepDef
 	@When("^CT: the proof of delivery PDF of the stop of shipment schedule (\\S+) is posted with the content \"(.*)\"$")
 	public void postPod(@NonNull final String scheduleIdentifier, @NonNull final String content) throws IOException
 	{
-		post(ENDPOINT_POD, new JsonCTPodRequest(getPdfFileName(getStopKey(scheduleIdentifier)), content.getBytes(StandardCharsets.ISO_8859_1)));
+		postPod(getPdfFileName(getStopKey(scheduleIdentifier)), content.getBytes(StandardCharsets.ISO_8859_1));
 	}
 
 	/**
@@ -230,8 +230,7 @@ public class CT_Result_StepDef
 			}
 			foundFileStops.add(fileStop);
 			final String stopKey = getStopKey(row.getAsString(COLUMN_ShipmentSchedule));
-			event.put("orderKey", stopKey);
-			event.put("pdfFileName", event.get("pdfFileName").asText().replace(fileStop, stopKey));
+			rekey(event, fileStop, stopKey);
 			row.getAsOptionalString(COLUMN_TourRef).ifPresent(tourRef -> event.put("tourRef", tourRef));
 			row.getAsOptionalInt(COLUMN_StopPosition).ifPresent(position -> event.put("stopPosition", position));
 			row.getAsOptionalString(COLUMN_EventTime).ifPresent(time -> event.put("eventTimestamp", OffsetDateTime.parse(time).toInstant().toEpochMilli()));
@@ -240,7 +239,7 @@ public class CT_Result_StepDef
 		assertThat(foundFileStops).as("stops of file %s", fileName).containsAll(rowsByFileStop.keySet());
 
 		request.set("events", postedEvents);
-		post(ENDPOINT_EVENTS, request);
+		postEvents(request);
 	}
 
 	/**
@@ -255,7 +254,7 @@ public class CT_Result_StepDef
 	@When("^CT: the feedback file \"([^\"]*)\" is posted as it is$")
 	public void postFeedbackFileAsItIs(@NonNull final String fileName) throws IOException
 	{
-		post(ENDPOINT_EVENTS, CTFeedbackFile.toEventsRequest(fileName));
+		postEvents(CTFeedbackFile.toEventsRequest(fileName));
 	}
 
 	/**
@@ -271,7 +270,7 @@ public class CT_Result_StepDef
 	public void postPodFile(@NonNull final String fileStopKey, @NonNull final String scheduleIdentifier) throws IOException
 	{
 		final byte[] content = CTFeedbackFile.readPdf("Z_" + fileStopKey + ".pdf");
-		post(ENDPOINT_POD, new JsonCTPodRequest(getPdfFileName(getStopKey(scheduleIdentifier)), content));
+		postPod(getPdfFileName(getStopKey(scheduleIdentifier)), content);
 	}
 
 	/**
@@ -509,6 +508,19 @@ public class CT_Result_StepDef
 	private static String getPdfFileName(final String stopKey)
 	{
 		return "Z_" + stopKey + ".pdf";
+	}
+
+	/**
+	 * Puts an event of a feedback file on another stop: its key and the key in the name of the PDF it names become the stop key.
+	 *
+	 * @return the PDF file name of the event after the re-key; empty if it names none
+	 */
+	static String rekey(@NonNull final ObjectNode event, @NonNull final String fileStop, @NonNull final String stopKey)
+	{
+		event.put("orderKey", stopKey);
+		final String pdfFileName = event.path("pdfFileName").asText("").replace(fileStop, stopKey);
+		event.put("pdfFileName", pdfFileName);
+		return pdfFileName;
 	}
 
 	/** Posts the events of a feedback file to {@code POST /api/v2/connecttransport/events}, as the poller does. */
