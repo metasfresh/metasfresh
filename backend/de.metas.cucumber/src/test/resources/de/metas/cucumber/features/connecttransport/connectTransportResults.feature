@@ -706,6 +706,8 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     Then CT: the attachments of the return pickup pickup1 are exactly, in any order:
       | FileName                   | Document | ContentContains |
       | A_{pickupStop:pickup1}.pdf | pod      | %PDF-           |
+    And CT: the attachments of the delivery planning planning1 are exactly, in any order:
+      | FileName | Document |
     And CT: 0 notifications contain "for stop"
 
 
@@ -745,7 +747,8 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     Then CT: validate M_ReturnPickup:
       | M_ReturnPickup_ID | ReturnPickupStatus | CT_ResultCode | CT_StopKey | CT_RunDate | IsCT_FinalSent | CT_ReEntryFromRunDate |
       | pickup1           | O                  | 1110          | null       | null       | N              | 2026-11-23            |
-    And CT: the user with login "metasfresh" has 1 notice of the message "de.metas.connecttransport.OrdersNotDelivered" containing "Rückholung R"
+    And CT: the user with login "metasfresh" has 1 notice of the message "de.metas.connecttransport.OrdersNotDelivered" containing "{pickup:pickup1}: 1110"
+    And CT: 0 notifications contain "for stop"
 
     # the re-upload of the run leaves it out (re-entry guard), the delivery goes again
     When metasfresh has date and time 2026-11-23T15:20:00+01:00[Europe/Berlin]

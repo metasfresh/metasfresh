@@ -52,6 +52,7 @@ import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.compiere.model.I_AD_Role;
 import org.compiere.model.I_AD_User;
+import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.SpringContextHolder;
 import org.compiere.util.TimeUtil;
@@ -87,6 +88,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @RequiredArgsConstructor
 public class CT_Result_StepDef
 {
+	private static final Pattern PICKUP_NOTICE_PLACEHOLDER = Pattern.compile("\\{pickup:([^}]+)}");
 	private static final Pattern STOP_PLACEHOLDER = Pattern.compile("\\{(stop|pickupStop):([^}]+)}");
 	/** the notices and the shipment's attachments are written after the commit, the latter by an async work package */
 	private static final int MAX_WAIT_SECONDS = 30;
@@ -385,7 +387,8 @@ public class CT_Result_StepDef
 
 	/**
 	 * Asserts how many user notices (AD_Note) with the AD_Message exist for the user, created since the scenario's users were set to be notified, and contain the text in their parameters;
-	 * {@code {order:<identifier>}} in the text stands for the document number of that order. Waits up to 30 s: the notices are written after the commit.
+	 * {@code {order:<identifier>}} in the text stands for the document number of that order, {@code {pickup:<identifier>}} for how a notice names that return
+	 * pickup ({@code Rückholung R<id> (<customer no>)}). Waits up to 30 s: the notices are written after the commit.
 	 * The step returns as soon as the count matches: a notice written later is not seen. So an expected count of 0 proves something only after an assertion that already
 	 * waited for a notice of the same notification (e.g. the one of the other order).
 	 *
@@ -398,12 +401,27 @@ public class CT_Result_StepDef
 	@Then("^CT: the user with login \"([^\"]*)\" has (\\d+) notices? of the message \"([^\"]*)\" containing \"(.*)\"$")
 	public void assertUserNotices(@NonNull final String login, final int expectedCount, @NonNull final String adMessageValue, @NonNull final String text) throws InterruptedException
 	{
-		final String expectedText = CTOrderPlaceholders.resolve(text, orderTable);
+		final String expectedText = resolvePickupNoticePlaceholders(CTOrderPlaceholders.resolve(text, orderTable));
 		final UserId userId = getUserId(login);
 		final long[] lastCount = { -1 };
 		StepDefUtil.tryAndWait(MAX_WAIT_SECONDS, CHECKING_INTERVAL_MS,
 				() -> (lastCount[0] = noteStepDef.countNotices(userId, adMessageValue, expectedText, noteIdBaseline)) == expectedCount,
 				() -> logger.error("notices of message {} for {} containing '{}': expected {}, last counted {}", adMessageValue, login, expectedText, expectedCount, lastCount[0]));
+	}
+
+	/** Replaces every {@code {pickup:<return pickup identifier>}} by how a notice names that pickup: {@code Rückholung R<id> (<customer no>)} */
+	private String resolvePickupNoticePlaceholders(final String text)
+	{
+		final Matcher matcher = PICKUP_NOTICE_PLACEHOLDER.matcher(text);
+		final StringBuffer result = new StringBuffer();
+		while (matcher.find())
+		{
+			final I_M_ReturnPickup pickup = returnPickupTable.get(matcher.group(1));
+			final I_C_BPartner customer = InterfaceWrapperHelper.load(pickup.getC_BPartner_ID(), I_C_BPartner.class);
+			matcher.appendReplacement(result, Matcher.quoteReplacement("Rückholung R" + pickup.getM_ReturnPickup_ID() + " (" + customer.getValue() + ")"));
+		}
+		matcher.appendTail(result);
+		return result.toString();
 	}
 
 	private UserId getUserId(final String login)
