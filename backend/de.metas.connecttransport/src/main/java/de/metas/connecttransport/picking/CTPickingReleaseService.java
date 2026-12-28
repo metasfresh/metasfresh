@@ -29,8 +29,8 @@ import java.sql.Timestamp;
 /**
  * "Release for picking without Connect-Transport": the back office releases a sales order for picking by hand, e.g. when Connect-Transport's tour
  * assignment does not come. The current planning of every open Connect-Transport schedule of the order gets {@code CT_PickingReleasedAt}, which opens
- * {@link CTPickingGate} for it; the note goes into one comment on the order. A re-entry of the planning
- * ({@link de.metas.connecttransport.reentry.CTReEntryService#reset}) clears it: the gate applies again.
+ * {@link CTPickingGate} for it; the note goes into one comment on the order. The planning leaving its run (re-entry, a send that drops it or keys it
+ * for another run, {@link de.metas.connecttransport.send.CTRunTours#leaveRun}) clears it: the gate applies again.
  */
 @Service
 @RequiredArgsConstructor

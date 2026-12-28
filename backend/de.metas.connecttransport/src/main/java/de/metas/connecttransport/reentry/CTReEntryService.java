@@ -91,7 +91,7 @@ public class CTReEntryService
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
-		planning.setCT_PickingReleasedAt(null); // a re-entered stop is a new stop of a new run: the picking gate applies to it again
+		CTRunTours.leaveRun(planning);
 		CTRunTours.leaveTour(planning, leftTourIds); // the tour belongs to the run the planning leaves
 		planningRepository.save(planning);
 	}

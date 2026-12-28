@@ -42,6 +42,15 @@ public class CTRunTours
 		planning.setCT_AssignedReceivedAt(null);
 	}
 
+	/**
+	 * The planning leaves its run (re-entry, a send that drops it or keys it for another run): its stop in a later run is a new stop, so the picking gate
+	 * applies to it again and the manual release for picking ({@code CT_PickingReleasedAt}) is cleared (not saved).
+	 */
+	public static void leaveRun(@NonNull final I_M_Delivery_Planning planning)
+	{
+		planning.setCT_PickingReleasedAt(null);
+	}
+
 	/** A tour without a stop left in a run is deactivated: one query for the tours that still have one. */
 	public void deactivateToursWithoutStopInRun(@NonNull final Collection<CTTourId> ctTourIds)
 	{
