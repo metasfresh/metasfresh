@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="ct_tour_label" pageWidth="283" pageHeight="142" columnWidth="283" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0" resourceBundle="de/metas/docs/label/ct_tour_label/report" whenResourceMissingType="Key" uuid="60ce2519-d23f-4bf8-a0aa-152095ffefc1">
+	<!-- Connect-Transport tour label: 100 x 50 mm, one page per piece; data = JSON {"labels":[...]} (CTTourLabelReportData) -->
+	<property name="com.jaspersoft.studio.unit." value="pixel"/>
+	<queryString language="JSON">
+		<![CDATA[labels]]>
+	</queryString>
+	<field name="labelId" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="labelId"/>
+		<fieldDescription><![CDATA[labelId]]></fieldDescription>
+	</field>
+	<field name="tourRef" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="tourRef"/>
+		<fieldDescription><![CDATA[tourRef]]></fieldDescription>
+	</field>
+	<field name="stopNo" class="java.lang.Integer">
+		<property name="net.sf.jasperreports.json.field.expression" value="stopNo"/>
+		<fieldDescription><![CDATA[stopNo]]></fieldDescription>
+	</field>
+	<field name="positionNo" class="java.lang.Integer">
+		<property name="net.sf.jasperreports.json.field.expression" value="positionNo"/>
+		<fieldDescription><![CDATA[positionNo]]></fieldDescription>
+	</field>
+	<field name="pieceNo" class="java.lang.Integer">
+		<property name="net.sf.jasperreports.json.field.expression" value="pieceNo"/>
+		<fieldDescription><![CDATA[pieceNo]]></fieldDescription>
+	</field>
+	<field name="storagePlace" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="storagePlace"/>
+		<fieldDescription><![CDATA[storagePlace]]></fieldDescription>
+	</field>
+	<field name="customerNo" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="customerNo"/>
+		<fieldDescription><![CDATA[customerNo]]></fieldDescription>
+	</field>
+	<field name="customerName" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="customerName"/>
+		<fieldDescription><![CDATA[customerName]]></fieldDescription>
+	</field>
+	<field name="deliveryAddress" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="deliveryAddress"/>
+		<fieldDescription><![CDATA[deliveryAddress]]></fieldDescription>
+	</field>
+	<field name="orderNo" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="orderNo"/>
+		<fieldDescription><![CDATA[orderNo]]></fieldDescription>
+	</field>
+	<field name="productNo" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="productNo"/>
+		<fieldDescription><![CDATA[productNo]]></fieldDescription>
+	</field>
+	<field name="productName" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="productName"/>
+		<fieldDescription><![CDATA[productName]]></fieldDescription>
+	</field>
+	<field name="qty" class="java.math.BigDecimal">
+		<property name="net.sf.jasperreports.json.field.expression" value="qty"/>
+		<fieldDescription><![CDATA[qty]]></fieldDescription>
+	</field>
+	<field name="commission" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="commission"/>
+		<fieldDescription><![CDATA[commission]]></fieldDescription>
+	</field>
+	<field name="tourType" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="tourType"/>
+		<fieldDescription><![CDATA[tourType]]></fieldDescription>
+	</field>
+	<field name="printedAt" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="printedAt"/>
+		<fieldDescription><![CDATA[printedAt]]></fieldDescription>
+	</field>
+	<detail>
+		<band height="142" splitType="Prevent">
+			<componentElement>
+				<reportElement x="2" y="2" width="30" height="138" uuid="a8c0dd7e-6e90-4e26-8d1f-f55605239499"/>
+				<jr:Code128 xmlns:jr="http://jasperreports.sourceforge.net/jasperreports/components" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports/components http://jasperreports.sourceforge.net/xsd/components.xsd" moduleWidth="1.0" textPosition="none" orientation="left">
+					<jr:codeExpression><![CDATA[$F{labelId}]]></jr:codeExpression>
+				</jr:Code128>
+			</componentElement>
+			<componentElement>
+				<reportElement x="251" y="2" width="30" height="138" uuid="69396dde-2283-4d3d-9c2c-ad9b53e475d6"/>
+				<jr:Code128 xmlns:jr="http://jasperreports.sourceforge.net/jasperreports/components" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports/components http://jasperreports.sourceforge.net/xsd/components.xsd" moduleWidth="1.0" textPosition="none" orientation="right">
+					<jr:codeExpression><![CDATA[$F{labelId}]]></jr:codeExpression>
+				</jr:Code128>
+			</componentElement>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="2" width="60" height="8" uuid="e70684c8-925f-4845-aeec-b55660eee9c0"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="6" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$R{tour}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="141" y="2" width="50" height="8" uuid="305d4999-4c7c-48ba-a708-e8b7af74c72e"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="6" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$R{stop}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="196" y="2" width="51" height="8" uuid="d98269d5-ceb5-47c1-a685-df4860e817f5"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="6" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$R{position}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="10" width="105" height="18" uuid="dc87e018-2f61-4b8f-918d-3607a6b47963"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="14" isBold="true"/></textElement>
+				<textFieldExpression><![CDATA[$F{tourRef}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="141" y="10" width="55" height="18" uuid="994ade9b-7a1b-44ee-b342-54c356129c30"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="14" isBold="true"/></textElement>
+				<textFieldExpression><![CDATA[$F{stopNo}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="196" y="10" width="51" height="18" uuid="f95a35a7-12a4-4a77-b6c3-8a2bf10ed4a0"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="14" isBold="true"/></textElement>
+				<textFieldExpression><![CDATA[$F{positionNo}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="29" width="60" height="8" uuid="1d740731-447d-408e-b93e-62201a29bc2c"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="6" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$R{storagePlace}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="37" width="120" height="12" uuid="37e881f1-17d3-41cb-bdff-5f0b98057ffa"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="10" isBold="true"/></textElement>
+				<textFieldExpression><![CDATA[$F{storagePlace}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="156" y="37" width="91" height="12" uuid="4f8dcdb1-492c-4890-94c4-126eceeed773"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="Arial" size="8" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$F{labelId}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="50" width="211" height="10" uuid="59ca4bf8-839d-4d82-8254-13065b521578"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="8" isBold="true"/></textElement>
+				<textFieldExpression><![CDATA[($F{customerNo} != null ? $F{customerNo} + "  " : "") + ($F{customerName} != null ? $F{customerName} : "")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="60" width="211" height="18" uuid="7bac42d3-2094-4028-96dc-f083ab7c9d09"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$F{deliveryAddress}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="79" width="211" height="10" uuid="d1954332-b0fd-49d7-ab7e-7f53045aa76b"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$R{orderNo} + " " + ($F{orderNo} != null ? $F{orderNo} : "") + "   " + $R{productNo} + " " + ($F{productNo} != null ? $F{productNo} : "")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="89" width="211" height="20" uuid="18018e67-49be-49ce-8f20-f7c25169d10f"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="9" isBold="true"/></textElement>
+				<textFieldExpression><![CDATA[new java.text.DecimalFormat("#,##0.###").format($F{qty}) + " x " + ($F{productName} != null ? $F{productName} : "")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="110" width="211" height="18" uuid="97bd7daf-441c-4613-bde3-83103e2743a1"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$F{commission}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="36" y="129" width="105" height="10" uuid="a6351a9c-fbfa-473d-9c3a-fec08e9687b9"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="Arial" size="7" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$F{tourType} != null ? $P{REPORT_RESOURCE_BUNDLE}.getString("tourType." + $F{tourType}) : ""]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="141" y="129" width="106" height="10" uuid="0f6b7750-95f3-443c-acf1-a6472aea297e"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="Arial" size="6" isBold="false"/></textElement>
+				<textFieldExpression><![CDATA[$F{printedAt} != null ? java.time.LocalDateTime.parse($F{printedAt}).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) : ""]]></textFieldExpression>
+			</textField>
+		</band>
+	</detail>
+</jasperReport>
