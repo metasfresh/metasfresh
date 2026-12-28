@@ -580,7 +580,7 @@ public class CTNotifierTest
 		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport import error: bad line 3", CTNotifier.MSG_ImportError, "bad line 3");
 	}
 
-	/** One request per notice, to the group: the notification sender finds the users, each user's own subscription settings apply. */
+	/** One request per notice, to the group: the notification sender finds the users; the role's setting for the group applies. */
 	@Test
 	public void aNotice_isOneRequestToTheRolesContainingTheGroup()
 	{
