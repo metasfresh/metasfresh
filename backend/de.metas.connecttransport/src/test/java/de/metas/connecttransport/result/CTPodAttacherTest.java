@@ -1,10 +1,5 @@
 package de.metas.connecttransport.result;
 
-import java.math.BigDecimal;
-import de.metas.connecttransport.pickup.ReturnPickupStatus;
-import de.metas.connecttransport.model.I_M_ReturnPickup;
-import de.metas.connecttransport.pickup.ReturnPickupRepository;
-import de.metas.connecttransport.send.CTRunTours;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.attachments.AttachmentEntry;
@@ -12,23 +7,28 @@ import de.metas.attachments.AttachmentEntryCreateRequest;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.AttachmentTags;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.pickup.ReturnPickupRepository;
+import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.connecttransport.reentry.CTReEntryService;
-import de.metas.connecttransport.result.process.CT_ApplyPendingResults;
 import de.metas.connecttransport.rest.JsonCTEvent;
+import de.metas.connecttransport.result.process.CT_ApplyPendingResults;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTRunTours;
 import de.metas.connecttransport.send.CTSendRepository;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
-import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.tour.CTTourRepository;
+import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
+import de.metas.organization.OrgId;
 import de.metas.process.RunOutOfTrx;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -45,7 +45,6 @@ import org.compiere.model.I_M_InOut;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
-import de.metas.organization.OrgId;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -53,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -1010,11 +1010,22 @@ public class CTPodAttacherTest
 	@Test
 	public void pickupKeyCustomerSide_attachedToPickups()
 	{
+		final I_M_Tour runTour = newInstance(I_M_Tour.class);
+		runTour.setName("Nachttour");
+		saveRecord(runTour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, runTour);
+		final I_M_Tour_Instance tourInstance = new CTTourInstanceRepository().getOrCreateByRun(CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1)));
 		final I_M_ReturnPickup pickup = sentPickup();
 		final I_M_ReturnPickup sameStop = sentPickup();
 		final I_M_Delivery_Planning delivery = sentPlanning(KEY_1);
+		Mockito.doAnswer(invocation -> {
+			assertThat(attachmentService.getByReferencedRecord(pickup)).as("not attached before the lock of the run is held").isEmpty();
+			return invocation.callRealMethod();
+		}).when(runLock).lockById(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
 
 		attacher.attach("A_" + KEY_PICKUP + ".pdf", PDF_BYTES);
+
+		Mockito.verify(runLock).lockById(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
 
 		for (final I_M_ReturnPickup stopPickup : ImmutableList.of(pickup, sameStop))
 		{

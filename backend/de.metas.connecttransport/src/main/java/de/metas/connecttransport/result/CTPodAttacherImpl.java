@@ -1,11 +1,10 @@
 package de.metas.connecttransport.result;
 
-import java.util.Objects;
-import de.metas.connecttransport.send.CTRun;
-import de.metas.connecttransport.send.CTDirection;
-import de.metas.connecttransport.model.I_M_ReturnPickup;
 import com.google.common.collect.ImmutableSet;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
+import de.metas.connecttransport.send.CTDirection;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.util.Services;
@@ -17,6 +16,7 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -34,6 +34,9 @@ import java.util.regex.Pattern;
  * ({@link CTPodAttachments}).</li>
  * <li>The proof of delivery is linked to the shipments of the stop as well ({@link CTShipmentAttachmentService}), so a PDF that arrives after its result
  * was applied, or a new PDF of a stop finished again, reaches the shipment.</li>
+ * <li>A return pickup stop ({@code -P-} key): the customer-side PDF ({@code A_}) is the confirmation of the pickup, attached as its proof to the stop's
+ * return pickups under the lock of their run; no result waits for it and it is linked to no shipment. The depot-side PDF is ignored without an issue; a
+ * key without a return pickup is written to {@code AD_Issue}.</li>
  * </ul>
  */
 @Service
@@ -130,9 +133,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 			return;
 		}
 		trxManager.runInNewTrx(() -> {
-			final List<I_M_ReturnPickup> pickups = runLock.readUnderRunLocksOfRuns(
-					() -> returnPickupRepository.getByStopKey(keyParts.getRunDate(), stopKey),
-					read -> read.stream().map(CTRun::ofReturnPickupOrNull).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
+			final List<I_M_ReturnPickup> pickups = runLock.readPickupsUnderRunLocks(() -> returnPickupRepository.getByStopKey(keyParts.getRunDate(), stopKey));
 			if (pickups.isEmpty())
 			{
 				issueReporter.report(CTPodAttacherImpl.class, "confirmation " + fileName + " for stop " + stopKey + " has no return pickup");

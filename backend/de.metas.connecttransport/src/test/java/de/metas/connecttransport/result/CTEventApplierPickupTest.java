@@ -1,16 +1,13 @@
 package de.metas.connecttransport.result;
 
-import de.metas.connecttransport.CTRunTourTestHelper;
-import de.metas.connecttransport.send.CTRun;
-import de.metas.tourplanning.model.I_M_Tour;
-import de.metas.tourplanning.model.I_M_Tour_Instance;
-import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.pickup.ReturnPickupId;
 import de.metas.connecttransport.pickup.ReturnPickupRepository;
 import de.metas.connecttransport.pickup.ReturnPickupStatus;
 import de.metas.connecttransport.reentry.CTReEntryService;
@@ -22,6 +19,7 @@ import de.metas.connecttransport.send.CTItemRef;
 import de.metas.connecttransport.send.CTMasterDataLoader;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTPickupSelector;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTRunTours;
 import de.metas.connecttransport.send.CTSendRepository;
@@ -33,6 +31,9 @@ import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.warehouse.WarehouseId;
@@ -86,7 +87,7 @@ public class CTEventApplierPickupTest
 		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), planningRepository));
 		notifier = Mockito.mock(CTNotifier.class);
-		returnPickupRepository = new ReturnPickupRepository();
+		returnPickupRepository = Mockito.spy(new ReturnPickupRepository());
 		final AttachmentEntryService attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
 		applier = new CTEventApplierImpl(
@@ -348,6 +349,34 @@ public class CTEventApplierPickupTest
 
 		assertThat(issues()).isEqualTo(1);
 		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).contains(KEY).contains("return pickup");
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	/**
+	 * A send of a later-delivering run took the pickup over (it holds only its own run's lock) and committed while the result waited for the row: the
+	 * pickup is read again under its row lock and is no longer under the key; the send's state stays.
+	 */
+	@Test
+	public void pickupTakenOverByLaterRunMeanwhile_notOverwritten()
+	{
+		final I_M_ReturnPickup pickup = sentPickup();
+		final String laterKey = "20261202-N-" + LOCATION + "-P-0-12345";
+		Mockito.doAnswer(invocation -> {
+			final I_M_ReturnPickup stored = returnPickupRepository.getById(ReturnPickupId.ofRepoId(pickup.getM_ReturnPickup_ID()));
+			stored.setCT_StopKey(laterKey);
+			stored.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
+			stored.setCT_DeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(2)));
+			saveRecord(stored);
+			return invocation.callRealMethod();
+		}).when(returnPickupRepository).getByStopKeyForUpdate(ArgumentMatchers.any(), ArgumentMatchers.any());
+
+		applier.apply(event("order_cancelled", "A", "1110", T_EVENT));
+
+		refresh(pickup);
+		assertThat(pickup.getReturnPickupStatus()).isEqualTo(ReturnPickupStatus.SENT.getCode());
+		assertThat(pickup.getCT_StopKey()).isEqualTo(laterKey);
+		assertThat(TimeUtil.asLocalDate(pickup.getCT_RunDate())).isEqualTo(RUN_DATE.plusDays(1));
+		assertThat(pickup.getCT_ResultCode()).isZero();
 		Mockito.verifyZeroInteractions(notifier);
 	}
 

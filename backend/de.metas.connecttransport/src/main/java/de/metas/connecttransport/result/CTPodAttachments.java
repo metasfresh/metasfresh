@@ -23,12 +23,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The proof-of-delivery PDFs and delivery notes of a stop, as attachments of the stop's delivery plannings (and, through {@link CTShipmentAttachmentService}, of its shipments). An entry is tagged {@value #TAG_STOP} (the stop key, upper case),
+ * The proof-of-delivery PDFs and delivery notes of a stop, as attachments of the stop's delivery plannings (and, through {@link CTShipmentAttachmentService}, of its shipments),
+ * or of its return pickups (the confirmation of the pickup). An entry is tagged {@value #TAG_STOP} (the stop key, upper case),
  * {@value #TAG_DOC}={@value #DOC_POD} (the document of the customer-side stop) or {@value #DOC_DEPOT_POC} (the confirmation of the depot leg, which is no
  * proof of delivery and never counts as one) or {@value #DOC_NOTE} (the delivery note of a result), {@value #TAG_FILE} (the file name) and {@value #TAG_SHA256} (the content), so a file that arrives twice is recognised by its content, not by its name: a
  * stop finished again gets a new PDF under the same name, which is added next to the old one.
  * <p>
- * Callers hold the lock of the run of the plannings ({@link de.metas.connecttransport.send.CTRunLock}).
+ * Callers hold the lock of the run of the plannings or pickups ({@link de.metas.connecttransport.send.CTRunLock}).
  */
 @Component
 @RequiredArgsConstructor
@@ -59,7 +60,7 @@ public class CTPodAttachments
 	 *
 	 * @return false if all records had it already
 	 */
-	public boolean attach(@NonNull final Collection<?> plannings, @NonNull final StopDocument document)
+	public boolean attach(@NonNull final Collection<?> records, @NonNull final StopDocument document)
 	{
 		final String stopKey = document.getStopKey();
 		final String fileName = document.getFileName();
@@ -67,12 +68,12 @@ public class CTPodAttachments
 		final String docKind = document.getDocKind();
 		final String sha256 = sha256Of(content);
 
-		// one attachment query per planning: the attachment API queries one record at a time, and a stop has 1-3 plannings
+		// one attachment query per record: the attachment API queries one record at a time, and a stop has a few plannings or pickups
 		final ImmutableList.Builder<Object> withoutPdf = ImmutableList.builder();
 		AttachmentEntry existingEntry = null;
-		for (final Object planning : plannings)
+		for (final Object record : records)
 		{
-			final AttachmentEntry entry = getEntries(planning, docKind).stream()
+			final AttachmentEntry entry = getEntries(record, docKind).stream()
 					.filter(candidate -> sha256.equals(candidate.getTags().getTagValueOrNull(TAG_SHA256)))
 					.findFirst()
 					.orElse(null);
@@ -82,7 +83,7 @@ public class CTPodAttachments
 			}
 			else
 			{
-				withoutPdf.add(planning);
+				withoutPdf.add(record);
 			}
 		}
 
@@ -109,7 +110,7 @@ public class CTPodAttachments
 		return true;
 	}
 
-	/** A PDF of a stop: the proof of delivery ({@link #DOC_POD}) or the confirmation of the depot leg ({@link #DOC_DEPOT_POC}) */
+	/** A PDF of a stop: the proof of delivery or the confirmation of a pickup ({@link #DOC_POD}), or the confirmation of the depot leg ({@link #DOC_DEPOT_POC}) */
 	@Value
 	@Builder
 	public static class StopDocument

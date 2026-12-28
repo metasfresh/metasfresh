@@ -3,6 +3,7 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSortedSet;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_M_ReturnPickup;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import lombok.NonNull;
@@ -97,6 +98,15 @@ public class CTRunLock
 			toLock.forEach(this::lockById);
 			lockedTourInstanceIds.addAll(toLock);
 		}
+	}
+
+	/** @return the return pickups the reader reads, read under the lock of their run (the run they are keyed to): see {@link #readUnderRunLocksOfRuns} */
+	public List<I_M_ReturnPickup> readPickupsUnderRunLocks(@NonNull final Supplier<List<I_M_ReturnPickup>> reader)
+	{
+		return readUnderRunLocksOfRuns(reader, pickups -> pickups.stream()
+				.map(CTRun::ofReturnPickupOrNull)
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet()));
 	}
 
 	/** @return the plannings of the stop ({@link CTDeliveryPlanningRepository#getByStopKey}), read under the lock of their run: see {@link #readUnderRunLocks} */

@@ -381,9 +381,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	{
 		// the lock of the run is held until the end of the transaction: no send, cancel or goods receipt of that run changes the pickups meanwhile.
 		// A send of a later-delivering run may still take a pickup over: the pickups are read again under their row lock, by key, so one taken over drops out.
-		runLock.readUnderRunLocksOfRuns(
-				() -> returnPickupRepository.getByStopKey(keyParts.getRunDate(), stopKey),
-				read -> read.stream().map(CTRun::ofReturnPickupOrNull).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
+		runLock.readPickupsUnderRunLocks(() -> returnPickupRepository.getByStopKey(keyParts.getRunDate(), stopKey));
 		final List<I_M_ReturnPickup> pickups = returnPickupRepository.getByStopKeyForUpdate(keyParts.getRunDate(), stopKey);
 		if (pickups.isEmpty())
 		{
