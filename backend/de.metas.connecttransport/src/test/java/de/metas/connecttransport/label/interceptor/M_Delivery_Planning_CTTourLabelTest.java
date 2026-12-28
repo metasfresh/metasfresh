@@ -48,6 +48,7 @@ public class M_Delivery_Planning_CTTourLabelTest
 	public void planningLeavingItsTour_labelsDueAgain()
 	{
 		final I_M_Delivery_Planning planning = planning();
+		planning.setCT_StopKey("20270118-N-0001");
 		planning.setCT_Tour_ID(4711);
 		saveRecord(planning);
 		final I_CT_TourLabel label = label(planning, 1);
@@ -64,11 +65,27 @@ public class M_Delivery_Planning_CTTourLabelTest
 		assertThat(label.getDocumentNo()).isEqualTo("T" + planning.getM_Delivery_Planning_ID() + "-1");
 	}
 
+	/** the planning leaves its run before its labels were printed (labels created at a job start): those labels are removed */
+	@Test
+	public void planningLeavingItsRun_neverPrintedLabelsRemoved()
+	{
+		final I_M_Delivery_Planning planning = planning();
+		planning.setCT_StopKey("20270118-N-0001");
+		saveRecord(planning);
+		label(planning, 1);
+
+		planning.setCT_StopKey(null);
+		saveRecord(planning);
+
+		assertThat(labelsOf(planning)).isZero();
+	}
+
 	/** a move to another tour keeps the labels printed: the dispatcher gets the "labels outdated" notice instead */
 	@Test
 	public void planningMovedToAnotherTour_labelsStayPrinted()
 	{
 		final I_M_Delivery_Planning planning = planning();
+		planning.setCT_StopKey("20270118-N-0001");
 		planning.setCT_Tour_ID(4711);
 		saveRecord(planning);
 		final I_CT_TourLabel label = label(planning, 1);
@@ -99,6 +116,7 @@ public class M_Delivery_Planning_CTTourLabelTest
 		label.setC_OrderLine_ID(planning.getC_OrderLine_ID());
 		label.setCT_PieceNo(pieceNo);
 		label.setDocumentNo("T" + planning.getM_Delivery_Planning_ID() + "-" + pieceNo);
+		label.setCT_PrintCount(0); // the column default
 		saveRecord(label);
 		return label;
 	}

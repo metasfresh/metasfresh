@@ -167,7 +167,7 @@ public class CTTourLabelServiceTest
 	@Test
 	public void stopMovedDuringThePrint_labelStaysDue_andOutdatedNotice()
 	{
-		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "1", null);
+		final I_M_Delivery_Planning planning1 = testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
 		Mockito.doAnswer(invocation -> {
 			assign(planning1, tour, 5); // a tour_assigned committed while the label was rendered
 			return null;
@@ -176,7 +176,19 @@ public class CTTourLabelServiceTest
 		service.onPickingStarted(scheduleIds(planning1));
 
 		assertThat(allLabels()).allSatisfy(label -> assertThat(label.getCT_LastPrintedAt()).isNull());
-		Mockito.verify(notifier).notifyLabelsOutdated("SO-1", "T-4711", 50);
+		Mockito.verify(notifier, Mockito.times(1)).notifyLabelsOutdated("SO-1", "T-4711", 50);
+	}
+
+	/** a rejected reprint (label number of another order) creates no labels that a later assignment would print */
+	@Test
+	public void reprintWithAWrongLabelNumber_createsNoLabels()
+	{
+		testData.planning(order1, 10, STOP_KEY, tour, 2, "P-100", "Winterreifen", "2", null);
+
+		assertThatThrownBy(() -> service.reprintOrder(OrderId.ofRepoId(order1.getC_Order_ID()), "T999"))
+				.hasMessageContaining(CTTourLabelService.MSG_LabelNotOfOrder.toAD_Message());
+
+		assertThat(allLabels()).isEmpty();
 	}
 
 	/** a label printed before a later one fails stays printed, with its label ID; the next print prints only the rest */

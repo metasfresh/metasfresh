@@ -64,6 +64,7 @@ public class CTTourLabelRepository
 		label.setC_OrderLine_ID(planning.getC_OrderLine_ID());
 		label.setCT_PieceNo(pieceNo);
 		label.setDocumentNo(labelId);
+		label.setCT_PrintCount(0);
 		saveRecord(label);
 		return label;
 	}
@@ -83,6 +84,16 @@ public class CTTourLabelRepository
 				.updateDirectly()
 				.addSetColumnValue(I_CT_TourLabel.COLUMNNAME_CT_LastPrintedAt, null)
 				.execute();
+	}
+
+	/** Deletes the labels of the planning that were never printed (in the planning's transaction). */
+	public void deleteNeverPrinted(@NonNull final I_M_Delivery_Planning planning)
+	{
+		queryBL.createQueryBuilder(I_CT_TourLabel.class, planning)
+				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_M_Delivery_Planning_ID, planning.getM_Delivery_Planning_ID())
+				.addEqualsFilter(I_CT_TourLabel.COLUMNNAME_CT_PrintCount, 0)
+				.create()
+				.deleteDirectly();
 	}
 
 	/** Deletes the tour labels of the given planning, in the planning's transaction. */

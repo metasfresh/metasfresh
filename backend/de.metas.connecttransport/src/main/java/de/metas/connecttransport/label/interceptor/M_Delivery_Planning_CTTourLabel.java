@@ -28,16 +28,18 @@ public class M_Delivery_Planning_CTTourLabel
 	}
 
 	/**
-	 * The planning left its tour (re-entry, a send that drops it or keys it for another run): its stop in a later run is a new stop, so its printed
-	 * labels are due again and print with their label IDs when that stop is assigned and picked. A move to another tour keeps them printed (the
+	 * The planning left its tour or its run (re-entry, a send that drops it or keys it for another run): its stop in a later run is a new stop. Its
+	 * printed labels are due again and print with their label IDs when that stop is assigned and picked; labels never printed (created at a job start
+	 * before the assignment) are removed, a picking of the new stop creates them again. A move to another tour keeps the labels printed (the
 	 * dispatcher gets the "labels outdated" notice).
 	 */
-	@ModelChange(timings = ModelValidator.TYPE_AFTER_CHANGE, ifColumnsChanged = I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)
-	public void onLeavingTour(@NonNull final I_M_Delivery_Planning planning)
+	@ModelChange(timings = ModelValidator.TYPE_AFTER_CHANGE, ifColumnsChanged = { I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, I_M_Delivery_Planning.COLUMNNAME_CT_StopKey })
+	public void onLeavingTourOrRun(@NonNull final I_M_Delivery_Planning planning)
 	{
-		if (planning.getCT_Tour_ID() <= 0)
+		if (planning.getCT_Tour_ID() <= 0 || planning.getCT_StopKey() == null)
 		{
 			labelRepository.markDueAgain(planning);
+			labelRepository.deleteNeverPrinted(planning);
 		}
 	}
 }
