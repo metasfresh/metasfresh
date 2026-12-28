@@ -37,6 +37,8 @@ import de.metas.frontend_testing.masterdata.sysconfig.PreviousSysconfigsCollecto
 import de.metas.frontend_testing.masterdata.sysconfig.RestoreSysconfigsCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.SysconfigCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.SystemSysconfigCommand;
+import de.metas.frontend_testing.process.JsonRunProcessRequest;
+import de.metas.frontend_testing.process.RunProcessCommand;
 import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsRequest;
 import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsResponse;
 import de.metas.frontend_testing.wfnode.SetWFNodeFlagsCommand;
@@ -290,6 +292,18 @@ public class FrontendTestingRestController
 				.todayNoon(today.atTime(12, 0).atZone(zoneId).toInstant().toString())
 				.tomorrowNoon(today.plusDays(1).atTime(12, 0).atZone(zoneId).toInstant().toString())
 				.build();
+	}
+
+	@PostMapping("runProcess")
+	public void runProcess(@RequestBody @NonNull final JsonRunProcessRequest request)
+	{
+		callInContext(() -> {
+			RunProcessCommand.builder()
+					.request(request)
+					.build()
+					.execute();
+			return null;
+		});
 	}
 
 	@PostMapping("wfNode/flags")

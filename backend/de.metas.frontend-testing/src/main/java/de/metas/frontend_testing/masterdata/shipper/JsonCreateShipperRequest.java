@@ -14,6 +14,12 @@ public class JsonCreateShipperRequest
 	@Nullable String name;
 	@Nullable String gateway;
 
+	/**
+	 * {@code M_Shipper.ShipperGateway}, e.g. {@code connecttransport}. Empty: the shipper has no gateway (the carrier advise is synthesised
+	 * locally, see {@link CreateShipperCommand}).
+	 */
+	@Nullable String shipperGateway;
+
 	// When true, M_Shipper.IsApiCarrierAdvise='Y'. Governs the picking-side advise button and
 	// consistency checks; the local carrier-advise resolution (synthesis from shipper name) is
 	// driven by the absence of a gateway, not by this flag.
