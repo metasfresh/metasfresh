@@ -9,7 +9,7 @@
 -- Field captions "Lieferposition" / "Shipment line" (element 572945) and "Lieferadresse" / "Delivery address" (element 1000298) via AD_Name_ID.
 -- The customer return created from a pickup lists the pickup among its related documents (Return_InOut_ID zoom target).
 -- Grid: partner, ship-to, product, qty, UOM, status, CT run date, CT tour type, organisation. No tab where clause, no default filter value.
--- Filters: status (quick filter), partner. Default sort: newest first (created descending); the status is filtered, not sorted.
+-- Filters: status and partner (standard filter). Default sort: newest first (created descending); the status is filtered, not sorted.
 -- Lookups: ship-to = active ship-to (or handover) locations of the partner (existing AD_Val_Rule 167 "C_BPartner_Loc Ship To");
 -- original shipment line = lines of completed customer shipments of the partner (new AD_Val_Rule 540818).
 -- Menu: folder 1000016 (Logistik), after menu 542377 "Connect-Transport wartende Ergebnisse" (5841970).
@@ -82,7 +82,7 @@ DELETE FROM AD_Element_Link WHERE AD_Tab_ID = 549673
 /* DDL */ select AD_Element_Link_Create_Missing_Tab(549673)
 ;
 -- ============================================================================
--- AD_Field (SortNo: created descending; status is a quick filter without default value)
+-- AD_Field (SortNo: created descending; status is a filter field without default value)
 -- ============================================================================
 -- Geschäftspartner
 INSERT INTO AD_Field (AD_Client_ID, AD_Column_ID, AD_Field_ID, AD_Org_ID, AD_Tab_ID, Created, CreatedBy, DisplayLength, EntityType, IsActive, IsDisplayed, IsDisplayedGrid, IsEncrypted, IsFieldOnly, IsHeading, IsReadOnly, IsSameLine, Name, Updated, UpdatedBy, AD_Name_ID, SortNo, IsFilterField, FilterOperator)
