@@ -1649,8 +1649,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
   _Given an order for an address with street and city but without postcode, and an order for an address with postcode, both for today's Nachttour
   _When the final send runs
   _Then both stops are in the upload file, and the dispatcher gets a warning that names the address without postcode and its order, not the other one (no AD_Issue: nothing failed)
-    # the dispatcher role: System Administrator, a role of the user metasfresh
-    Given temporarily set sys config int value 0 for sys config 'de.metas.connecttransport.NotifyRoleId'
+    # the dispatcher role: WebUI, a role of the user metasfresh, contains the notification group Connect-Transport
+    Given CT: the users of the role "WebUI" are notified of problems
     And metasfresh contains C_BPartner_Locations:
       | Identifier       | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1            | City   |
       | noPostalLocation | customer                 | 4000000000035 | false               | false               | Postfreie Strasse 7 | Ortlos |

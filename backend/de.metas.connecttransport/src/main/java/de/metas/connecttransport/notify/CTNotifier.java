@@ -15,12 +15,11 @@ import de.metas.connecttransport.send.upload.CTLateAnswer;
 import de.metas.connecttransport.send.upload.CTUploadOutcome;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
+import de.metas.notification.NotificationGroupName;
+import de.metas.notification.Recipient;
 import de.metas.notification.UserNotificationRequest;
 import de.metas.notification.UserNotificationRequest.TargetRecordAction;
 import de.metas.notification.impl.NotificationSeverity;
-import de.metas.security.IRoleDAO;
-import de.metas.security.RoleId;
-import de.metas.user.UserId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
@@ -28,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.With;
 import lombok.extern.slf4j.Slf4j;
-import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
@@ -38,14 +36,13 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 /**
  * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
- * ({@code AD_Message}) to every user of the role named by sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the
- * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller. A refused run
+ * ({@code AD_Message}) in the notification group {@code de.metas.connecttransport}, to the users of every role that contains the group
+ * (each user can unsubscribe or switch to e-mail in their own notification settings). When no role contains it, or its roles have no users,
+ * nobody is notified and only the {@code AD_Issue} remains; a notification problem never propagates to the caller. A refused run
  * is reported only once per run and slot ({@link #notifyRunDeliveryDateTaken}).
  * <p>
  * What was already notified is remembered per server, in memory, for a limited time each (accepted limit: a restart forgets it, so a notice can
@@ -56,7 +53,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CTNotifier
 {
-	public static final String SYSCONFIG_NotifyRoleId = "de.metas.connecttransport.NotifyRoleId";
+	public static final NotificationGroupName NOTIFICATION_GROUP_NAME = NotificationGroupName.of("de.metas.connecttransport");
 
 	public static final AdMessageKey MSG_UploadFailed = AdMessageKey.of("de.metas.connecttransport.UploadFailed");
 	public static final AdMessageKey MSG_UploadRejected = AdMessageKey.of("de.metas.connecttransport.UploadRejected");
@@ -102,8 +99,6 @@ public class CTNotifier
 
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
 	@NonNull private final CTIssueReporter issueReporter;
-	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
-	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	/** The retried rejections already noticed */
 	private final Map<RetriedRejectionKey, Boolean> noticedRetriedRejections = newMemory(NOTICE_MEMORY);
@@ -279,7 +274,7 @@ public class CTNotifier
 	{
 		final String run = CTRun.ofSend(send).describe();
 		log.info("Connect-Transport final send {} of run {} was imported", send.getDocumentNo(), run);
-		notifyRoleUsers("final send of run " + run + " imported",
+		notifyGroup("final send of run " + run + " imported",
 				userNotice(MSG_FinalImported, run)
 						.withSeverity(NotificationSeverity.Notice)
 						.withTarget(targetOf(send)));
@@ -372,7 +367,7 @@ public class CTNotifier
 	{
 		final String text = "Connect-Transport run " + describe(run) + ": addresses without postcode are sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses);
 		log.info(text);
-		notifyRoleUsers(text, userNotice(MSG_PostalMissing, describe(run), String.join("; ", addresses)).withSeverity(NotificationSeverity.Warning));
+		notifyGroup(text, userNotice(MSG_PostalMissing, describe(run), String.join("; ", addresses)).withSeverity(NotificationSeverity.Warning));
 	}
 
 	/**
@@ -401,7 +396,7 @@ public class CTNotifier
 	{
 		final String orders = String.join("; ", orderLines);
 		log.info("Connect-Transport: not delivered, planned again: {}", orders);
-		notifyRoleUsers("orders not delivered, planned again: " + orders,
+		notifyGroup("orders not delivered, planned again: " + orders,
 				userNotice(MSG_OrdersNotDelivered, orders)
 						.withSeverity(NotificationSeverity.Warning));
 	}
@@ -470,7 +465,7 @@ public class CTNotifier
 	private void report(@NonNull final String issueText, @NonNull final UserNotice notice)
 	{
 		logAndCreateIssue(issueText);
-		notifyRoleUsers(issueText, notice);
+		notifyGroup(issueText, notice);
 	}
 
 	private void logAndCreateIssue(@NonNull final String issueText)
@@ -484,40 +479,24 @@ public class CTNotifier
 		issueReporter.createIssue(CTNotifier.class, text);
 	}
 
-	private void notifyRoleUsers(@NonNull final String text, @NonNull final UserNotice notice)
+	private void notifyGroup(@NonNull final String text, @NonNull final UserNotice notice)
 	{
 		try
 		{
-			final RoleId roleId = RoleId.ofRepoIdOrNull(sysConfigBL.getIntValue(SYSCONFIG_NotifyRoleId, -1));
-			if (roleId == null)
-			{
-				log.warn("Sysconfig {} is not set: nobody is notified about: {}", SYSCONFIG_NotifyRoleId, text);
-				return;
-			}
-
-			final Set<UserId> userIds = roleDAO.retrieveUserIdsForRoleId(roleId);
-			if (userIds.isEmpty())
-			{
-				log.warn("Role {} (sysconfig {}) has no users: nobody is notified about: {}", roleId, SYSCONFIG_NotifyRoleId, text);
-				return;
-			}
-
-			final List<UserNotificationRequest> requests = userIds.stream()
-					.map(userId -> UserNotificationRequest.builder()
-							.recipientUserId(userId)
-							.subjectPlain("Connect-Transport") // product name, the same in every language
-							.contentADMessage(notice.getMessage())
-							.contentADMessageParams(notice.getParams())
-							.severity(notice.getSeverity())
-							.important(true)
-							.targetAction(notice.getTarget())
-							.build())
-					.collect(Collectors.toList());
-			notificationBL.sendAfterCommit(requests);
+			notificationBL.sendAfterCommit(UserNotificationRequest.builder()
+					.notificationGroupName(NOTIFICATION_GROUP_NAME)
+					.recipient(Recipient.allRolesContainingGroup(NOTIFICATION_GROUP_NAME))
+					.subjectPlain("Connect-Transport") // product name, the same in every language
+					.contentADMessage(notice.getMessage())
+					.contentADMessageParams(notice.getParams())
+					.severity(notice.getSeverity())
+					.important(true)
+					.targetAction(notice.getTarget())
+					.build());
 		}
 		catch (final Exception ex)
 		{
-			log.warn("Failed notifying the role users about: {}", text, ex);
+			log.warn("Failed notifying the Connect-Transport notification group about: {}", text, ex);
 		}
 	}
 
@@ -532,7 +511,7 @@ public class CTNotifier
 		return TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID());
 	}
 
-	/** What the role users get: the translated text, its severity and the record it opens */
+	/** What the group's users get: the translated text, its severity and the record it opens */
 	@Value
 	private static class UserNotice
 	{

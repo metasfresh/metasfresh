@@ -24,7 +24,6 @@ import de.metas.cucumber.stepdefs.note.AD_Note_StepDef;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.shipment.M_InOut_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.M_ShipmentSchedule_StepDefData;
-import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.JsonObjectMapperHolder;
@@ -46,9 +45,11 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.service.ClientId;
-import org.adempiere.service.ISysConfigBL;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.I_AD_NotificationGroup;
 import org.compiere.model.I_AD_Role;
+import org.compiere.model.I_AD_Role_NotificationGroup;
+import org.compiere.model.X_AD_Role_NotificationGroup;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.SpringContextHolder;
@@ -118,7 +119,6 @@ public class CT_Result_StepDef
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
-	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	@NonNull private final M_ShipmentSchedule_StepDefData shipmentScheduleTable;
 	@NonNull private final M_Delivery_Planning_StepDefData deliveryPlanningTable;
@@ -293,7 +293,8 @@ public class CT_Result_StepDef
 	}
 
 	/**
-	 * Makes the dispatcher notifications of Connect-Transport reach the users of the role (sysconfig {@code de.metas.connecttransport.NotifyRoleId}); the sysconfig is emptied again after the scenario.
+	 * Makes the dispatcher notifications of Connect-Transport reach the users of the role: the role becomes the only one that contains the notification group
+	 * {@code de.metas.connecttransport} (whatever earlier runs left behind), notified by internal message; after the scenario no role contains it again.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -306,7 +307,12 @@ public class CT_Result_StepDef
 	{
 		final I_AD_Role role = queryBL.createQueryBuilder(I_AD_Role.class).addEqualsFilter(I_AD_Role.COLUMNNAME_Name, roleName).create().firstOnly(I_AD_Role.class);
 		assertThat(role).as("role %s", roleName).isNotNull();
-		sysConfigBL.setValue(CTNotifier.SYSCONFIG_NotifyRoleId, String.valueOf(role.getAD_Role_ID()), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		deleteNotificationGroupSubscriptions();
+		final I_AD_Role_NotificationGroup roleGroup = InterfaceWrapperHelper.newInstance(I_AD_Role_NotificationGroup.class);
+		roleGroup.setAD_Role_ID(role.getAD_Role_ID());
+		roleGroup.setAD_NotificationGroup_ID(getNotificationGroup().getAD_NotificationGroup_ID());
+		roleGroup.setNotificationType(X_AD_Role_NotificationGroup.NOTIFICATIONTYPE_Notice);
+		InterfaceWrapperHelper.saveRecord(roleGroup);
 		isNotifyRoleSet = true;
 		noteIdBaseline = noteStepDef.getMaxNoteId();
 	}
@@ -316,9 +322,25 @@ public class CT_Result_StepDef
 	{
 		if (isNotifyRoleSet)
 		{
-			sysConfigBL.setValue(CTNotifier.SYSCONFIG_NotifyRoleId, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+			deleteNotificationGroupSubscriptions();
 			isNotifyRoleSet = false;
 		}
+	}
+
+	private I_AD_NotificationGroup getNotificationGroup()
+	{
+		return queryBL.createQueryBuilder(I_AD_NotificationGroup.class)
+				.addEqualsFilter(I_AD_NotificationGroup.COLUMNNAME_InternalName, CTNotifier.NOTIFICATION_GROUP_NAME.getValueAsString())
+				.create()
+				.firstOnlyNotNull(I_AD_NotificationGroup.class);
+	}
+
+	private void deleteNotificationGroupSubscriptions()
+	{
+		queryBL.createQueryBuilder(I_AD_Role_NotificationGroup.class)
+				.addEqualsFilter(I_AD_Role_NotificationGroup.COLUMNNAME_AD_NotificationGroup_ID, getNotificationGroup().getAD_NotificationGroup_ID())
+				.create()
+				.delete();
 	}
 
 	/**

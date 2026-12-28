@@ -1218,8 +1218,8 @@ public class CT_Send_StepDef
 	/**
 	 * Waits up to 30 s until the given number of user notices of the user {@code metasfresh} ({@code AD_Note} rows created during this scenario)
 	 * with the given message, severity and a parameter containing the given text exist, then asserts that exactly that many exist. Notices are
-	 * sent after commit, to every user of the role in sysconfig {@code de.metas.connecttransport.NotifyRoleId} (set it with
-	 * {@code temporarily set sys config int value ...} to a role of {@code metasfresh}). {@code {order:<identifier>}} in the text stands for the
+	 * sent after commit, to the users of every role that contains the notification group {@code de.metas.connecttransport} (subscribe a role of
+	 * {@code metasfresh} with {@code CT: the users of the role "WebUI" are notified of problems}). {@code {order:<identifier>}} in the text stands for the
 	 * document number of that order.
 	 *
 	 * @cucumber.stepdef
