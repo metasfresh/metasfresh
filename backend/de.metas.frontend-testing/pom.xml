@@ -43,6 +43,13 @@
 		</dependency>
 
 		<dependency>
+			<!-- the delivery plannings of the sales orders of a Connect-Transport tour (ctTours) -->
+			<groupId>de.metas.deliveryplanning</groupId>
+			<artifactId>de.metas.deliveryplanning.base</artifactId>
+			<version>10.0.0</version>
+		</dependency>
+
+		<dependency>
 			<!-- C_Printing_Queue of a printed label (HU expectation printingQueueCount) -->
 			<groupId>de.metas.printing</groupId>
 			<artifactId>de.metas.printing.base</artifactId>
