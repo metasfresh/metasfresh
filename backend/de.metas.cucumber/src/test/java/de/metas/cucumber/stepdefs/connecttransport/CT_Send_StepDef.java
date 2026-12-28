@@ -184,7 +184,7 @@ public class CT_Send_StepDef
 	 * Removes the Connect-Transport state of earlier scenarios (this feature on a re-run, or a failed run), so that the selection of a run
 	 * only sees the records of this scenario: every Connect-Transport shipper loses its gateway, the tours lose their tour type,
 	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Send_Planning} and {@code CT_Send} rows are deleted and
-	 * the scripted-export config and drop-off permission sysconfigs are emptied. Put it at the start of the {@code Background}.
+	 * the scripted-export config, drop-off permission and test e-mail override sysconfigs are emptied. Put it at the start of the {@code Background}.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -235,6 +235,7 @@ public class CT_Send_StepDef
 
 		sysConfigBL.setValue(SYSCONFIG_ScriptedExportConfigId, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_DropOffPermissionText, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_TestEmailOverride, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Night, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Day, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		issueIdBaseline = queryBL.createQueryBuilder(I_AD_Issue.class).create().maxInt(I_AD_Issue.COLUMNNAME_AD_Issue_ID);
