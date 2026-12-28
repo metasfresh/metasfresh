@@ -5,6 +5,8 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.lock.CTLockService;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTShippingTypeFilter;
+import de.metas.connecttransport.send.CTSqlCondition;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.i18n.IMsgBL;
 import de.metas.i18n.TranslatableStrings;
@@ -14,9 +16,11 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.shipping.TransportDirection;
 import de.metas.util.Services;
+import lombok.NonNull;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.X_M_Delivery_Planning;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,7 +79,20 @@ public class CTPickingReleaseServiceTest
 		service = new CTPickingReleaseService(
 				new CTPlanningEnsurer(deliveryPlanningService, planningRepository),
 				planningRepository,
-				shipmentScheduleId -> ctScheduleIds.contains(shipmentScheduleId),
+				new CTShippingTypeFilter()
+				{
+					@Override
+					public boolean isCTShippingType(@NonNull final ShipmentScheduleId shipmentScheduleId)
+					{
+						return ctScheduleIds.contains(shipmentScheduleId);
+					}
+
+					@Override
+					public CTSqlCondition toSqlCondition(@NonNull final String shipmentScheduleAlias)
+					{
+						throw new AssertionError("the release decides in Java");
+					}
+				},
 				commentsRepository);
 
 		order = newInstance(I_C_Order.class);
@@ -141,6 +158,39 @@ public class CTPickingReleaseServiceTest
 		assertThat(otherShipperPlanning.getCT_PickingReleasedAt()).isNull();
 		Mockito.verify(commentsRepository, Mockito.never()).createCommentEntry(any(), any());
 		assertThat(service.hasOpenCTSchedule(OrderId.ofRepoId(order.getC_Order_ID()))).isFalse();
+	}
+
+	/** Connect-Transport reported the stop delivered: the gate never opens for it, so the release leaves it out and refuses if nothing else is left. */
+	@Test
+	public void deliveredStop_isNotReleased_orderWithOnlyDeliveredStops_isRefused_nothingChanged()
+	{
+		final I_M_Delivery_Planning delivered = newPlanning(newSchedule(true, false));
+		delivered.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(delivered);
+
+		assertThatThrownBy(() -> service.releaseForPicking(OrderId.ofRepoId(order.getC_Order_ID()), "note"))
+				.hasMessageContaining(CTPickingReleaseService.MSG_DeliveredNotReleasable.toAD_Message());
+
+		refresh(delivered);
+		assertThat(delivered.getCT_PickingReleasedAt()).isNull();
+		Mockito.verify(commentsRepository, Mockito.never()).createCommentEntry(any(), any());
+	}
+
+	@Test
+	public void deliveredStop_isLeftOut_theOtherStopsOfTheOrderAreReleased()
+	{
+		final I_M_Delivery_Planning delivered = newPlanning(newSchedule(true, false));
+		delivered.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(delivered);
+		final I_M_Delivery_Planning open = newPlanning(newSchedule(true, false));
+
+		service.releaseForPicking(OrderId.ofRepoId(order.getC_Order_ID()), "note");
+
+		refresh(delivered);
+		refresh(open);
+		assertThat(delivered.getCT_PickingReleasedAt()).isNull();
+		assertThat(open.getCT_PickingReleasedAt()).isEqualTo(Timestamp.from(NOW.toInstant()));
+		Mockito.verify(commentsRepository, Mockito.times(1)).createCommentEntry(any(), any());
 	}
 
 	private I_M_ShipmentSchedule newSchedule(final boolean isCT, final boolean isProcessed)
