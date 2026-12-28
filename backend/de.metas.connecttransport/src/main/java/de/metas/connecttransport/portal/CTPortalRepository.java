@@ -2,6 +2,10 @@ package de.metas.connecttransport.portal;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ImmutableSetMultimap;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -9,6 +13,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.compiere.model.I_C_Order;
+import org.compiere.model.X_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
@@ -21,8 +26,9 @@ import java.util.Objects;
 /**
  * What the portal lookup reads: the sales orders of the logged-in client and their outgoing delivery plannings. Read only.
  * <p>
- * Repository Tables: C_Order (read), M_Delivery_Planning (read)
- * Repository Cluster: CTPortalRepository, CTDeliveryPlanningRepository, OrderDAO
+ * Repository Tables: C_Order (read), M_Delivery_Planning (read), CT_Send_Planning (read), CT_Send (sub-query filter only)
+ * Repository Cluster: CTPortalRepository, CTDeliveryPlanningRepository, CTSendRepository, OrderDAO
+ * (read only and filtered on the client of the API user, which {@link CTDeliveryPlanningRepository} does not do)
  */
 @Repository
 public class CTPortalRepository
@@ -66,6 +72,7 @@ public class CTPortalRepository
 				.addOnlyActiveRecordsFilter()
 				.addOnlyContextClient()
 				.addEqualsFilter(I_C_Order.COLUMNNAME_IsSOTrx, true)
+				.addInArrayFilter(I_C_Order.COLUMNNAME_DocStatus, X_C_Order.DOCSTATUS_Completed, X_C_Order.DOCSTATUS_Closed)
 				.orderBy(I_C_Order.COLUMNNAME_C_Order_ID);
 	}
 
@@ -96,6 +103,65 @@ public class CTPortalRepository
 				.addOnlyContextClient()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the stop keys under which the plannings went out in a final send, per planning (a planning that re-entered has left the key) */
+	@NonNull
+	public ImmutableSetMultimap<DeliveryPlanningId, String> getFinallySentStopKeys(@NonNull final Collection<DeliveryPlanningId> planningIds)
+	{
+		if (planningIds.isEmpty())
+		{
+			return ImmutableSetMultimap.of();
+		}
+		return queryFinallySent()
+				.addInArrayFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, planningIds)
+				.create()
+				.stream()
+				.filter(row -> row.getCT_StopKey() != null)
+				.collect(ImmutableSetMultimap.toImmutableSetMultimap(
+						row -> DeliveryPlanningId.ofRepoId(row.getM_Delivery_Planning_ID()),
+						row -> row.getCT_StopKey().trim()));
+	}
+
+	/** @return the plannings that went out under the stop key (case-insensitive) in a final send, also those that left the stop since */
+	@NonNull
+	public ImmutableSet<DeliveryPlanningId> getPlanningIdsFinallySentAs(@NonNull final String stopKey)
+	{
+		return queryFinallySent()
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
+				.create()
+				.listDistinct(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, Integer.class)
+				.stream()
+				.map(DeliveryPlanningId::ofRepoId)
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	private IQueryBuilder<I_CT_Send_Planning> queryFinallySent()
+	{
+		return queryBL.createQueryBuilder(I_CT_Send_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addOnlyContextClient()
+				.addInSubQueryFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, I_CT_Send.COLUMNNAME_CT_Send_ID,
+						queryBL.createQueryBuilder(I_CT_Send.class)
+								.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
+								.create());
+	}
+
+	/** @return the active plannings, in the order of their ids */
+	@NonNull
+	public List<I_M_Delivery_Planning> getPlanningsByIds(@NonNull final Collection<DeliveryPlanningId> planningIds)
+	{
+		if (planningIds.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addOnlyContextClient()
+				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, planningIds)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
 				.list(I_M_Delivery_Planning.class);

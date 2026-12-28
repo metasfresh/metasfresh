@@ -11,7 +11,7 @@ public enum JsonCTPortalStopStatus
 	/** on a tour of Connect-Transport */
 	PLANNED,
 	DELIVERED,
-	/** cancelled by Connect-Transport (red stop, cancelled tour) */
+	/** not delivered on this stop: cancelled by Connect-Transport (red stop, cancelled tour), or left at the nightly re-entry; the order goes out again on a later stop */
 	FAILED;
 
 	@NonNull

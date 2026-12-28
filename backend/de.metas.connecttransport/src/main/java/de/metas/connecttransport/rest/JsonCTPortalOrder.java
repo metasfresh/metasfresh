@@ -21,5 +21,7 @@ public class JsonCTPortalOrder
 	@NonNull String documentNo;
 	/** the customer's order reference ({@code C_Order.POReference}) */
 	@Nullable String poReference;
+	/** the search key of the customer ({@code C_BPartner.Value}): a reference is unique per customer only */
+	@NonNull String bpartnerNo;
 	@NonNull @Singular ImmutableList<JsonCTPortalStop> stops;
 }

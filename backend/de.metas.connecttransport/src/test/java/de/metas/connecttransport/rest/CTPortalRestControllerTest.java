@@ -6,6 +6,11 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.X_C_Order;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.portal.CTPortalLookupService;
 import de.metas.connecttransport.portal.CTPortalRepository;
@@ -31,6 +36,7 @@ import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_UOM;
@@ -55,6 +61,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -80,6 +87,8 @@ public class CTPortalRestControllerTest
 	private CTPodAttacherImpl attacher;
 	private CTPortalRestController controller;
 	private I_C_UOM uom;
+	private I_C_BPartner customer;
+	private final java.util.Map<String, I_M_Product> products = new java.util.HashMap<>();
 
 	@BeforeEach
 	public void init()
@@ -114,6 +123,9 @@ public class CTPortalRestControllerTest
 		uom.setX12DE355("PCE");
 		uom.setUOMSymbol("Stk");
 		saveRecord(uom);
+		customer = newInstance(I_C_BPartner.class);
+		customer.setValue("K-100");
+		saveRecord(customer);
 		sentRun();
 	}
 
@@ -134,12 +146,13 @@ public class CTPortalRestControllerTest
 			planning(order, "P-100", "4", KEY_1, RUN_DATE);
 			deliver(KEY_1, "Vor der Garage abgestellt");
 
-			final ResponseEntity<JsonCTPortalLookupResponse> response = controller.getByDocumentNo("1001");
+			final ResponseEntity<JsonCTPortalLookupResponse> response = byDocumentNo("1001");
 
 			assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 			final JsonCTPortalOrder jsonOrder = onlyOrder(response);
 			assertThat(jsonOrder.getDocumentNo()).isEqualTo("1001");
 			assertThat(jsonOrder.getPoReference()).isEqualTo("PO-4711");
+			assertThat(jsonOrder.getBpartnerNo()).isEqualTo("K-100");
 			assertThat(jsonOrder.getStops()).hasSize(1);
 			final JsonCTPortalStop stop = jsonOrder.getStops().get(0);
 			assertThat(stop.getOrderKey()).isEqualTo(KEY_1);
@@ -167,7 +180,7 @@ public class CTPortalRestControllerTest
 			deliver(KEY_1, "");
 			planning(order, "P-100", "1", KEY_2, LATER_RUN_DATE);
 
-			final JsonCTPortalOrder jsonOrder = onlyOrder(controller.getByDocumentNo("1002"));
+			final JsonCTPortalOrder jsonOrder = onlyOrder(byDocumentNo("1002"));
 
 			assertThat(jsonOrder.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly(KEY_1, KEY_2);
 			assertThat(jsonOrder.getStops()).extracting(JsonCTPortalStop::getStatus).containsExactly(JsonCTPortalStopStatus.DELIVERED, JsonCTPortalStopStatus.PLANNED);
@@ -185,7 +198,7 @@ public class CTPortalRestControllerTest
 			planning(order, "P-100", "2", KEY_1, RUN_DATE);
 			planning(otherOrder, "P-200", "7", KEY_1, RUN_DATE);
 
-			final JsonCTPortalOrder jsonOrder = onlyOrder(controller.getByDocumentNo("1003"));
+			final JsonCTPortalOrder jsonOrder = onlyOrder(byDocumentNo("1003"));
 
 			assertThat(jsonOrder.getStops()).hasSize(1);
 			assertThat(jsonOrder.getStops().get(0).getProducts()).extracting(JsonCTPortalProduct::getProductNo).containsExactly("P-100");
@@ -201,7 +214,7 @@ public class CTPortalRestControllerTest
 			planning.setCT_ResultCode(1220);
 			saveRecord(planning);
 
-			final JsonCTPortalStop stop = onlyOrder(controller.getByDocumentNo("1005")).getStops().get(0);
+			final JsonCTPortalStop stop = onlyOrder(byDocumentNo("1005")).getStops().get(0);
 
 			assertThat(stop.getOrderKey()).isNull();
 			assertThat(stop.getStatus()).isEqualTo(JsonCTPortalStopStatus.WAITING_FOR_TOUR);
@@ -216,7 +229,7 @@ public class CTPortalRestControllerTest
 			final I_C_Order order = order("1006", "PO-0815");
 			planning(order, "P-100", "4", KEY_1, RUN_DATE);
 
-			assertThat(onlyOrder(controller.getByCustomerReference("PO-0815")).getDocumentNo()).isEqualTo("1006");
+			assertThat(onlyOrder(byCustomerReference("PO-0815")).getDocumentNo()).isEqualTo("1006");
 		}
 
 		/** A reference the customer used on two orders: both. */
@@ -226,7 +239,7 @@ public class CTPortalRestControllerTest
 			order("1007", "PO-SAME");
 			order("1008", "PO-SAME");
 
-			final ResponseEntity<JsonCTPortalLookupResponse> response = controller.getByCustomerReference("PO-SAME");
+			final ResponseEntity<JsonCTPortalLookupResponse> response = byCustomerReference("PO-SAME");
 
 			assertThat(response.getBody().getOrders()).extracting(JsonCTPortalOrder::getDocumentNo).containsExactly("1007", "1008");
 		}
@@ -240,7 +253,7 @@ public class CTPortalRestControllerTest
 			planning(order, "P-100", "1", KEY_2, LATER_RUN_DATE);
 			order("1010", null); // not on the stop
 
-			final JsonCTPortalOrder jsonOrder = onlyOrder(controller.getByOrderKey("z_" + KEY_2.toLowerCase()));
+			final JsonCTPortalOrder jsonOrder = onlyOrder(byOrderKey("z_" + KEY_2.toLowerCase()));
 
 			assertThat(jsonOrder.getDocumentNo()).isEqualTo("1009");
 			assertThat(jsonOrder.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly(KEY_1, KEY_2);
@@ -251,10 +264,10 @@ public class CTPortalRestControllerTest
 		{
 			order("1011", "PO-1");
 
-			assertThat(controller.getByDocumentNo("9999").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-			assertThat(controller.getByCustomerReference("PO-unknown").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-			assertThat(controller.getByOrderKey(KEY_2).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-			assertThat(controller.getByOrderKey("not-a-key").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byDocumentNo("9999").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byCustomerReference("PO-unknown").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byOrderKey(KEY_2).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byOrderKey("not-a-key").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 		}
 
 		/** A purchase order is no customer order of the portal. */
@@ -265,8 +278,108 @@ public class CTPortalRestControllerTest
 			order.setIsSOTrx(false);
 			saveRecord(order);
 
-			assertThat(controller.getByDocumentNo("1012").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-			assertThat(controller.getByCustomerReference("PO-P").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byDocumentNo("1012").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byCustomerReference("PO-P").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+		}
+
+		/**
+		 * A red stop: the order left it and is sent again on a later stop. The red stop stays listed (not delivered, its note and time), the later stop is
+		 * planned without the old result, and the key of the red stop still finds the order.
+		 */
+		@Test
+		public void redStop_thenSentAgain_bothStops_oldResultOnlyOnTheRedStop()
+		{
+			final I_C_Order order = order("1013", null);
+			final I_M_Delivery_Planning planning = planning(order, "P-100", "2", KEY_1, RUN_DATE);
+			cancel(KEY_1, "Kunde nicht angetroffen");
+
+			final JsonCTPortalOrder afterTheCancel = onlyOrder(byDocumentNo("1013"));
+			assertThat(afterTheCancel.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly(KEY_1, null);
+			final JsonCTPortalStop redStop = afterTheCancel.getStops().get(0);
+			assertThat(redStop.getStatus()).isEqualTo(JsonCTPortalStopStatus.FAILED);
+			assertThat(redStop.getDeliveryNote()).contains("Kunde nicht angetroffen");
+			assertThat(redStop.getResultAt()).isEqualTo(java.time.Instant.ofEpochMilli(T_FINISHED));
+			final JsonCTPortalStop waiting = afterTheCancel.getStops().get(1);
+			assertThat(waiting.getStatus()).isEqualTo(JsonCTPortalStopStatus.WAITING_FOR_TOUR);
+			assertThat(waiting.getResultCode()).isEqualTo(1220);
+
+			// the next run sends it again
+			refresh(planning);
+			planning.setCT_StopKey(KEY_2);
+			planning.setCT_RunDate(TimeUtil.asTimestamp(LATER_RUN_DATE));
+			planning.setCT_DeliveryDate(TimeUtil.asTimestamp(LATER_RUN_DATE.plusDays(1)));
+			planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+			saveRecord(planning);
+			sentInTheFinalSend(planning, LATER_RUN_DATE);
+
+			final JsonCTPortalOrder sentAgain = onlyOrder(byDocumentNo("1013"));
+			assertThat(sentAgain.getStops()).extracting(JsonCTPortalStop::getOrderKey).containsExactly(KEY_1, KEY_2);
+			assertThat(sentAgain.getStops().get(0).getStatus()).isEqualTo(JsonCTPortalStopStatus.FAILED);
+			final JsonCTPortalStop laterStop = sentAgain.getStops().get(1);
+			assertThat(laterStop.getStatus()).isEqualTo(JsonCTPortalStopStatus.PLANNED);
+			assertThat(laterStop.getResultCode()).isNull();
+			assertThat(laterStop.getResultAt()).isNull();
+			assertThat(onlyOrder(byOrderKey(KEY_1)).getDocumentNo()).isEqualTo("1013");
+		}
+
+		/** Two orders on the stop: the key finds both. */
+		@Test
+		public void byOrderKey_twoOrdersOnTheStop_both()
+		{
+			planning(order("1014", null), "P-100", "1", KEY_1, RUN_DATE);
+			planning(order("1015", null), "P-200", "1", KEY_1, RUN_DATE);
+
+			assertThat(byOrderKey(KEY_1).getBody().getOrders()).extracting(JsonCTPortalOrder::getDocumentNo).containsExactly("1014", "1015");
+		}
+
+		/** Two lines of one product on the stop: one product line with the sum. An inactive planning does not count. */
+		@Test
+		public void sameProductTwice_summed_inactivePlanningIgnored()
+		{
+			final I_C_Order order = order("1016", null);
+			planning(order, "P-100", "2", KEY_1, RUN_DATE);
+			planning(order, "P-100", "3", KEY_1, RUN_DATE);
+			final I_M_Delivery_Planning inactive = planning(order, "P-100", "7", KEY_1, RUN_DATE);
+			inactive.setIsActive(false);
+			saveRecord(inactive);
+
+			final JsonCTPortalStop stop = onlyOrder(byDocumentNo("1016")).getStops().get(0);
+
+			assertThat(stop.getProducts()).extracting(JsonCTPortalProduct::getQty).containsExactly(new BigDecimal("5"));
+		}
+
+		/** An order of another client, or not completed: not found. */
+		@Test
+		public void otherClientOrDraft_notFound()
+		{
+			final I_C_Order otherClient = order("1017", "PO-X");
+			InterfaceWrapperHelper.setValue(otherClient, I_C_Order.COLUMNNAME_AD_Client_ID, Env.getAD_Client_ID() + 1);
+			saveRecord(otherClient);
+			final I_C_Order draft = order("1018", "PO-D");
+			draft.setDocStatus(X_C_Order.DOCSTATUS_Drafted);
+			saveRecord(draft);
+
+			assertThat(byDocumentNo("1017").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byCustomerReference("PO-X").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+			assertThat(byDocumentNo("1018").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+		}
+
+		/** Exactly one of the parameters. */
+		@Test
+		public void notExactlyOneParameter_400()
+		{
+			assertThat(controller.getOrders(null, null, null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+			assertThat(controller.getOrders(" ", null, null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+			assertThat(controller.getOrders("1", "PO", null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		}
+
+		/** A reference with a slash is an ordinary value. */
+		@Test
+		public void byCustomerReference_withSlash()
+		{
+			order("1019", "2026/123");
+
+			assertThat(onlyOrder(byCustomerReference("2026/123")).getDocumentNo()).isEqualTo("1019");
 		}
 	}
 
@@ -300,6 +413,21 @@ public class CTPortalRestControllerTest
 		}
 	}
 
+	private ResponseEntity<JsonCTPortalLookupResponse> byDocumentNo(final String documentNo)
+	{
+		return controller.getOrders(documentNo, null, null);
+	}
+
+	private ResponseEntity<JsonCTPortalLookupResponse> byCustomerReference(final String customerReference)
+	{
+		return controller.getOrders(null, customerReference, null);
+	}
+
+	private ResponseEntity<JsonCTPortalLookupResponse> byOrderKey(final String orderKey)
+	{
+		return controller.getOrders(null, null, orderKey);
+	}
+
 	private static JsonCTPortalOrder onlyOrder(final ResponseEntity<JsonCTPortalLookupResponse> response)
 	{
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -307,14 +435,29 @@ public class CTPortalRestControllerTest
 		return response.getBody().getOrders().get(0);
 	}
 
-	/** {@code tour_assigned}, then {@code order_finished} with its PDF */
-	private void deliver(final String key, final String driverText)
+	/** {@code tour_assigned}, then {@code order_cancelled} (red stop) with the driver's text */
+	private void cancel(final String key, final String driverText)
 	{
+		applier.applyAll(ImmutableList.of(tourAssigned(key)));
 		applier.applyAll(ImmutableList.of(JsonCTEvent.builder()
+				.eventType("order_cancelled").eventTimestamp(T_FINISHED).orderKey(key).side("Z")
+				.resultCode("1220").resultText(driverText).resultSignee("").pdfFileName("")
+				.build()));
+	}
+
+	private static JsonCTEvent tourAssigned(final String key)
+	{
+		return JsonCTEvent.builder()
 				.eventType("tour_assigned").eventTimestamp(T_ASSIGNED).orderKey(key).side("Z").stopPosition(5).tourRef(TOUR_REF)
 				.driverName("driver.one").driverEMail("").tourStart("").etaArrived("17:28").etaDone("17:33")
 				.resultCode("3050").resultText("").pdfFileName("")
-				.build()));
+				.build();
+	}
+
+	/** {@code tour_assigned}, then {@code order_finished} with its PDF */
+	private void deliver(final String key, final String driverText)
+	{
+		applier.applyAll(ImmutableList.of(tourAssigned(key)));
 		attacher.attach("Z_" + key + ".pdf", PDF_BYTES);
 		applier.applyAll(ImmutableList.of(JsonCTEvent.builder()
 				.eventType("order_finished").eventTimestamp(T_FINISHED).orderKey(key).side("Z")
@@ -322,9 +465,11 @@ public class CTPortalRestControllerTest
 				.build()));
 	}
 
-	private static I_C_Order order(final String documentNo, final String poReference)
+	private I_C_Order order(final String documentNo, final String poReference)
 	{
 		final I_C_Order order = newInstance(I_C_Order.class);
+		order.setC_BPartner_ID(customer.getC_BPartner_ID());
+		order.setDocStatus(X_C_Order.DOCSTATUS_Completed);
 		order.setDocumentNo(documentNo);
 		order.setPOReference(poReference);
 		order.setIsSOTrx(true);
@@ -334,10 +479,13 @@ public class CTPortalRestControllerTest
 
 	private I_M_Delivery_Planning planning(final I_C_Order order, final String productNo, final String qty, final String stopKey, final LocalDate runDate)
 	{
-		final I_M_Product product = newInstance(I_M_Product.class);
-		product.setValue(productNo);
-		product.setC_UOM_ID(uom.getC_UOM_ID());
-		saveRecord(product);
+		final I_M_Product product = products.computeIfAbsent(productNo, value -> {
+			final I_M_Product newProduct = newInstance(I_M_Product.class);
+			newProduct.setValue(value);
+			newProduct.setC_UOM_ID(uom.getC_UOM_ID());
+			saveRecord(newProduct);
+			return newProduct;
+		});
 
 		final I_M_Delivery_Planning planning = stopKey != null
 				? CTShipmentTestHelper.stopPlanning(stopKey, runDate, runDate.plusDays(1))
@@ -347,7 +495,25 @@ public class CTPortalRestControllerTest
 		planning.setPlannedLoadedQuantity(new BigDecimal(qty));
 		planning.setC_UOM_ID(uom.getC_UOM_ID());
 		saveRecord(planning);
+		if (stopKey != null)
+		{
+			sentInTheFinalSend(planning, runDate);
+		}
 		return planning;
+	}
+
+	/** the planning went out under its key in the final send of its run */
+	private static void sentInTheFinalSend(final I_M_Delivery_Planning planning, final LocalDate runDate)
+	{
+		final I_CT_Send send = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.create()
+				.firstOnlyNotNull(I_CT_Send.class);
+		final I_CT_Send_Planning sendPlanning = newInstance(I_CT_Send_Planning.class);
+		sendPlanning.setCT_Send_ID(send.getCT_Send_ID());
+		sendPlanning.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
+		sendPlanning.setCT_StopKey(planning.getCT_StopKey());
+		saveRecord(sendPlanning);
 	}
 
 	/** an outgoing planning that is on no stop */
@@ -378,6 +544,7 @@ public class CTPortalRestControllerTest
 			send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 			send.setDeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1)));
 			send.setM_Tour_Instance_ID(instance.getM_Tour_Instance_ID());
+			send.setIsCT_Final(true);
 			saveRecord(send);
 		}
 	}

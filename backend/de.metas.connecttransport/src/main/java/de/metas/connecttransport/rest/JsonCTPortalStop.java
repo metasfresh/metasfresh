@@ -14,7 +14,9 @@ import java.time.LocalDate;
 
 /**
  * A delivery (stop) of a sales order as Connect-Transport reported it, with the products of this order on it. An entry without {@code orderKey} is the part of
- * the order that is on no stop now: not sent yet, or back after a red stop (then with the result of that stop) until the next run takes it.
+ * the order that is on no stop now: not sent yet, or back after a red stop (then with the result of that stop) until the next run takes it. A stop the order
+ * left (red stop, cancelled tour, not delivered by the end of the day) stays listed as {@link JsonCTPortalStopStatus#FAILED}, with the time and the delivery
+ * note of its result.
  */
 @Value
 @Builder
@@ -36,7 +38,7 @@ public class JsonCTPortalStop
 	@Nullable Instant expectedArrival;
 	/** {@code ETA_DONE} of the last {@code tour_assigned} */
 	@Nullable Instant expectedDone;
-	/** {@code ORDER_RESULT_CODE} of the last result */
+	/** {@code ORDER_RESULT_CODE} of the result of a delivered or cancelled stop; empty for a stop the order left (the code is in its delivery note) */
 	@Nullable Integer resultCode;
 	/** the text of the result code as spec 1.9 lists it; empty for a code not in the list */
 	@Nullable String resultCodeText;

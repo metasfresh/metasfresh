@@ -153,9 +153,31 @@ public class CTPodAttachments
 	{
 		return records.stream()
 				.flatMap(record -> getEntries(record, stopKey, docKind).stream())
-				.max(Comparator.comparing((AttachmentEntry entry) -> entry.getCreatedUpdatedInfo().getCreated())
-						.thenComparingInt(entry -> AttachmentEntryId.getRepoId(entry.getId())));
+				.max(YOUNGEST_LAST);
 	}
+
+	/** @return every entry of any stop and document kind that is linked to the record (one query); filter with {@link #youngestOf} */
+	@NonNull
+	public List<AttachmentEntry> getAllStopEntries(@NonNull final Object record)
+	{
+		return attachmentEntryService.getByQuery(AttachmentEntryQuery.builder()
+				.referencedRecord(record)
+				.tagSetToAnyValue(TAG_STOP)
+				.build());
+	}
+
+	/** @return of the entries, the youngest of the stop's document kind */
+	@NonNull
+	public static Optional<AttachmentEntry> youngestOf(@NonNull final Collection<AttachmentEntry> entries, @NonNull final String stopKey, @NonNull final String docKind)
+	{
+		final String stopTag = stopTag(stopKey);
+		return entries.stream()
+				.filter(entry -> entry.getTags().hasTagSetToString(TAG_STOP, stopTag) && entry.getTags().hasTagSetToString(TAG_DOC, docKind))
+				.max(YOUNGEST_LAST);
+	}
+
+	private static final Comparator<AttachmentEntry> YOUNGEST_LAST = Comparator.comparing((AttachmentEntry entry) -> entry.getCreatedUpdatedInfo().getCreated())
+			.thenComparingInt(entry -> AttachmentEntryId.getRepoId(entry.getId()));
 
 	private List<AttachmentEntry> getEntries(final Object record, final String docKind)
 	{

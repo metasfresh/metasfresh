@@ -2,6 +2,7 @@ package de.metas.connecttransport.rest;
 
 import de.metas.Profiles;
 import de.metas.connecttransport.portal.CTPortalLookupService;
+import de.metas.util.StringUtils;
 import de.metas.util.web.MetasfreshRestAPIConstants;
 import io.swagger.annotations.ApiParam;
 import io.swagger.annotations.ApiResponse;
@@ -14,14 +15,18 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import javax.annotation.Nullable;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * The read API of the customer's portal (AC28): delivery status and proof of delivery of a sales order. Every call needs the token of a metasfresh API user
  * (as all of {@code /api/v2}); there is no anonymous access. An order is looked up by its metasfresh order no., by the customer's reference or by a stop key;
- * the answer has every stop of each order found, or is 404 if no sales order matched.
+ * the answer has every stop of each completed order found, or is 404 if none matched. The calls are audited (migration 5842640), their answers are not.
  */
 @RestController
 @RequiredArgsConstructor
@@ -33,50 +38,50 @@ public class CTPortalRestController
 
 	@NonNull private final CTPortalLookupService lookupService;
 
+	/**
+	 * Exactly one of the parameters: query parameters, not path variables, because a customer reference may contain {@code /}.
+	 */
 	@ApiResponses({
-			@ApiResponse(code = 200, message = "The sales orders with the number and their stops"),
+			@ApiResponse(code = 200, message = "The sales orders found, each with all its stops"),
+			@ApiResponse(code = 400, message = "Not exactly one of documentNo, customerReference, orderKey"),
 			@ApiResponse(code = 401, message = "No valid API token"),
-			@ApiResponse(code = 404, message = "No sales order with the number") })
-	@GetMapping("/orders/byDocumentNo/{documentNo}")
-	public ResponseEntity<JsonCTPortalLookupResponse> getByDocumentNo(
-			@ApiParam(required = true, value = "metasfresh order no. of the sales order") //
-			@PathVariable("documentNo") @NonNull final String documentNo)
+			@ApiResponse(code = 404, message = "No completed sales order matched") })
+	@GetMapping("/orders")
+	public ResponseEntity<JsonCTPortalLookupResponse> getOrders(
+			@ApiParam("metasfresh order no. of the sales order") //
+			@RequestParam(name = "documentNo", required = false) @Nullable final String documentNo,
+			@ApiParam("the customer's own order reference (POReference of the sales order)") //
+			@RequestParam(name = "customerReference", required = false) @Nullable final String customerReference,
+			@ApiParam("ORDER_KEY of a stop, with or without the A_/Z_ prefix; also the key of a stop the order left") //
+			@RequestParam(name = "orderKey", required = false) @Nullable final String orderKey)
 	{
-		return okOrNotFound(lookupService.getByDocumentNo(documentNo));
-	}
-
-	@ApiResponses({
-			@ApiResponse(code = 200, message = "The sales orders with the reference and their stops"),
-			@ApiResponse(code = 401, message = "No valid API token"),
-			@ApiResponse(code = 404, message = "No sales order with the reference") })
-	@GetMapping("/orders/byCustomerReference/{customerReference}")
-	public ResponseEntity<JsonCTPortalLookupResponse> getByCustomerReference(
-			@ApiParam(required = true, value = "the customer's own order reference (POReference of the sales order)") //
-			@PathVariable("customerReference") @NonNull final String customerReference)
-	{
-		return okOrNotFound(lookupService.getByCustomerReference(customerReference));
-	}
-
-	@ApiResponses({
-			@ApiResponse(code = 200, message = "The sales orders on the stop, each with all its stops"),
-			@ApiResponse(code = 401, message = "No valid API token"),
-			@ApiResponse(code = 404, message = "No sales order on a stop with the key") })
-	@GetMapping("/orders/byOrderKey/{orderKey}")
-	public ResponseEntity<JsonCTPortalLookupResponse> getByOrderKey(
-			@ApiParam(required = true, value = "ORDER_KEY of the stop, with or without the A_/Z_ prefix") //
-			@PathVariable("orderKey") @NonNull final String orderKey)
-	{
-		return okOrNotFound(lookupService.getByOrderKey(orderKey));
+		final String documentNoNorm = StringUtils.trimBlankToNull(documentNo);
+		final String customerReferenceNorm = StringUtils.trimBlankToNull(customerReference);
+		final String orderKeyNorm = StringUtils.trimBlankToNull(orderKey);
+		final long given = Stream.of(documentNoNorm, customerReferenceNorm, orderKeyNorm).filter(Objects::nonNull).count();
+		if (given != 1)
+		{
+			return ResponseEntity.badRequest().build();
+		}
+		if (documentNoNorm != null)
+		{
+			return okOrNotFound(lookupService.getByDocumentNo(documentNoNorm));
+		}
+		if (customerReferenceNorm != null)
+		{
+			return okOrNotFound(lookupService.getByCustomerReference(customerReferenceNorm));
+		}
+		return okOrNotFound(lookupService.getByOrderKey(orderKeyNorm));
 	}
 
 	@ApiResponses({
 			@ApiResponse(code = 200, message = "The proof-of-delivery PDF of the stop"),
 			@ApiResponse(code = 401, message = "No valid API token"),
 			@ApiResponse(code = 404, message = "No proof of delivery for the key") })
-	@GetMapping("/stops/{orderKey}/proofOfDelivery")
+	@GetMapping("/proofOfDelivery")
 	public ResponseEntity<byte[]> getProofOfDelivery(
 			@ApiParam(required = true, value = "ORDER_KEY of the stop, with or without the A_/Z_ prefix") //
-			@PathVariable("orderKey") @NonNull final String orderKey)
+			@RequestParam("orderKey") @NonNull final String orderKey)
 	{
 		return lookupService.getProofOfDelivery(orderKey)
 				.map(pod -> {
