@@ -12,7 +12,7 @@ UPDATE AD_Element_Trl SET Name = 'Réintégration CT depuis la course', PrintNam
 UPDATE AD_Element_Trl SET Name = 'Date et heure du résultat CT', PrintName = 'Date et heure du résultat CT', Description = 'Date et heure du résultat de l’arrêt selon Connect-Transport.', IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-28 15:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Language = 'fr_CH' AND AD_Element_ID = 585755;
 
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(x.AD_Element_ID, 'fr_CH')
-FROM (VALUES (585664), (585684), (585719), (585668), (585755)) AS x(AD_Element_ID);
+FROM (VALUES (585664), (585684), (585719), (585755)) AS x(AD_Element_ID);
 
 -- 585668 CT endgültig gesendet / CT final sent
 UPDATE AD_Element SET Description = 'Gesetzt, wenn die Datei des Endversands mit diesem Stopp an Connect-Transport übertragen wurde.', Updated = TO_TIMESTAMP('2026-12-28 15:00:10','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Element_ID = 585668;

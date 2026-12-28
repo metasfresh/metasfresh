@@ -80,7 +80,7 @@ async function openActionsMenu() {
     .waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
 }
 
-/** Sets the quick filter of the list and applies it; the callbacks take evidence stills. */
+/** Sets the standard filter of the list and applies it; the callbacks take evidence stills. */
 async function filterList({ partner, status }, onPanel = async () => {}, onStatusDropdown = async () => {}) {
   const page = getPage();
   await page.locator('button.toggle-filters').click();
@@ -228,7 +228,7 @@ test.describe('Return pickup window', () => {
         await still('08-cancelled-read-only.png', [field('ReturnPickupStatus'), field('Qty')]);
       });
 
-      await test.step('Quick filter: the status narrows the list of the partner', async () => {
+      await test.step('Standard filter: the status narrows the list of the partner', async () => {
         await openList();
         await filterList({ partner: masterdata.bpartners.CUSTOMER.bpartnerCode, status: 'O' }, async () => {
           await still('09-filter-panel.png', [page.getByTestId('filter-apply-button'), field('ReturnPickupStatus')]);
