@@ -216,9 +216,3 @@ export function processNewRecord(entity, docType, docId) {
     `${config.API_URL}/${entity}/${docType}/${docId}/processNewRecord`
   );
 }
-
-export function getRequest() {
-  const url = config.API_URL + '/' + Array.from(arguments).join('/');
-
-  return axios.get(url);
-}
