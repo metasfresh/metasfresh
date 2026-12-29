@@ -589,7 +589,7 @@ public class ReceiveGoodsCommand
 				? getTUPackingOfThisReceipt()
 				: null;
 
-		return computeQtyToReceive(qtyToReceiveBD, fallbackUomId, tuPIItemProductForTUMode, receiveOnePiecePerScan);
+		return computeQtyToReceive(qtyToReceiveBD, fallbackUomId, tuPIItemProductForTUMode, isOnePieceReceipt());
 	}
 
 	@VisibleForTesting
@@ -597,9 +597,9 @@ public class ReceiveGoodsCommand
 			@NonNull final BigDecimal qtyToReceiveBD,
 			@NonNull final UomId fallbackUomId,
 			@Nullable final HUPIItemProduct tuPIItemProductForTUMode,
-			final boolean receiveOnePiecePerScan)
+			final boolean isOnePieceReceipt)
 	{
-		if (receiveOnePiecePerScan)
+		if (isOnePieceReceipt)
 		{
 			// One receipt = one piece in every receive mode: the qty counts pieces, it is never converted from TUs,
 			// else the one scanned weight would land on the packing's N pieces.
@@ -621,12 +621,31 @@ public class ReceiveGoodsCommand
 	}
 
 	/**
-	 * TU receive mode with one piece per scan (see {@link #receiveOnePiecePerScan}): each receipt adds one piece to the current TU;
+	 * TU receive mode with a one-piece receipt (see {@link #isOnePieceReceipt}): each receipt adds one piece to the current TU;
 	 * a full TU (per its packing capacity) is followed by a new one. LU aggregation of those TUs is unchanged.
 	 */
 	private boolean isFillCurrentTUPieceByPiece()
 	{
-		return receiveOnePiecePerScan && receiveUnitType.isTU();
+		return isOnePieceReceipt() && receiveUnitType.isTU();
+	}
+
+	private boolean isOnePieceReceipt()
+	{
+		return isOnePieceReceipt(receiveOnePiecePerScan, isCountingTUs(), catchWeight, barcode);
+	}
+
+	/**
+	 * @return {@code true} if the receipt is exactly one piece: always with one piece per scan (see {@link #receiveOnePiecePerScan}),
+	 * and on a line which counts TUs if a scanned weight label delivers the weight, because that weight is the weight of one piece.
+	 */
+	@VisibleForTesting
+	static boolean isOnePieceReceipt(
+			final boolean receiveOnePiecePerScan,
+			final boolean countingTUs,
+			@Nullable final Quantity catchWeight,
+			@Nullable final ScannedCode barcode)
+	{
+		return receiveOnePiecePerScan || (countingTUs && catchWeight != null && barcode != null);
 	}
 
 	/**

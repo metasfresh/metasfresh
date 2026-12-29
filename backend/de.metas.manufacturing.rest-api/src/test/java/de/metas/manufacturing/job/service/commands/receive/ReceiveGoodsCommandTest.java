@@ -10,6 +10,7 @@ import de.metas.i18n.TranslatableStrings;
 import de.metas.manufacturing.config.ReceiveUnitType;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
+import de.metas.scannable_code.ScannedCode;
 import de.metas.uom.UomId;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -323,6 +324,81 @@ class ReceiveGoodsCommandTest
 			return ReceiveGoodsCommand.getCountedTUPackingId(
 					ReceiveGoodsCommand.isCountingTUs(receiveUnitType, packingId, receiveOnePiecePerScan),
 					() -> packingId);
+		}
+	}
+
+	/**
+	 * A scanned weight label stands for one piece, also on a line which counts TUs.
+	 */
+	@Nested
+	class ScannedWeightLabel
+	{
+		private final ScannedCode label = ScannedCode.ofString("weight-label");
+
+		@Test
+		void countingTUs_weightAndLabel_onePiece_packingStays()
+		{
+			final boolean countingTUs = ReceiveGoodsCommand.isCountingTUs(ReceiveUnitType.TU, HUPIItemProductId.ofRepoId(1), false);
+			final boolean onePiece = ReceiveGoodsCommand.isOnePieceReceipt(false, countingTUs, weight(), label);
+
+			assertThat(onePiece).isTrue();
+			assertThat(received(BigDecimal.ONE, onePiece).toBigDecimal()).isEqualByComparingTo("1");
+			assertThat(ReceiveGoodsCommand.getCountedTUPackingId(countingTUs, () -> HUPIItemProductId.ofRepoId(1)))
+					.isEqualTo(HUPIItemProductId.ofRepoId(1));
+		}
+
+		@Test
+		void countingTUs_typedQtyWithWeight_converted()
+		{
+			final boolean onePiece = ReceiveGoodsCommand.isOnePieceReceipt(false, true, weight(), null);
+
+			assertThat(onePiece).isFalse();
+			assertThat(received(BigDecimal.ONE, onePiece).toBigDecimal()).isEqualByComparingTo("2");
+		}
+
+		@Test
+		void countingTUs_typedQtyWithoutWeight_converted()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(false, true, null, null)).isFalse();
+		}
+
+		@Test
+		void countingTUs_labelWithoutWeight_converted()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(false, true, null, label)).isFalse();
+		}
+
+		@Test
+		void mandatoryOnePiecePerScan_onePiece()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(true, false, weight(), label)).isTrue();
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(true, false, null, null)).isTrue();
+		}
+
+		@Test
+		void receiveUnitPieces_qtyAsEntered()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(false, false, weight(), label)).isFalse();
+		}
+
+		@Test
+		void countingTUs_weightAndLabel_otherQtyThanOne_refused()
+		{
+			final boolean onePiece = ReceiveGoodsCommand.isOnePieceReceipt(false, true, weight(), label);
+
+			assertThatThrownBy(() -> received(BigDecimal.valueOf(2), onePiece))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(ReceiveGoodsCommand.MSG_CatchWeightReceiveOneAtATime.toAD_Message());
+		}
+
+		private Quantity weight()
+		{
+			return new Quantity(new BigDecimal("0.101"), uomKg);
+		}
+
+		private Quantity received(final BigDecimal qtyEntered, final boolean onePiece)
+		{
+			return ReceiveGoodsCommand.computeQtyToReceive(qtyEntered, uomKgId, finiteHUPIItemProduct(2), onePiece);
 		}
 	}
 
