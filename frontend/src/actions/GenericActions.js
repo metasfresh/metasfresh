@@ -227,9 +227,3 @@ export function processNewRecord({
     }
   );
 }
-
-export function getRequest() {
-  const url = config.API_URL + '/' + Array.from(arguments).join('/');
-
-  return axios.get(url);
-}
