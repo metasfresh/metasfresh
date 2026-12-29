@@ -1,6 +1,7 @@
 package de.metas.handlingunits.pporder.api.impl;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.time.SystemTime;
@@ -82,6 +83,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 public class HUPPOrderBL implements IHUPPOrderBL
@@ -273,16 +275,21 @@ public class HUPPOrderBL implements IHUPPOrderBL
 	{
 		final ProductId productId = ProductId.ofRepoId(ppOrder.getM_Product_ID());
 		final I_C_UOM uom = uomDAO.getById(UomId.ofRepoId(ppOrder.getC_UOM_ID()));
-		final int ppOrderTableId = InterfaceWrapperHelper.getModelTableId(ppOrder);
+
+		// same query as the generic assignment uses; earlier receipts have rows of their own, which stay as they are
+		final ImmutableSet<Integer> huIds = hus.stream().map(I_M_HU::getM_HU_ID).collect(ImmutableSet.toImmutableSet());
+		final ImmutableMap<Integer, I_M_HU_Assignment> assignmentsByHuId = huAssignmentDAO.retrieveHUAssignmentsForModel(
+						Env.getCtx(),
+						InterfaceWrapperHelper.getModelTableId(ppOrder),
+						ppOrder.getPP_Order_ID(),
+						ITrx.TRXNAME_ThreadInherited)
+				.stream()
+				.filter(assignment -> huIds.contains(assignment.getM_HU_ID()))
+				.collect(ImmutableMap.toImmutableMap(I_M_HU_Assignment::getM_HU_ID, Function.identity()));
 
 		for (final I_M_HU hu : hus)
 		{
-			final I_M_HU_Assignment assignment = huAssignmentDAO.retrieveHUAssignmentOrNull(
-					Env.getCtx(),
-					hu.getM_HU_ID(),
-					ppOrderTableId,
-					ppOrder.getPP_Order_ID(),
-					ITrx.TRXNAME_ThreadInherited);
+			final I_M_HU_Assignment assignment = assignmentsByHuId.get(hu.getM_HU_ID());
 			Check.assumeNotNull(assignment, "M_HU_Assignment exists for M_HU_ID={} and {}", hu.getM_HU_ID(), ppOrder);
 
 			assignment.setQty(handlingUnitsBL.getStorageFactory().getStorage(hu).getQty(productId, uom));
