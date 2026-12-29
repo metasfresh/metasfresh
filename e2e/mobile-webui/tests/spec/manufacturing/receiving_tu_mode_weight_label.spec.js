@@ -112,8 +112,21 @@ test('Scanned pieces fill the TU, one per label', async ({ page }) => {
                 },
             },
             hus: {
-                tu1: { storages: { BOM: '2 PCE' }, attributes: { 'WeightNet': '0.194' } },
-                tu2: { storages: { BOM: '1 PCE' }, attributes: { 'WeightNet': '0.097' } },
+                tu1: {
+                    storages: { BOM: '2 PCE' },
+                    attributes: { 'WeightNet': '0.194' },
+                    cus: [
+                        { qty: '1 PCE', attributes: { 'WeightNet': '0.101', 'Lot-Nummer': '500', 'HU_BestBeforeDate': '2025-11-08' } },
+                        { qty: '1 PCE', attributes: { 'WeightNet': '0.093', 'Lot-Nummer': '501', 'HU_BestBeforeDate': '2025-11-15' } },
+                    ],
+                },
+                tu2: {
+                    storages: { BOM: '1 PCE' },
+                    attributes: { 'WeightNet': '0.097' },
+                    cus: [
+                        { qty: '1 PCE', attributes: { 'WeightNet': '0.097', 'Lot-Nummer': '502', 'HU_BestBeforeDate': '2025-11-22' } },
+                    ],
+                },
             },
         });
 
@@ -137,6 +150,11 @@ test('Scanned pieces fill the TU, one per label', async ({ page }) => {
                         { tu: 'tu3', qty: '2 PCE' },
                     ],
                 },
+            },
+            // the typed TU is a new one: the second TU keeps its one piece
+            hus: {
+                tu2: { storages: { BOM: '1 PCE' } },
+                tu3: { storages: { BOM: '2 PCE' }, attributes: { 'WeightNet': '0.200' } },
             },
         });
         await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '50 TU', qtyReceived: '3 TU' });
@@ -195,8 +213,19 @@ test('Scanned pieces onto a new pallet', async ({ page }) => {
                     tus: [
                         // the new pallet's (empty) aggregate of full TUs: the first piece is a partial TU, so it went into a real TU
                         { isAggregatedTU: true },
-                        { storages: { BOM: '2 PCE' } },
-                        { storages: { BOM: '1 PCE' } },
+                        {
+                            storages: { BOM: '2 PCE' },
+                            cus: [
+                                { qty: '1 PCE', attributes: { 'WeightNet': '0.101', 'Lot-Nummer': '500', 'HU_BestBeforeDate': '2025-11-08' } },
+                                { qty: '1 PCE', attributes: { 'WeightNet': '0.093', 'Lot-Nummer': '501', 'HU_BestBeforeDate': '2025-11-15' } },
+                            ],
+                        },
+                        {
+                            storages: { BOM: '1 PCE' },
+                            cus: [
+                                { qty: '1 PCE', attributes: { 'WeightNet': '0.097', 'Lot-Nummer': '502', 'HU_BestBeforeDate': '2025-11-22' } },
+                            ],
+                        },
                     ],
                 },
             },
