@@ -1,9 +1,11 @@
 import { Backend } from '../../utils/screens/Backend';
 import { test } from '../../../playwright.config';
 import { allure } from 'allure-playwright';
+import { LoginScreen } from '../../utils/screens/LoginScreen';
+import { ApplicationsListScreen } from '../../utils/screens/ApplicationsListScreen';
+import { ManufacturingJobsListScreen } from '../../utils/screens/manufacturing/ManufacturingJobsListScreen';
 import { ManufacturingJobScreen } from '../../utils/screens/manufacturing/ManufacturingJobScreen';
 import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/receipt/MaterialReceiptLineScreen';
-import { loginAndStartManufacturingJob, reopenManufacturingJobAndExpect } from '../../utils/manufacturingReceiptSteps';
 
 // Receiving in TU mode several times in a row, without leaving the order: each entered count is a count of TUs,
 // on the first receipt and on every following one.
@@ -89,7 +91,13 @@ const createMasterdata = async () => {
 
 const receiveOneTUFourTimes = async ({ labelAfterEachReceipt }) => {
     const masterdata = await createMasterdata();
-    const { jobId } = await loginAndStartManufacturingJob(masterdata);
+    const documentNo = masterdata.manufacturingOrders.PP1.documentNo;
+
+    await LoginScreen.login(masterdata.login.user);
+    await ApplicationsListScreen.expectVisible();
+    await ApplicationsListScreen.startApplication('mfg');
+    await ManufacturingJobsListScreen.waitForScreen();
+    const { jobId } = await ManufacturingJobsListScreen.startJob({ documentNo });
 
     for (let receiptNo = 1; receiptNo <= RECEIPTS; receiptNo++) {
         await test.step(`Receipt ${receiptNo}: 1 TU onto a new pallet`, async () => {
@@ -109,7 +117,15 @@ const receiveOneTUFourTimes = async ({ labelAfterEachReceipt }) => {
         });
     }
 
-    await reopenManufacturingJobAndExpect({ masterdata, qtyToReceive: '1 TU', qtyReceived: `${RECEIPTS} TU` });
+    await test.step('Open the order again', async () => {
+        await ManufacturingJobScreen.goBack();
+        await ManufacturingJobsListScreen.startJob({ documentNo });
+        await ManufacturingJobScreen.expectReceiveButton({
+            index: 1,
+            qtyToReceive: '1 TU',
+            qtyReceived: `${RECEIPTS} TU`,
+        });
+    });
 
     await Backend.expect({
         title: 'Four pallets of 15 pieces each, 60 pieces received',

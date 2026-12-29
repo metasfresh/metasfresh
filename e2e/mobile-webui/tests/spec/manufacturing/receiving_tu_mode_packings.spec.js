@@ -1,9 +1,11 @@
 import { Backend } from '../../utils/screens/Backend';
 import { test } from '../../../playwright.config';
 import { allure } from 'allure-playwright';
+import { LoginScreen } from '../../utils/screens/LoginScreen';
+import { ApplicationsListScreen } from '../../utils/screens/ApplicationsListScreen';
+import { ManufacturingJobsListScreen } from '../../utils/screens/manufacturing/ManufacturingJobsListScreen';
 import { ManufacturingJobScreen } from '../../utils/screens/manufacturing/ManufacturingJobScreen';
 import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/receipt/MaterialReceiptLineScreen';
-import { loginAndStartManufacturingJob, reopenManufacturingJobAndExpect } from '../../utils/manufacturingReceiptSteps';
 
 // Receiving in TU mode with different packings and receive targets (new pallet, scanned pallet, new TU),
 // several times in a row.
@@ -48,6 +50,23 @@ const createMasterdataFor = async ({ orderQty = 10, piItemProduct, packingInstru
                 },
             },
         },
+    });
+};
+
+const loginAndStartManufacturingJob = async (masterdata) => {
+    await LoginScreen.login(masterdata.login.user);
+    await ApplicationsListScreen.expectVisible();
+    await ApplicationsListScreen.startApplication('mfg');
+    await ManufacturingJobsListScreen.waitForScreen();
+    return await ManufacturingJobsListScreen.startJob({ documentNo: masterdata.manufacturingOrders.PP1.documentNo });
+};
+
+/** Leaves the job, opens it again and checks what the receipt line shows. */
+const reopenManufacturingJobAndExpect = async ({ masterdata, qtyToReceive, qtyReceived }) => {
+    await test.step('Open the order again', async () => {
+        await ManufacturingJobScreen.goBack();
+        await ManufacturingJobsListScreen.startJob({ documentNo: masterdata.manufacturingOrders.PP1.documentNo });
+        await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive, qtyReceived });
     });
 };
 
@@ -156,6 +175,11 @@ test('The chosen packing counts, also when it differs from the one of the order'
                     { lu: 'lu2', qty: '10 PCE' },
                 ],
             },
+        },
+        // two separate pallets
+        hus: {
+            lu1: { storages: { BOM: '15 PCE' } },
+            lu2: { storages: { BOM: '10 PCE' } },
         },
     });
 });
