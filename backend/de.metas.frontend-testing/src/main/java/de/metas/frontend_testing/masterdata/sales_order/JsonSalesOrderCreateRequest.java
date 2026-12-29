@@ -16,6 +16,15 @@ import java.util.List;
 @Jacksonized
 public class JsonSalesOrderCreateRequest
 {
+	/**
+	 * The organisation of the order, a key of the request's {@code orgs}. Default: the main organisation.
+	 * If set, only a drafted order header is created, so {@link #lines} must be empty: a new organisation has no tax and price setup.
+	 */
+	@Nullable Identifier organisation;
+	/**
+	 * {@code false} creates a deactivated order: only a drafted order header, so {@link #lines} must be empty. Default: active.
+	 */
+	@Nullable Boolean active;
 	@Nullable Identifier bpartner;
 	@Nullable Identifier location;
 	@NonNull Identifier warehouse;
