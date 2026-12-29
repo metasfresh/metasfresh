@@ -27,6 +27,7 @@ import de.metas.JsonObjectMapperHolder;
 import de.metas.common.rest_api.common.JsonTestResponse;
 import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
+import de.metas.cucumber.CucumberLifeCycleSupport;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.context.TestContext;
@@ -45,8 +46,10 @@ import org.json.JSONException;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +57,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -64,6 +68,18 @@ public class REST_API_StepDef
 
 	@NonNull private final TestContext testContext;
 	@NonNull private final AD_Role_StepDefData roleTable;
+
+	/**
+	 * Sends the next requests with the token that is configured for the management endpoints of the app server, instead of a user's API token.
+	 * <pre>{@code
+	 * Given the management token is used for the REST-API requests
+	 * }</pre>
+	 */
+	@Given("the management token is used for the REST-API requests")
+	public void use_management_token()
+	{
+		userAuthToken = CucumberLifeCycleSupport.MANAGEMENT_TOKEN;
+	}
 
 	@Given("the existing user with login {string} receives a random a API token for the existing role with name {string}")
 	public void the_existing_user_has_the_authtoken(@NonNull final String userLogin, @NonNull final String roleName)
@@ -410,13 +426,55 @@ public class REST_API_StepDef
 			@NonNull final String endpointPath,
 			@NonNull final String statusCode) throws IOException
 	{
+		performUnauthenticatedHTTPRequest(verb, endpointPath, Integer.parseInt(statusCode));
+	}
+
+	/**
+	 * Sends a request without {@code Authorization} header and accepts any of the given status codes.
+	 * <p>
+	 * Use it for an endpoint whose status depends on the test environment, e.g. {@code health}, which answers
+	 * 503 while a monitored backing service is not reachable.
+	 * <pre>{@code
+	 * When a 'GET' request without authentication is sent to metasfresh REST-API 'health' expecting one of the statuses '200,503'
+	 * }</pre>
+	 */
+	@When("a {string} request without authentication is sent to metasfresh REST-API {string} expecting one of the statuses {string}")
+	public void unauthenticated_request_expecting_one_of(
+			@NonNull final String verb,
+			@NonNull final String endpointPath,
+			@NonNull final String statusCodes) throws IOException
+	{
+		final List<Integer> expectedStatusCodes = Arrays.stream(statusCodes.split(","))
+				.map(String::trim)
+				.map(Integer::parseInt)
+				.collect(Collectors.toList());
+
+		performUnauthenticatedHTTPRequest(verb, endpointPath, null); // the status is checked below against the list
+
+		final APIResponse apiResponse = testContext.getApiResponse();
+		assertThat(apiResponse.getStatusCode())
+				.as("HTTP status of %s %s; response: %s", verb, endpointPath, apiResponse.getContent())
+				.isIn(expectedStatusCodes);
+	}
+
+	/**
+	 * Whether a request without token is rejected, and by what, depends on the endpoint: the {@code UserAuthTokenFilter} is only responsible for {@code /api},
+	 * the management endpoints have a check of their own.
+	 *
+	 * @param expectedStatusCode {@code null} to skip the status check
+	 */
+	private void performUnauthenticatedHTTPRequest(
+			@NonNull final String verb,
+			@NonNull final String endpointPath,
+			@Nullable final Integer expectedStatusCode) throws IOException
+	{
 		performHTTPRequest(
 				APIRequest.builder()
 						.authToken("") // no token -> UserAuthTokenFilter rejects with 401
 						.endpointPath(resolveContextVariables(endpointPath))
 						.method(verb)
 						.payload(verb.equals("PUT") || verb.equals("POST") ? "{}" : null)
-						.expectedStatusCode(Integer.parseInt(statusCode))
+						.expectedStatusCode(expectedStatusCode)
 						.build()
 		);
 	}

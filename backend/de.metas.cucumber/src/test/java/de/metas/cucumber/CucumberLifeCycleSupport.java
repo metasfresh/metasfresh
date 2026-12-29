@@ -61,6 +61,11 @@ public class CucumberLifeCycleSupport
 	// keep in sync when moving cucumber OR the file {@code backend/.workspace-sql-scripts.properties}
 	public static final String RELATIVE_PATH_TO_METASFRESH_ROOT = "../..";
 
+	/**
+	 * The token for the app server's management endpoints; only valid for the app server that is started here.
+	 */
+	public static final String MANAGEMENT_TOKEN = "cucumber-management-token";
+
 	private static boolean beforeAllMethodDone;
 
 	public static void beforeAll()
@@ -79,6 +84,12 @@ public class CucumberLifeCycleSupport
 
 			final int appServerPort = SocketUtils.findAvailableTcpPort(8080);
 			System.setProperty("server.port", Integer.toString(appServerPort));
+
+			// switch on two of the management endpoints that are off by default; the others have to stay off although all of them are exposed
+			System.setProperty("metasfresh.management.token", MANAGEMENT_TOKEN);
+			System.setProperty("management.endpoint.metrics.enabled", "true");
+			System.setProperty("management.endpoint.loggers.enabled", "true");
+			System.setProperty("management.endpoints.web.exposure.include", "*");
 
 			System.setProperty("java.awt.headless", "true"); // "simulate headless mode
 			System.setProperty("app-server-run-headless", "true"); //
