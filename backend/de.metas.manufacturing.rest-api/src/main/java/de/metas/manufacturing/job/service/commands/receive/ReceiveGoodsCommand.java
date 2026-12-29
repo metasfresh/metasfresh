@@ -268,8 +268,11 @@ public class ReceiveGoodsCommand
 		return isCountingTUs(receiveUnitType, tuPIItemProductIdForTUMode, receiveOnePiecePerScan);
 	}
 
-	@VisibleForTesting
-	static boolean isCountingTUs(
+	/**
+	 * Decides the unit of a finished goods receive line: entered and shown quantities count TUs
+	 * in TU receive mode, if the line has a TU packing and does not receive one piece per scan. Else they count pieces.
+	 */
+	public static boolean isCountingTUs(
 			@NonNull final ReceiveUnitType receiveUnitType,
 			@Nullable final HUPIItemProductId tuPIItemProductIdForTUMode,
 			final boolean receiveOnePiecePerScan)

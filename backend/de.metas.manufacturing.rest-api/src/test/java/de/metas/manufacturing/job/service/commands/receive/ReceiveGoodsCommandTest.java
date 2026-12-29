@@ -298,7 +298,11 @@ class ReceiveGoodsCommandTest
 		@Test
 		void pieces_none()
 		{
-			assertThat(countedTUPackingId(ReceiveUnitType.CU, false)).isNull();
+			final boolean countingTUs = ReceiveGoodsCommand.isCountingTUs(ReceiveUnitType.CU, packingId, false);
+
+			assertThat(ReceiveGoodsCommand.getCountedTUPackingId(countingTUs, () -> {
+				throw new AssertionError("the packing is not asked for a receipt in pieces");
+			})).isNull();
 		}
 
 		@Test
