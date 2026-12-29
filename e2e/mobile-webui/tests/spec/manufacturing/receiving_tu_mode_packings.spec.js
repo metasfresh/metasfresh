@@ -398,7 +398,7 @@ test("A scanned TU gets the quantity of the order's packing", async ({ page }) =
         manufacturings: {
             [jobId]: {
                 receivedHUs: [
-                    { qty: '10 PCE' },
+                    { qty: '10 PCE', assignedQty: '10 PCE' },
                 ],
             },
         },

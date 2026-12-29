@@ -7,37 +7,17 @@ import { ManufacturingJobsListScreen } from '../../utils/screens/manufacturing/M
 import { ManufacturingJobScreen } from '../../utils/screens/manufacturing/ManufacturingJobScreen';
 import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/receipt/MaterialReceiptLineScreen';
 import { GetQuantityDialog } from '../../utils/screens/picking/GetQuantityDialog';
+import { LABEL_CAPTION, useLabelPrintStep } from '../../utils/labelPrintStep';
 
 // The packing data of the product changes while a production order is being received in TU mode.
 // The unit of the order must not change with it: what the screen showed when the order was opened stays.
 //
 // The labelling step between two receipts makes the job reload, so that the change takes effect on the screen.
 
-/** AD_WF_Node of the production workflow: the activity after the receipt, caption "QR Label drucken" */
-const LABEL_NODE_ID = 540275;
-const LABEL_CAPTION = 'QR Label drucken';
-
 /** A receipt of many TUs takes longer than the default wait of the screen objects. */
 const RECEIPT_TIMEOUT = 60000;
 
-let wfNodeStateToRestore;
-
-// the hooks must declare the page fixture: Backend uses the page of the current test
-test.beforeEach(async ({ page }) => {
-    wfNodeStateToRestore = undefined;
-    // Without a finished goods label configured, nothing is printed; the step only marks the received HUs and completes.
-    // The previous value is restored automatically after the test.
-    await Backend.setSystemSysconfigs({ 'de.metas.handlingunits.FinishedGoodsLabel.AD_Process_ID': '-1' });
-    wfNodeStateToRestore = await Backend.setWFNodeFlags({ adWfNodeId: LABEL_NODE_ID, activityType: 'PrintReceivedHUQRCodes' });
-});
-
-// restore in afterEach so it runs even when the test body fails or times out
-test.afterEach(async ({ page }) => {
-    if (wfNodeStateToRestore) {
-        await Backend.setWFNodeFlags(wfNodeStateToRestore);
-        wfNodeStateToRestore = undefined;
-    }
-});
+useLabelPrintStep();
 
 const createMasterdata = async ({ isDefaultForProduct }) => {
     return await Backend.createMasterdata({

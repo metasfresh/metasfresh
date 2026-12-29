@@ -48,10 +48,7 @@ const createMasterdata = async () => {
                 },
             },
             packingInstructions: {
-                'BOM_PI': { lu: 'LU', qtyTUsPerLU: 20, tu: 'TU', product: 'BOM', qtyCUsPerTU: 4 },
-                // one piece per TU: every receipt of one piece fills one TU
-                'BOM_PI_1PCE': { lu: 'LU1', qtyTUsPerLU: 20, tu: 'TU1', product: 'BOM', qtyCUsPerTU: 1 },
-                // two pieces per TU: the third receipt in TU mode needs a second TU
+                // two pieces per TU: the third piece needs a second TU
                 'BOM_PI_2PCE': { lu: 'LU2', qtyTUsPerLU: 20, tu: 'TU2', product: 'BOM', qtyCUsPerTU: 2 },
             },
             handlingUnits: {
