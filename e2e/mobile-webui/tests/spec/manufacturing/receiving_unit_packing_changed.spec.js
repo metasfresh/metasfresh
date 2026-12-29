@@ -1,7 +1,6 @@
 import { Backend } from '../../utils/screens/Backend';
 import { test } from '../../../playwright.config';
 import { allure } from 'allure-playwright';
-import { page } from '../../utils/common';
 import { LoginScreen } from '../../utils/screens/LoginScreen';
 import { ApplicationsListScreen } from '../../utils/screens/ApplicationsListScreen';
 import { ManufacturingJobsListScreen } from '../../utils/screens/manufacturing/ManufacturingJobsListScreen';
@@ -102,10 +101,7 @@ const receive = async ({ masterdata, onNewPallet, qtyEntered }) => {
     }
     await MaterialReceiptLineScreen.clickReceiveQtyButton();
     await GetQuantityDialog.fillAndPressDone({ qtyEntered });
-    await test.step('Wait for the receipt to be booked', async () => {
-        await page.locator('#WFProcessScreen').waitFor({ timeout: RECEIPT_TIMEOUT });
-        await ManufacturingJobScreen.waitForScreen();
-    });
+    await ManufacturingJobScreen.waitForScreen({ timeout: RECEIPT_TIMEOUT });
 };
 
 // noinspection JSUnusedLocalSymbols
@@ -126,6 +122,8 @@ test('TUs stay TUs when the default packing is removed meanwhile', async ({ page
                 receivedHUs: qtys.map((qty, i) => ({ lu: `lu${i + 1}`, qty })),
             },
         },
+        // separate pallets: were two of them the same one, it would hold the sum of both receipts
+        hus: Object.fromEntries(qtys.map((qty, i) => [`lu${i + 1}`, { storages: { BOM: qty } }])),
     });
 
     await test.step('Receipt 1: 1 TU onto a new pallet', async () => {

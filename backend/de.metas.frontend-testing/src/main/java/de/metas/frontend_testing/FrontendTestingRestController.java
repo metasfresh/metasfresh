@@ -30,12 +30,12 @@ import de.metas.frontend_testing.masterdata.sysconfig.PreviousSysconfigsCollecto
 import de.metas.frontend_testing.masterdata.sysconfig.RestoreSysconfigsCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.SysconfigCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.SystemSysconfigCommand;
-import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsRequest;
-import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsResponse;
-import de.metas.frontend_testing.wfnode.SetWFNodeFlagsCommand;
 import de.metas.frontend_testing.packing.JsonSetPackingFlagsRequest;
 import de.metas.frontend_testing.packing.JsonSetPackingFlagsResponse;
 import de.metas.frontend_testing.packing.SetPackingFlagsCommand;
+import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsRequest;
+import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsResponse;
+import de.metas.frontend_testing.wfnode.SetWFNodeFlagsCommand;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.logging.LogManager;
