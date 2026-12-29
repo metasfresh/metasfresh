@@ -370,7 +370,7 @@ test("A scanned TU gets the quantity of the order's packing", async ({ page }) =
     // The default packing (15) is the first pallet target, so the app sends it along with a scanned code;
     // the order is on the packing of 10. The scanned TU has a third packing, one without a pallet.
     const masterdata = await createMasterdataFor({
-        orderQty: 20,
+        orderQty: 25,
         piItemProduct: 'TU_10',
         packingInstructions: {
             PI_15: { lu: 'LU', qtyTUsPerLU: 20, tu: 'TU_15', product: 'BOM', qtyCUsPerTU: 15, isDefaultForProduct: true },
@@ -388,10 +388,10 @@ test("A scanned TU gets the quantity of the order's packing", async ({ page }) =
             selectTarget: async () => await MaterialReceiptLineScreen.selectExistingHUTarget({ huQRCode: masterdata.handlingUnits.HU_TU.qrCode }),
             qtyEntered: '1',
             qtyReceived: '1 TU',
-            qtyToReceive: '2 TU',
+            qtyToReceive: '3 TU',
         });
     });
-    await reopenManufacturingJobAndExpect({ masterdata, qtyReceived: '1 TU', qtyToReceive: '2 TU' });
+    await reopenManufacturingJobAndExpect({ masterdata, qtyReceived: '1 TU', qtyToReceive: '3 TU' });
 
     await Backend.expect({
         title: '1 TU of 10 pieces received into the scanned TU',
