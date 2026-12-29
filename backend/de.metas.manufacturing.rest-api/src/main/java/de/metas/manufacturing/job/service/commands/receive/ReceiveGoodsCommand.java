@@ -43,6 +43,7 @@ import de.metas.quantity.Quantitys;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.UomId;
+import de.metas.util.Check;
 import de.metas.util.StringUtils;
 import de.metas.util.collections.CollectionUtils;
 import lombok.Builder;
@@ -134,6 +135,7 @@ public class ReceiveGoodsCommand
 	@Nullable private I_PP_Order _ppOrder; // lazy
 	@Nullable private I_PP_Order_BOMLine _coProductLine; // lazy
 	@Nullable private Quantity _qtyToReceive; // lazy
+	@Nullable private HUPIItemProduct _tuPackingOfThisReceipt; // lazy
 	@NonNull private final ArrayList<I_M_HU> receivedHUs = new ArrayList<>();
 
 	@Builder
@@ -250,8 +252,70 @@ public class ReceiveGoodsCommand
 		setCatchWeightForReceivedHUs();
 		setSubmittedAttributesForReceivedHUs();
 
-		return line.withQtyReceived(getTotalQtyReceived())
+		final FinishedGoodsReceiveLine changedLine = line.withQtyReceived(getTotalQtyReceived())
 				.withReceivingTarget(receivingTarget);
+		return isCountingTUs()
+				? changedLine.withTuPIItemProductId(getTUPackingOfThisReceipt().getId())
+				: changedLine;
+	}
+
+	/**
+	 * @return {@code true} if the entered qty counts TUs
+	 */
+	private boolean isCountingTUs()
+	{
+		return receiveUnitType.isTU() && tuPIItemProductIdForTUMode != null && !receiveOnePiecePerScan;
+	}
+
+	/**
+	 * The one packing which converts the entered TUs to pieces, builds the TUs and stays on the order. Only to be called if {@link #isCountingTUs()}.
+	 */
+	@NonNull
+	private HUPIItemProduct getTUPackingOfThisReceipt()
+	{
+		HUPIItemProduct tuPacking = this._tuPackingOfThisReceipt;
+		if (tuPacking == null)
+		{
+			final HUPIItemProductId selectedPackingId = getSelectedTUPackingId();
+			tuPacking = this._tuPackingOfThisReceipt = getPackingToConvertWith(
+					loadingAndSavingSupportServices.getTUPIItemProduct(Check.assumeNotNull(tuPIItemProductIdForTUMode, "line has a packing")),
+					selectedPackingId != null ? loadingAndSavingSupportServices.getTUPIItemProduct(selectedPackingId) : null);
+		}
+		return tuPacking;
+	}
+
+	/**
+	 * @return the packing of the new pallet or new TU the operator selected; {@code null} for a scanned or remembered HU,
+	 * where the app sends along just the first packing of its list
+	 */
+	@Nullable
+	private HUPIItemProductId getSelectedTUPackingId()
+	{
+		if (receivingTarget.getReceiveToNewLU() != null)
+		{
+			return receivingTarget.getReceiveToNewLU().getTuPIItemProductId();
+		}
+		else if (receivingTarget.getReceiveToNewTU() != null)
+		{
+			return receivingTarget.getReceiveToNewTU().getTuPIItemProductId();
+		}
+		else
+		{
+			return null;
+		}
+	}
+
+	/**
+	 * @return the selected packing if it has a finite capacity, else the line's one
+	 */
+	@VisibleForTesting
+	static HUPIItemProduct getPackingToConvertWith(
+			@NonNull final HUPIItemProduct linePacking,
+			@Nullable final HUPIItemProduct selectedPacking)
+	{
+		return selectedPacking != null && selectedPacking.isFiniteTU()
+				? selectedPacking
+				: linePacking;
 	}
 
 	@Nullable
@@ -322,7 +386,7 @@ public class ReceiveGoodsCommand
 		// => keep the same LU
 		if (lus.size() == 1 && qtyToReceive.isOne())
 		{
-			return ReceivingTarget.ofExistingLU(lus.get(0), newLUTarget.getTuPIItemProductId());
+			return ReceivingTarget.ofExistingLU(lus.get(0), isCountingTUs() ? getTUPackingOfThisReceipt().getId() : newLUTarget.getTuPIItemProductId());
 		}
 		//
 		// Else, because we are also respecting the qty TUs per LU, it's better to clean up the target after receiving
@@ -338,7 +402,7 @@ public class ReceiveGoodsCommand
 	{
 		assertMixingDifferentProductsAllowed(existingLU);
 
-		HUPIItemProductId tuPIItemProductId = suggestedTUPIItemProductId;
+		HUPIItemProductId tuPIItemProductId = isCountingTUs() ? getTUPackingOfThisReceipt().getId() : suggestedTUPIItemProductId;
 		if (tuPIItemProductId == null)
 		{
 			final ReceivingTarget previousReceivingTarget = getPreviousReceivingTarget();
@@ -495,8 +559,8 @@ public class ReceiveGoodsCommand
 			fallbackUomId = UomId.ofRepoId(ppOrder.getC_UOM_ID());
 		}
 
-		final HUPIItemProduct tuPIItemProductForTUMode = receiveUnitType.isTU() && tuPIItemProductIdForTUMode != null
-				? loadingAndSavingSupportServices.getTUPIItemProduct(tuPIItemProductIdForTUMode)
+		final HUPIItemProduct tuPIItemProductForTUMode = isCountingTUs()
+				? getTUPackingOfThisReceipt()
 				: null;
 
 		return computeQtyToReceive(qtyToReceiveBD, fallbackUomId, tuPIItemProductForTUMode, receiveOnePiecePerScan);
@@ -636,6 +700,11 @@ public class ReceiveGoodsCommand
 		{
 			final I_PP_Order ppOrder = getPPOrder();
 			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(ppOrder, receivingTarget);
+			if (isCountingTUs())
+			{
+				// also when the pallet target is cleared, and never replaced by a selected packing without a finite capacity
+				ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(getTUPackingOfThisReceipt().getId().getRepoId());
+			}
 			ppOrderBL.save(ppOrder);
 		}
 	}

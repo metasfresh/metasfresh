@@ -207,6 +207,19 @@ public class ManufacturingJobLoaderAndSaverSupportingServices
 	}
 
 	/**
+	 * @return the packing of the order itself (its LU/TU configuration, else its own packing, the sales order line's or the product's default);
+	 * empty if that is only the virtual packing, i.e. the order has none
+	 */
+	public Optional<HUPIItemProduct> getOrderTUPacking(@NonNull final I_PP_Order ppOrder)
+	{
+		final I_M_HU_PI_Item_Product record = ppOrderBL.createReceiptLUTUConfigurationManager(ppOrder)
+				.getM_HU_PI_Item_Product();
+
+		final HUPIItemProductId id = HUPIItemProductId.ofRepoId(record.getM_HU_PI_Item_Product_ID());
+		return id.isVirtualHU() ? Optional.empty() : Optional.of(getTUPIItemProduct(id));
+	}
+
+	/**
 	 * @return the packing (CU-TU association) of the given TU for the given product.
 	 * Taken from the TU record if it carries one, else from the TU's material item (a TU received on mobile does not carry it).
 	 */

@@ -15,6 +15,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_UOM;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -233,6 +234,49 @@ class ReceiveGoodsCommandTest
 				hu -> true);
 
 		assertThat(currentTU).containsSame(realTU);
+	}
+
+	@Nested
+	class GetPackingToConvertWith
+	{
+		@Test
+		void selectedFinite_selected()
+		{
+			final HUPIItemProduct selectedPacking = finiteHUPIItemProduct(10);
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(finiteHUPIItemProduct(15), selectedPacking))
+					.isSameAs(selectedPacking);
+		}
+
+		@Test
+		void selectedUnlimited_linePacking()
+		{
+			final HUPIItemProduct linePacking = finiteHUPIItemProduct(15);
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(linePacking, infiniteHUPIItemProduct()))
+					.isSameAs(linePacking);
+		}
+
+		@Test
+		void selectedVirtual_linePacking()
+		{
+			final HUPIItemProduct linePacking = finiteHUPIItemProduct(15);
+			final HUPIItemProduct virtualPacking = finiteHUPIItemProduct(1).toBuilder()
+					.id(HUPIItemProductId.VIRTUAL_HU)
+					.build();
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(linePacking, virtualPacking))
+					.isSameAs(linePacking);
+		}
+
+		@Test
+		void nothingSelected_linePacking()
+		{
+			final HUPIItemProduct linePacking = finiteHUPIItemProduct(15);
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(linePacking, null))
+					.isSameAs(linePacking);
+		}
 	}
 
 	private static I_M_HU newHU()

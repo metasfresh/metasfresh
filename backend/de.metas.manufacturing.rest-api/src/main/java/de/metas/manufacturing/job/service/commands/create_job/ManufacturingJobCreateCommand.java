@@ -1,8 +1,8 @@
 package de.metas.manufacturing.job.service.commands.create_job;
 
 import com.google.common.collect.ArrayListMultimap;
+import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
-import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_PP_Order;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueSchedule;
@@ -132,11 +132,9 @@ public class ManufacturingJobCreateCommand
 	@Nullable
 	private HUPIItemProductId suggestReceivingTUPIItemProductId()
 	{
-		final I_M_HU_PI_Item_Product pip = ppOrderBL.createReceiptLUTUConfigurationManager(ppOrder)
-				.getM_HU_PI_Item_Product();
-
-		final HUPIItemProductId id = HUPIItemProductId.ofRepoId(pip.getM_HU_PI_Item_Product_ID());
-		return id.isVirtualHU() ? null : id;
+		return loadingSupportServices.getOrderTUPacking(ppOrder)
+				.map(HUPIItemProduct::getId)
+				.orElse(null);
 	}
 
 	private void setResponsible()
