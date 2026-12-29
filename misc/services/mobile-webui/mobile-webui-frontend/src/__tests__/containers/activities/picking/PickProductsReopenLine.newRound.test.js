@@ -13,6 +13,7 @@ const { postStepPickedThunk } = require('../../../../apps/picking/redux/postStep
 const mockHistory = { push: jest.fn(), goBack: jest.fn(), replace: jest.fn() };
 let mockLine = {};
 let mockActivity = {};
+let mockAnonymousOnTheFly = true;
 
 jest.mock('../../../../utils/ui_trace', () => ({
   trace: jest.fn(),
@@ -35,7 +36,7 @@ jest.mock('../../../../reducers/wfProcesses', () => ({
   getLineByIdFromActivity: () => mockLine,
   useWFActivity: () => mockActivity,
   getLinesArrayFromActivity: () => [],
-  isAnonymousPickHUsOnTheFly: () => true,
+  isAnonymousPickHUsOnTheFly: () => mockAnonymousOnTheFly,
 }));
 jest.mock('../../../../utils/picking', () => ({
   getQtyToPickRemainingForLine: () => 1,
@@ -136,5 +137,29 @@ describe('reopening a line from the job screen starts a new round: nothing is re
     onLineButtonClick({ line: { pickingLineId: 'l1', qtyPicked: 3 } });
     expect(forgets()).toHaveLength(0);
     expect(mockHistory.push).toHaveBeenCalledTimes(1);
+  });
+
+  it('new label mode, "Kommissionieren aus" not done: the tap stays on the job screen and shows the red message', () => {
+    const toast = require('../../../../utils/toast');
+    const toastSpy = jest.spyOn(toast, 'toastErrorFromObj').mockImplementation(() => {});
+    mockHistory.push.mockClear();
+    mockAnonymousOnTheFly = false;
+    let onLineButtonClick;
+    const forgets = withStore(() => {
+      const { useDispatch } = require('react-redux');
+      onLineButtonClick = useLineButtonClickHandler({
+        applicationId: 'picking',
+        wfProcessId: 'wf1',
+        activity: { activityId: 'a1' },
+        history: mockHistory,
+        dispatch: useDispatch(),
+      });
+    });
+    onLineButtonClick({ line: { pickingLineId: 'l1', qtyPicked: 0, cuQtyEntryPolicy: { isLabelRequired: true } } });
+    expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ messageKey: 'picking.pickFromRequired' }));
+    expect(mockHistory.push).not.toHaveBeenCalled();
+    expect(forgets()).toHaveLength(0);
+    toastSpy.mockRestore();
+    mockAnonymousOnTheFly = true;
   });
 });

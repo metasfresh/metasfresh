@@ -86,6 +86,8 @@ test('CU quantity entry mode per picking line (profile default, customer record,
     await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '20 Stk' });
     await PickingJobScreen.expectLineButton({ index: 2, qtyToPick: '24 Stk' });
     await PickingJobScreen.expectLineButton({ index: 3, qtyToPick: '28 Stk' });
+    // new label modes refuse a line tap before "Pick From" is scanned (AC37): scan the source HU once, as the picker does
+    await PickingJobScreen.scanPickFromHU({ qrCode: masterdata.handlingUnits.P1_HU.qrCode });
 
     const expectedModes = [
         { index: 1, customer: 'A (no record)', slot: masterdata.pickingSlots.slot1, mode: MODE_SCAN_ONCE },
@@ -96,8 +98,7 @@ test('CU quantity entry mode per picking line (profile default, customer record,
         await test.step(`Line ${index}, customer ${customer}: mode ${mode}`, async () => {
             await PickingJobScreen.scanPickingSlot({ qrCode: slot.qrCode });
             await PickingJobScreen.clickLineButton({ index });
-            await PickingJobLineScreen.waitForScreen();
-            await PickingJobLineScreen.clickScanButton();
+            // with "Pick From" scanned, the line tap leads straight to the scan screen of the line
             await PickLineScanScreen.waitForScreen();
             await PickLineScanScreen.expectCUQtyEntryMode(mode);
             await PickLineScanScreen.goBack();

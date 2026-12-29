@@ -64,6 +64,7 @@ import { parseGraiFromRawInput } from '../../../utils/grai';
 import OpenNextTUButton from '../../../apps/picking/cuQtyEntry/OpenNextTUButton';
 import { NEXT_TU_TOAST_KEY, useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
 import { UserMessageError } from '../../../utils/UserMessageError';
+import { computePickFromRefusalMessageKey } from '../../../apps/picking/cuQtyEntry/pickFromStep';
 import {
   getCUQtyEntryPolicy,
   MANUAL_POLICY,
@@ -402,7 +403,8 @@ export const computeSuggestedQtyOnScan = ({ pendingScan, suggestedQty }) => {
 // @VisibleForTesting
 export const computePickFromHUQRCode = ({ cuQtyEntryPolicy = MANUAL_POLICY, sourceHUQRCode, scannedBarcode }) => {
   if (!cuQtyEntryPolicy.isLabelRequired) return scannedBarcode;
-  if (!sourceHUQRCode) throw new UserMessageError('picking.pickFromRequired');
+  const refusalMessageKey = computePickFromRefusalMessageKey({ cuQtyEntryPolicy, sourceHUQRCode });
+  if (refusalMessageKey) throw new UserMessageError(refusalMessageKey);
   return sourceHUQRCode;
 };
 
