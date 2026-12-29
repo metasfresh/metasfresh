@@ -351,7 +351,7 @@ public class CiiMapperTest
 		saveRecord(buyerLocation);
 		final I_C_BPartner buyerBP = newInstance(I_C_BPartner.class);
 		buyerBP.setName("Buyer AG");
-		buyerBP.setVATaxID(" DE 987\u00A0654\t321 ");
+		buyerBP.setVATaxID(" DE 987\u00A0654\t3\u202F2\u20071 ");   // blank, NBSP, tab, narrow NBSP, figure space
 		saveRecord(buyerBP);
 		final I_C_BPartner_Location buyerBPLoc = newInstance(I_C_BPartner_Location.class);
 		buyerBPLoc.setC_BPartner_ID(buyerBP.getC_BPartner_ID());
@@ -2405,6 +2405,30 @@ public class CiiMapperTest
 		final XmlAssert xmlAssert = toXmlAssert(new CiiMapper().map(fx.invoice, recipientConfig));
 
 		xmlAssert.nodesByXPath("//ram:IBANID").doNotExist();
+	}
+
+	/** BT-84: a factorer IBAN grouped with (also non-breaking) spaces must be emitted without whitespace. */
+	@Test
+	void payment_factoring_factorerIban_whitespaceIsStripped() throws Exception
+	{
+		final FactoringFixture fx = newFactoringFixture(true, "T");
+		addDefaultBankAccount(fx, fx.sellerBP, "DE89370400440532013000");
+
+		final I_C_BPartner factorerBP = newInstance(I_C_BPartner.class);
+		factorerBP.setName("Factorer AG");
+		factorerBP.setIsFactorer(true);
+		factorerBP.setAD_Org_ID(fx.org.getAD_Org_ID());
+		saveRecord(factorerBP);
+		addDefaultBankAccount(fx, factorerBP, "DE11 5001 0517\u00A00648 4898 90");
+
+		final EInvoiceRecipientConfig recipientConfig = EInvoiceRecipientConfig.builder().format(EInvoiceFormat.ZUGFeRD).build();
+		final XmlAssert xmlAssert = toXmlAssert(new CiiMapper().map(fx.invoice, recipientConfig));
+
+		xmlAssert.valueByXPath("//rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction"
+						+ "/ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementPaymentMeans"
+						+ "/ram:PayeePartyCreditorFinancialAccount/ram:IBANID")
+				.as("BT-84 must carry the factorer IBAN without whitespace")
+				.isEqualTo("DE11500105170648489890");
 	}
 
 	/** BT-84: a non-breaking-space-only FACTORER IBAN must still raise the user-validation veto, not emit. */
