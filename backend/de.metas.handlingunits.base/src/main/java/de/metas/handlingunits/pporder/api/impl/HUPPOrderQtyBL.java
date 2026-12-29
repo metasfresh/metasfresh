@@ -1,7 +1,9 @@
 package de.metas.handlingunits.pporder.api.impl;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.IHUAssignmentBL;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.exceptions.HUException;
 import de.metas.handlingunits.hutransaction.IHUTrxBL;
@@ -24,8 +26,10 @@ import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 
 import javax.annotation.Nullable;
@@ -60,6 +64,8 @@ public class HUPPOrderQtyBL implements IHUPPOrderQtyBL
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
 	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	private final IHUPPOrderQtyDAO huPPOrderQtyDAO = Services.get(IHUPPOrderQtyDAO.class);
+	@NonNull private final IHUAssignmentBL huAssignmentBL = Services.get(IHUAssignmentBL.class);
+	@NonNull private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 
 	@Override
 	@NonNull
@@ -193,7 +199,37 @@ public class HUPPOrderQtyBL implements IHUPPOrderQtyBL
 					I_M_HU hu = candidate.getM_HU();
 					candidate.setQty(qtyToUpdate.toBigDecimal());
 					huPPOrderQtyDAO.save(candidate);
+					updateAssignedQty(candidate);
 				});
+	}
+
+	/**
+	 * The order's assignment of the received HU shows what the draft will book. Does nothing if the HU is not assigned to the order,
+	 * e.g. for the candidate of goods which were picked from a receipt.
+	 */
+	private void updateAssignedQty(@NonNull final I_PP_Order_Qty candidate)
+	{
+		final PPOrderId ppOrderId = PPOrderId.ofRepoId(candidate.getPP_Order_ID());
+		final HuId huId = HuId.ofRepoId(candidate.getM_HU_ID());
+
+		final boolean isAssigned = huAssignmentBL.retrieveAssignmentsForHUsAndTable(ImmutableSet.of(huId), I_PP_Order.Table_Name)
+				.stream()
+				.anyMatch(assignment -> assignment.getRecord_ID() == ppOrderId.getRepoId()
+						// top level, i.e. the rows which setAssignedQtys updates
+						&& assignment.getM_LU_HU_ID() <= 0
+						&& assignment.getM_TU_HU_ID() <= 0
+						&& assignment.getVHU_ID() <= 0);
+		if (!isAssigned)
+		{
+			return;
+		}
+
+		final I_PP_Order ppOrder = ppOrderBL.getById(ppOrderId);
+		final Quantity qty = uomConversionBL.convertQuantityTo(
+				Quantitys.of(candidate.getQty(), UomId.ofRepoId(candidate.getC_UOM_ID())),
+				ProductId.ofRepoId(candidate.getM_Product_ID()),
+				UomId.ofRepoId(ppOrder.getC_UOM_ID()));
+		huAssignmentBL.setAssignedQtys(ppOrder, ImmutableMap.of(huId, qty.toBigDecimal()));
 	}
 
 	@Override
