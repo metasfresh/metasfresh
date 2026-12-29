@@ -30,11 +30,11 @@ describe('postManufacturingReceiveEventThunk: receiving target', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('a newly picked TU wins over the remembered pallet', async () => {
-    const newTU = { tuPIItemProductId: 'tu-1' };
+    const newTUTarget = { newTU: { tuPIItemProductId: 'tu-1' } };
 
-    const receiveFrom = await receiveFromForLine({ aggregateToTU: newTU, currentReceivingHU: rememberedPallet });
+    const receiveFrom = await receiveFromForLine({ aggregateToTU: newTUTarget, currentReceivingHU: rememberedPallet });
 
-    expect(receiveFrom.aggregateToTU).toEqual(newTU);
+    expect(receiveFrom.aggregateToTU).toEqual(newTUTarget);
     expect(receiveFrom.aggregateToLU).toBeUndefined();
   });
 

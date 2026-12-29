@@ -270,7 +270,7 @@ public class ReceiveGoodsCommand
 
 	/**
 	 * Decides the unit of a finished goods receive line: entered and shown quantities count TUs
-	 * in TU receive mode, if the line has a TU packing and does not receive one piece per scan. Else they count pieces.
+	 * in TU receive mode, if the line has a TU packing and does not receive one piece per scan. Else they count in the line's own unit.
 	 */
 	public static boolean isCountingTUs(
 			@NonNull final ReceiveUnitType receiveUnitType,
