@@ -171,27 +171,16 @@ class ManufacturingJobCreateCommandTest
 		}
 
 		@Test
-		void unlimitedReceivingPacking_orderFinite_replaced()
+		void unlimitedReceivingPacking_orderFinite_unchanged()
 		{
 			final int defaultPackingId = createPacking(productId, 15, true);
 			ppOrder.setM_HU_PI_Item_Product_ID(defaultPackingId);
-			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(createPacking(productId, null, false));
-
-			assertThat(update(ReceiveUnitType.TU)).isTrue();
-
-			assertPackings(defaultPackingId, defaultPackingId);
-		}
-
-		@Test
-		void unlimitedReceivingPacking_orderWithoutPacking_unchanged()
-		{
-			ppOrder.setM_HU_PI_Item_Product_ID(HUPIItemProductId.VIRTUAL_HU.getRepoId());
 			final int storedPackingId = createPacking(productId, null, false);
 			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(storedPackingId);
 
 			assertThat(update(ReceiveUnitType.TU)).isFalse();
 
-			assertPackings(HUPIItemProductId.VIRTUAL_HU.getRepoId(), storedPackingId);
+			assertPackings(defaultPackingId, storedPackingId);
 		}
 
 		@Test

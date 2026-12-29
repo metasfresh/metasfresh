@@ -147,7 +147,6 @@ public class ManufacturingJobCreateCommand
 		final HUPIItemProductId foundPackingId = loadingSupportServices.getOrderTUPacking(ppOrder)
 				.map(HUPIItemProduct::getId)
 				.orElse(HUPIItemProductId.VIRTUAL_HU);
-		// not HUPIItemProductId.toRepoId: it turns "No Packing Item" into an empty value
 		ppOrder.setM_HU_PI_Item_Product_ID(foundPackingId.getRepoId());
 		return true;
 	}
@@ -159,19 +158,12 @@ public class ManufacturingJobCreateCommand
 		final HUPIItemProductId storedPackingId = HUPIItemProductId.ofRepoIdOrNull(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID());
 		final boolean isStoredOfOtherProduct = storedPackingId != null && isOfOtherProduct(storedPackingId, ppOrder, loadingSupportServices);
 		// Already set (e.g., from a previous job creation or receipt)
-		final boolean isStoredUsable = storedPackingId != null && !isStoredOfOtherProduct;
-		if (isStoredUsable && loadingSupportServices.getTUPIItemProduct(storedPackingId).isFiniteTU())
+		if (storedPackingId != null && !isStoredOfOtherProduct)
 		{
 			return false;
 		}
 
 		final HUPIItemProduct orderPacking = loadingSupportServices.getOrderTUPacking(ppOrder).orElse(null);
-		// A stored packing without a finite capacity keeps the order in pieces. Only a finite one replaces it, because a receipt in pieces stores the pallet's packing on purpose.
-		if (isStoredUsable && (orderPacking == null || !orderPacking.isFiniteTU()))
-		{
-			return false;
-		}
-
 		if (orderPacking == null)
 		{
 			log.debug("PP_Order_ID={} has no packing, so it counts pieces", ppOrder.getPP_Order_ID());
