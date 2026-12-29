@@ -73,6 +73,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public class ReceiveGoodsCommand
 {
@@ -264,7 +265,29 @@ public class ReceiveGoodsCommand
 	 */
 	private boolean isCountingTUs()
 	{
+		return isCountingTUs(receiveUnitType, tuPIItemProductIdForTUMode, receiveOnePiecePerScan);
+	}
+
+	@VisibleForTesting
+	static boolean isCountingTUs(
+			@NonNull final ReceiveUnitType receiveUnitType,
+			@Nullable final HUPIItemProductId tuPIItemProductIdForTUMode,
+			final boolean receiveOnePiecePerScan)
+	{
 		return receiveUnitType.isTU() && tuPIItemProductIdForTUMode != null && !receiveOnePiecePerScan;
+	}
+
+	/**
+	 * @param countedPackingId only asked if TUs are counted
+	 * @return the packing of a receipt which counts TUs, else {@code null}
+	 */
+	@VisibleForTesting
+	@Nullable
+	static HUPIItemProductId getCountedTUPackingId(
+			final boolean countingTUs,
+			@NonNull final Supplier<HUPIItemProductId> countedPackingId)
+	{
+		return countingTUs ? countedPackingId.get() : null;
 	}
 
 	/**
@@ -702,7 +725,7 @@ public class ReceiveGoodsCommand
 			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(
 					ppOrder,
 					receivingTarget,
-					isCountingTUs() ? getTUPackingOfThisReceipt().getId() : null);
+					getCountedTUPackingId(isCountingTUs(), () -> getTUPackingOfThisReceipt().getId()));
 			ppOrderBL.save(ppOrder);
 		}
 	}

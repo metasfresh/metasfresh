@@ -7,6 +7,7 @@ import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuPackingInstructionsItemId;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.i18n.TranslatableStrings;
+import de.metas.manufacturing.config.ReceiveUnitType;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.UomId;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -276,6 +278,41 @@ class ReceiveGoodsCommandTest
 
 			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(linePacking, null))
 					.isSameAs(linePacking);
+		}
+	}
+
+	/**
+	 * The packing which a receipt leaves on the order: only a receipt which counts TUs has one.
+	 */
+	@Nested
+	class GetCountedTUPackingId
+	{
+		private final HUPIItemProductId packingId = HUPIItemProductId.ofRepoId(1);
+
+		@Test
+		void countingTUs_packing()
+		{
+			assertThat(countedTUPackingId(ReceiveUnitType.TU, false)).isEqualTo(packingId);
+		}
+
+		@Test
+		void pieces_none()
+		{
+			assertThat(countedTUPackingId(ReceiveUnitType.CU, false)).isNull();
+		}
+
+		@Test
+		void onePiecePerScan_TUMode_none()
+		{
+			assertThat(countedTUPackingId(ReceiveUnitType.TU, true)).isNull();
+		}
+
+		@Nullable
+		private HUPIItemProductId countedTUPackingId(final ReceiveUnitType receiveUnitType, final boolean receiveOnePiecePerScan)
+		{
+			return ReceiveGoodsCommand.getCountedTUPackingId(
+					ReceiveGoodsCommand.isCountingTUs(receiveUnitType, packingId, receiveOnePiecePerScan),
+					() -> packingId);
 		}
 	}
 
