@@ -34,6 +34,7 @@ import de.metas.cucumber.stepdefs.pporder.PP_Order_StepDefData;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.HuUnitType;
+import de.metas.handlingunits.IHUAssignmentDAO;
 import de.metas.handlingunits.IHUContextFactory;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHandlingUnitsDAO;
@@ -98,6 +99,7 @@ public class M_HU_LUTU_Configuration_StepDef
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
+	private final IHUAssignmentDAO huAssignmentDAO = Services.get(IHUAssignmentDAO.class);
 	private final IHUReceiptScheduleBL huReceiptScheduleBL = Services.get(IHUReceiptScheduleBL.class);
 	private final IReceiptScheduleDAO receiptScheduleDAO = Services.get(IReceiptScheduleDAO.class);
 	private final ILUTUConfigurationFactory lutuConfigurationFactory = Services.get(ILUTUConfigurationFactory.class);
@@ -240,6 +242,38 @@ public class M_HU_LUTU_Configuration_StepDef
 					{
 						huTable.putOrReplace(huIdentifiers.get(0), hus.get(0));
 					}
+				});
+	}
+
+	/**
+	 * Checks the quantity of the {@code M_HU_Assignment} between a manufacturing order and each given HU,
+	 * i.e. what the order's "Handling Unit Assignment" tab shows.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>PP_Order_ID</b> — (required, identifier-ref) the manufacturing order<br>
+	 *   <b>M_HU_ID</b> — (required, identifier-ref) a top-level HU assigned to that order<br>
+	 *   <b>Qty</b> — (required) expected assignment quantity, in the order's unit<br>
+	 * @cucumber.depends StepDefData: PP_Order_StepDefData, M_HU_StepDefData
+	 */
+	@Then("the HU assignments of PP_Order have quantities:")
+	public void assertPPOrderHUAssignmentQuantities(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable)
+				.forEach(tableRow -> {
+					final I_PP_Order ppOrder = ppOrderTable.get(tableRow.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID));
+					final StepDefDataIdentifier huIdentifier = tableRow.getAsIdentifier(I_M_HU.COLUMNNAME_M_HU_ID);
+
+					final I_M_HU_Assignment assignment = huAssignmentDAO.retrieveHUAssignmentOrNull(
+							Env.getCtx(),
+							huTable.get(huIdentifier).getM_HU_ID(),
+							InterfaceWrapperHelper.getTableId(I_PP_Order.class),
+							ppOrder.getPP_Order_ID(),
+							ITrx.TRXNAME_None);
+					assertThat(assignment).as("HU assignment of " + huIdentifier).isNotNull();
+					assertThat(assignment.getQty())
+							.as("HU assignment quantity of " + huIdentifier)
+							.isEqualByComparingTo(tableRow.getAsBigDecimal(I_M_HU_Assignment.COLUMNNAME_Qty));
 				});
 	}
 
