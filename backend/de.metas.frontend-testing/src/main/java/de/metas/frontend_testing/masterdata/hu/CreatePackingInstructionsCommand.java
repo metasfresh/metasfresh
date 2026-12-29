@@ -1,5 +1,6 @@
 package de.metas.frontend_testing.masterdata.hu;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.BPartnerId;
 import de.metas.common.util.time.SystemTime;
 import de.metas.frontend_testing.JsonTestId;
@@ -55,10 +56,16 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Stream;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
+/**
+ * Creates packing instructions, or - when the request's TU and product already stand for a packing of the masterdata
+ * context (e.g. created by an earlier call) - updates that packing and creates nothing.
+ */
 @Builder
 public class CreatePackingInstructionsCommand
 {
@@ -82,6 +89,12 @@ public class CreatePackingInstructionsCommand
 
 	public JsonPackingInstructionsResponse execute()
 	{
+		final HUPIItemProductId existingPackingId = getExistingPackingId();
+		if (existingPackingId != null)
+		{
+			return updatePacking(existingPackingId);
+		}
+
 		renamePreviousEANs();
 
 		//
@@ -154,6 +167,63 @@ public class CreatePackingInstructionsCommand
 				.grai(grai)
 				//
 				.build();
+	}
+
+	@Nullable
+	private HUPIItemProductId getExistingPackingId()
+	{
+		if (request.getTu() == null || request.getProduct() == null)
+		{
+			return null;
+		}
+
+		return context.getOptionalId(toTUAndProductIdentifier(request.getTu(), request.getProduct()), HUPIItemProductId.class).orElse(null);
+	}
+
+	private JsonPackingInstructionsResponse updatePacking(@NonNull final HUPIItemProductId packingId)
+	{
+		assertUpdatable();
+
+		final I_M_HU_PI_Item_Product record = InterfaceWrapperHelper.load(packingId, I_M_HU_PI_Item_Product.class);
+		record.setIsDefaultForProduct(request.isDefaultForProduct());
+		saveRecord(record);
+
+		return JsonPackingInstructionsResponse.builder()
+				.tuPIItemProductTestId(MaterialReceiptActivityHandler.extractNewTUTargetTestId(record))
+				.build();
+	}
+
+	/**
+	 * Only {@code isDefaultForProduct} of an existing packing can be updated; a request which leaves it out sets it to {@code false}.
+	 */
+	private void assertUpdatable()
+	{
+		final ImmutableList<String> refusedFields = Stream.of(
+						request.isCu() ? "cu" : null,
+						request.getQtyCUsPerTU() != null ? "qtyCUsPerTU" : null,
+						request.getTu_ean() != null ? "tu_ean" : null,
+						request.getLu() != null ? "lu" : null,
+						request.getQtyTUsPerLU() != 0 ? "qtyTUsPerLU" : null,
+						request.isGraiMapping() ? "graiMapping" : null,
+						request.getGraiCompanyPrefix() != null ? "graiCompanyPrefix" : null,
+						request.getGraiAssetType() != null ? "graiAssetType" : null,
+						request.getBpartner() != null ? "bpartner" : null,
+						request.isReferencedByProductPrice() ? "referencedByProductPrice" : null,
+						request.getAttributes() != null ? "attributes" : null,
+						request.getCuAttributes() != null ? "cuAttributes" : null,
+						request.getTuPackingMaterial() != null ? "tuPackingMaterial" : null)
+				.filter(Objects::nonNull)
+				.collect(ImmutableList.toImmutableList());
+		if (!refusedFields.isEmpty())
+		{
+			throw new AdempiereException("Packing of TU " + request.getTu() + " and product " + request.getProduct()
+					+ " already exists: isDefaultForProduct can be updated, but not " + String.join(", ", refusedFields));
+		}
+	}
+
+	private static Identifier toTUAndProductIdentifier(@NonNull final Identifier tu, @NonNull final Identifier product)
+	{
+		return Identifier.ofString(tu.getAsString() + "_" + product.getAsString());
 	}
 
 	/**
@@ -522,7 +592,7 @@ public class CreatePackingInstructionsCommand
 		}
 
 		context.putIdentifierIfAbsent(tuIdentifier, piItemProductId);
-		context.putIdentifier(Identifier.ofString(tuIdentifier.getAsString() + "_" + productIdentifier.getAsString()), piItemProductId);
+		context.putIdentifier(toTUAndProductIdentifier(tuIdentifier, productIdentifier), piItemProductId);
 
 		return MaterialReceiptActivityHandler.extractNewTUTargetTestId(record);
 	}

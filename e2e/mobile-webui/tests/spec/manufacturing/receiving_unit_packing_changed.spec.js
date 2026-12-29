@@ -80,6 +80,17 @@ const createMasterdata = async ({ isDefaultForProduct }) => {
     });
 };
 
+/** Changes the default flag of the packing which createMasterdata created for the same TU and product. */
+const setDefaultPacking = async (isDefaultForProduct) => {
+    await Backend.createMasterdata({
+        request: {
+            packingInstructions: {
+                PI: { tu: 'TU', product: 'BOM', isDefaultForProduct },
+            },
+        },
+    });
+};
+
 const loginAndStartManufacturingJob = async (masterdata) => {
     await LoginScreen.login(masterdata.login.user);
     await ApplicationsListScreen.expectVisible();
@@ -132,8 +143,9 @@ test('TUs stay TUs when the default packing is removed meanwhile', async ({ page
         await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '7 TU', qtyReceived: '1 TU' });
     });
 
-    await Backend.setPackingFlags({ tuPIItemProductTestId: masterdata.packingInstructions.PI.tuPIItemProductTestId, isDefaultForProduct: false });
+    await setDefaultPacking(false);
     await ManufacturingJobScreen.confirmPrintLabels({ caption: LABEL_CAPTION });
+    await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '7 TU', qtyReceived: '1 TU' });
 
     await test.step('Receipt 2: 1 TU onto a new pallet', async () => {
         await receive({ masterdata, onNewPallet: true, qtyEntered: '1' });
@@ -143,6 +155,7 @@ test('TUs stay TUs when the default packing is removed meanwhile', async ({ page
 
     await test.step('Receipt 3, after opening the order again: 1 TU onto a new pallet', async () => {
         await reopenManufacturingJob(masterdata);
+        await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '7 TU', qtyReceived: '2 TU' });
         await receive({ masterdata, onNewPallet: true, qtyEntered: '1' });
         await expectReceivedPallets('15 PCE', '15 PCE', '15 PCE');
         await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '7 TU', qtyReceived: '3 TU' });
@@ -170,8 +183,9 @@ test('Pieces stay pieces when the product gets a default packing meanwhile', asy
         await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '100 Stk', qtyReceived: '1 Stk' });
     });
 
-    await Backend.setPackingFlags({ tuPIItemProductTestId: masterdata.packingInstructions.PI.tuPIItemProductTestId, isDefaultForProduct: true });
+    await setDefaultPacking(true);
     await ManufacturingJobScreen.confirmPrintLabels({ caption: LABEL_CAPTION });
+    await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '100 Stk', qtyReceived: '1 Stk' });
 
     await test.step('Receipt 2: 40 pieces onto the same pallet', async () => {
         await receive({ masterdata, onNewPallet: false, qtyEntered: '40' });

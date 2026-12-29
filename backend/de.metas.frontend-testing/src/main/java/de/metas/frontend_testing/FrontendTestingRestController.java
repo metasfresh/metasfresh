@@ -30,9 +30,6 @@ import de.metas.frontend_testing.masterdata.sysconfig.PreviousSysconfigsCollecto
 import de.metas.frontend_testing.masterdata.sysconfig.RestoreSysconfigsCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.SysconfigCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.SystemSysconfigCommand;
-import de.metas.frontend_testing.packing.JsonSetPackingFlagsRequest;
-import de.metas.frontend_testing.packing.JsonSetPackingFlagsResponse;
-import de.metas.frontend_testing.packing.SetPackingFlagsCommand;
 import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsRequest;
 import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsResponse;
 import de.metas.frontend_testing.wfnode.SetWFNodeFlagsCommand;
@@ -255,15 +252,6 @@ public class FrontendTestingRestController
 	public JsonSetWFNodeFlagsResponse setWFNodeFlags(@RequestBody @NonNull final JsonSetWFNodeFlagsRequest request)
 	{
 		return callInContext(() -> SetWFNodeFlagsCommand.builder()
-				.request(request)
-				.build()
-				.execute());
-	}
-
-	@PostMapping("packing/flags")
-	public JsonSetPackingFlagsResponse setPackingFlags(@RequestBody @NonNull final JsonSetPackingFlagsRequest request)
-	{
-		return callInContext(() -> SetPackingFlagsCommand.builder()
 				.request(request)
 				.build()
 				.execute());

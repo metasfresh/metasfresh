@@ -95,25 +95,6 @@ export const Backend = {
     }),
 
     /**
-     * Set M_HU_PI_Item_Product.IsDefaultForProduct of a packing created by the spec.
-     *
-     * @param {string} args.tuPIItemProductTestId - as returned by createMasterdata for the packing instruction
-     * @param {boolean} [args.isDefaultForProduct] - omit = unchanged
-     * @returns {Promise<{huPIItemProductId: number, isDefaultForProduct: boolean}>} the previous values
-     */
-    setPackingFlags: async ({ tuPIItemProductTestId, isDefaultForProduct }) => await test.step(`Backend: set flags of packing ${tuPIItemProductTestId}`, async () => {
-        const backendBaseUrl = await getBackendBaseUrl();
-        const huPIItemProductId = Number(tuPIItemProductTestId.split('-').pop());
-        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/packing/flags`, {
-            data: { huPIItemProductId, isDefaultForProduct },
-            headers: { 'Content-Type': 'application/json' },
-        });
-        const responseBody = await response.json();
-        assertNoErrors({ responseBody });
-        return responseBody;
-    }),
-
-    /**
      * Switch C_AcctSchema.CostingMethod of the test client and activate the matching cost elements.
      * Returns the previous state; pass it to restoreAcctSchemaCostingMethod in afterEach.
      * Production costing is MovingAverageInvoice, code 'M' (the E2E seed uses 'S').
