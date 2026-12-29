@@ -18,6 +18,7 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 
+import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -132,6 +133,65 @@ class ManufacturingJobCreateCommandTest
 			assertThat(update(ReceiveUnitType.TU)).isTrue();
 
 			assertPackings(defaultPackingId, defaultPackingId);
+		}
+
+		@Test
+		void receivingPackingOfOtherProduct_noneFound_cleared()
+		{
+			ppOrder.setM_HU_PI_Item_Product_ID(HUPIItemProductId.VIRTUAL_HU.getRepoId());
+			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(createPacking(otherProductId, 10, false));
+
+			assertThat(update(ReceiveUnitType.TU)).isTrue();
+
+			assertPackings(HUPIItemProductId.VIRTUAL_HU.getRepoId(), 0);
+		}
+
+		@Test
+		void packingForAnyProductInField_unchanged()
+		{
+			createPacking(productId, 15, true);
+			final I_M_HU_PI_Item_Product anyProductPacking = load(createPacking(otherProductId, 10, false), I_M_HU_PI_Item_Product.class);
+			anyProductPacking.setIsAllowAnyProduct(true);
+			saveRecord(anyProductPacking);
+
+			assertFieldUnchanged(anyProductPacking.getM_HU_PI_Item_Product_ID(), anyProductPacking.getM_HU_PI_Item_Product_ID());
+		}
+
+		@Test
+		void bothFilled_unchanged()
+		{
+			final int defaultPackingId = createPacking(productId, 15, true);
+			ppOrder.setM_HU_PI_Item_Product_ID(defaultPackingId);
+			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(createPacking(productId, 10, false));
+			final int receivingPackingId = ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID();
+
+			assertThat(update(ReceiveUnitType.TU)).isFalse();
+
+			assertPackings(defaultPackingId, receivingPackingId);
+		}
+
+		@Test
+		void unlimitedReceivingPacking_orderFinite_replaced()
+		{
+			final int defaultPackingId = createPacking(productId, 15, true);
+			ppOrder.setM_HU_PI_Item_Product_ID(defaultPackingId);
+			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(createPacking(productId, null, false));
+
+			assertThat(update(ReceiveUnitType.TU)).isTrue();
+
+			assertPackings(defaultPackingId, defaultPackingId);
+		}
+
+		@Test
+		void unlimitedReceivingPacking_orderWithoutPacking_unchanged()
+		{
+			ppOrder.setM_HU_PI_Item_Product_ID(HUPIItemProductId.VIRTUAL_HU.getRepoId());
+			final int storedPackingId = createPacking(productId, null, false);
+			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(storedPackingId);
+
+			assertThat(update(ReceiveUnitType.TU)).isFalse();
+
+			assertPackings(HUPIItemProductId.VIRTUAL_HU.getRepoId(), storedPackingId);
 		}
 
 		@Test

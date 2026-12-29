@@ -1,6 +1,7 @@
 package org.eevolution.callout;
 
 import de.metas.document.sequence.IDocumentNoBuilderFactory;
+import org.adempiere.ad.callout.annotations.CalloutMethod;
 import org.adempiere.test.AdempiereTestHelper;
 import org.eevolution.api.impl.ProductBOMVersionsDAO;
 import org.eevolution.model.I_PP_Order;
@@ -17,6 +18,16 @@ class PP_OrderPackingCalloutTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+	}
+
+	@Test
+	void registeredForTheProductColumn() throws NoSuchMethodException
+	{
+		final CalloutMethod annotation = PP_Order.class.getMethod("clearPackingOnProductChange", I_PP_Order.class)
+				.getAnnotation(CalloutMethod.class);
+
+		assertThat(annotation).isNotNull();
+		assertThat(annotation.columnNames()).containsExactly(I_PP_Order.COLUMNNAME_M_Product_ID);
 	}
 
 	@Test
