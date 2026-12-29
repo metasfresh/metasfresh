@@ -336,7 +336,8 @@ public class SqlDocumentQueryBuilder
 		return entityBinding.getSqlSelectAllFrom();
 	}
 
-	private SqlAndParams getSqlWhere()
+	/** @return the condition this query puts on the records of its table, without the leading WHERE; empty if there is none */
+	public SqlAndParams getSqlWhere()
 	{
 		final SqlAndParamsExpression sqlWhereAndParams = getSqlWhereAndParams();
 		final Evaluatee evalCtx = getEvaluationContext();
