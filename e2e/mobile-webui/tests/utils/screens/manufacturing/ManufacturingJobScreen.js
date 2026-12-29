@@ -104,7 +104,12 @@ export const ManufacturingJobScreen = {
         const button = containerElement().locator('button', { hasText: caption });
         await button.tap();
         await YesNoDialog.waitForDialog();
+        const responsePromise = page.waitForResponse(
+            (response) => response.url().includes('/userConfirmation') && response.request().method() === 'POST',
+            { timeout: VERY_SLOW_ACTION_TIMEOUT }
+        );
         await YesNoDialog.clickYesButton();
+        expect((await responsePromise).ok(), 'label step confirmation').toBeTruthy();
         // the spinner shows while the confirmation is being posted; the job screen itself stays visible meanwhile
         await expect(button.locator('.fa-spinner')).toHaveCount(0, { timeout: VERY_SLOW_ACTION_TIMEOUT });
         await ManufacturingJobScreen.waitForScreen();
