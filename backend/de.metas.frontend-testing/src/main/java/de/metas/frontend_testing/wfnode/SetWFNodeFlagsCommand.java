@@ -7,7 +7,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_AD_WF_Node;
 
 /**
- * Sets {@code AD_WF_Node.IsActive} / {@code PP_AlwaysAvailableToUser} through the model, so the workflow caches are reset
+ * Sets {@code AD_WF_Node.IsActive} / {@code PP_AlwaysAvailableToUser} / {@code PP_Activity_Type} through the model, so the workflow caches are reset
  * (unlike a SQL update), and returns the previous values so a spec can restore them.
  */
 @Builder
@@ -28,6 +28,7 @@ public class SetWFNodeFlagsCommand
 				.adWfNodeId(node.getAD_WF_Node_ID())
 				.isActive(node.isActive())
 				.alwaysAvailableToUser(node.getPP_AlwaysAvailableToUser())
+				.activityType(node.getPP_Activity_Type())
 				.build();
 
 		if (request.getIsActive() != null)
@@ -37,6 +38,10 @@ public class SetWFNodeFlagsCommand
 		if (request.getAlwaysAvailableToUser() != null)
 		{
 			node.setPP_AlwaysAvailableToUser(StringUtils.trimBlankToNull(request.getAlwaysAvailableToUser()));
+		}
+		if (request.getActivityType() != null)
+		{
+			node.setPP_Activity_Type(StringUtils.trimBlankToNull(request.getActivityType()));
 		}
 		repository.save(node);
 
