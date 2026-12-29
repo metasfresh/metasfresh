@@ -29,6 +29,9 @@ const PRODUCT_CURRENT_COST_WINDOW_ID = '540900';
  */
 const STANDARD_COSTING_COST_ELEMENT_NAME = 'Standard Costing';
 
+/** The main organisation, in which Backend.createMasterdata creates the products (MasterdataContext.ORG_ID = OrgId.MAIN). */
+const MAIN_ORG_ID = '1000000';
+
 const testCases = [
   { language: 'en_US', label: 'English' },
   { language: 'de_DE', label: 'German' },
@@ -86,7 +89,9 @@ renders from, plus a UI attempt to edit Current Cost Price that is refused.
     // so the Standard costing row is the one that proves the lockdown.
     const standardCostingRows = rows.filter(
       (row) =>
-        row.fieldsByName.M_CostElement_ID && row.fieldsByName.M_CostElement_ID.value.caption === STANDARD_COSTING_COST_ELEMENT_NAME
+        row.fieldsByName.M_CostElement_ID &&
+        row.fieldsByName.M_CostElement_ID.value.caption === STANDARD_COSTING_COST_ELEMENT_NAME &&
+        row.fieldsByName.AD_Org_ID?.value?.key === MAIN_ORG_ID
     );
     expect(standardCostingRows, 'the product has a Standard costing cost row').toHaveLength(1);
     const standardCostingRowId = String(standardCostingRows[0].rowId);
