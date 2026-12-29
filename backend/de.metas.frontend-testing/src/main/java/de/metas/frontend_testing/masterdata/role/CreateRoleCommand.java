@@ -43,6 +43,7 @@ public class CreateRoleCommand
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	@NonNull private final IUserRolePermissionsDAO userRolePermissionsDAO = Services.get(IUserRolePermissionsDAO.class);
 	@NonNull private final IADTableDAO adTableDAO = Services.get(IADTableDAO.class);
+	@NonNull private final RoleMasterdataRepository roleMasterdataRepository = new RoleMasterdataRepository();
 
 	@NonNull private final MobileApplicationInfoRepository mobileApplicationInfoRepository;
 
@@ -81,6 +82,8 @@ public class CreateRoleCommand
 	private RoleId createRole(@NonNull final String name)
 	{
 		final RoleId roleId = roleDAO.createRole(name);
+		removeAutomaticUserAssignments(roleId);
+		limitLoginToMainOrg(roleId);
 
 		userRolePermissionsDAO.createOrgAccess(roleId, MasterdataContext.ORG_ID);
 
@@ -93,6 +96,26 @@ public class CreateRoleCommand
 		}
 
 		return roleId;
+	}
+
+	/**
+	 * Saving a new role assigns it to the user who creates it and to the shared user {@code metasfresh} (see {@link de.metas.security.model.interceptor.AD_Role}).
+	 * Other specs log in as that user and take the first role by name, so they would continue with this role and its missing permissions.
+	 */
+	private void removeAutomaticUserAssignments(@NonNull final RoleId roleId)
+	{
+		roleMasterdataRepository.deleteUserAssignments(roleId);
+	}
+
+	/**
+	 * The login offers one entry per organisation of the role, and it completes without a selection step only for a single entry.
+	 * An included role (by default the WebUI role) brings along its access to all organisations, but not its own {@code Login_Org_ID}.
+	 * So without this limit, any additional organisation in the DB would make every spec with such a role stop at the role selection.
+	 * Only the login is limited, not the access to the records of the other organisations.
+	 */
+	private void limitLoginToMainOrg(@NonNull final RoleId roleId)
+	{
+		roleMasterdataRepository.setLoginOrg(roleId, MasterdataContext.ORG_ID);
 	}
 
 	private ImmutableList<RoleId> getIncludedRoleIds()
