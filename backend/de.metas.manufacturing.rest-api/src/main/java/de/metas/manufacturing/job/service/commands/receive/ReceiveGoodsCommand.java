@@ -285,8 +285,7 @@ public class ReceiveGoodsCommand
 	}
 
 	/**
-	 * @return the packing of the new pallet or new TU the operator selected; {@code null} for a scanned or remembered HU,
-	 * where the app sends along just the first packing of its list
+	 * @return the packing of the new pallet or new TU the operator selected, else {@code null}
 	 */
 	@Nullable
 	private HUPIItemProductId getSelectedTUPackingId()
@@ -301,6 +300,7 @@ public class ReceiveGoodsCommand
 		}
 		else
 		{
+			// scanned or remembered HU: the app sends along just the first packing of its list, which is no selection
 			return null;
 		}
 	}

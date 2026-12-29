@@ -1,14 +1,12 @@
 package de.metas.handlingunits.pporder.api.impl;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.time.SystemTime;
 import de.metas.document.sequence.DocSequenceId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHUAssignmentBL;
-import de.metas.handlingunits.IHUAssignmentDAO;
 import de.metas.handlingunits.IHUQueryBuilder;
 import de.metas.handlingunits.IHUStatusBL;
 import de.metas.handlingunits.IHandlingUnitsBL;
@@ -21,7 +19,6 @@ import de.metas.handlingunits.attribute.IHUAttributesBL;
 import de.metas.handlingunits.impl.DocumentLUTUConfigurationManager;
 import de.metas.handlingunits.impl.IDocumentLUTUConfigurationManager;
 import de.metas.handlingunits.model.I_M_HU;
-import de.metas.handlingunits.model.I_M_HU_Assignment;
 import de.metas.handlingunits.model.I_PP_Order;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.pporder.api.HUPPOrderIssueProducer;
@@ -43,11 +40,9 @@ import de.metas.product.ProductId;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
-import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.collections.CollectionUtils;
 import lombok.NonNull;
-import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
@@ -65,7 +60,6 @@ import org.adempiere.warehouse.groups.WarehouseGroupAssignmentType;
 import org.apache.commons.lang3.StringUtils;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_UOM;
-import org.compiere.util.Env;
 import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.IPPOrderDAO;
 import org.eevolution.api.ManufacturingOrderQuery;
@@ -77,13 +71,15 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Order_Candidate;
 import org.eevolution.productioncandidate.model.dao.PPOrderCandidateDAO;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 public class HUPPOrderBL implements IHUPPOrderBL
@@ -91,8 +87,7 @@ public class HUPPOrderBL implements IHUPPOrderBL
 	private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 	private final IPPOrderDAO ppOrderDAO = Services.get(IPPOrderDAO.class);
 	private final IHUAssignmentBL huAssignmentBL = Services.get(IHUAssignmentBL.class);
-	private final IHUAssignmentDAO huAssignmentDAO = Services.get(IHUAssignmentDAO.class);
-	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IPPOrderBOMDAO ppOrderBOMsRepo = Services.get(IPPOrderBOMDAO.class);
 	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
@@ -276,25 +271,13 @@ public class HUPPOrderBL implements IHUPPOrderBL
 		final ProductId productId = ProductId.ofRepoId(ppOrder.getM_Product_ID());
 		final I_C_UOM uom = uomDAO.getById(UomId.ofRepoId(ppOrder.getC_UOM_ID()));
 
-		// same query as the generic assignment uses; earlier receipts have rows of their own, which stay as they are
-		final ImmutableSet<Integer> huIds = hus.stream().map(I_M_HU::getM_HU_ID).collect(ImmutableSet.toImmutableSet());
-		final ImmutableMap<Integer, I_M_HU_Assignment> assignmentsByHuId = huAssignmentDAO.retrieveHUAssignmentsForModel(
-						Env.getCtx(),
-						InterfaceWrapperHelper.getModelTableId(ppOrder),
-						ppOrder.getPP_Order_ID(),
-						ITrx.TRXNAME_ThreadInherited)
-				.stream()
-				.filter(assignment -> huIds.contains(assignment.getM_HU_ID()))
-				.collect(ImmutableMap.toImmutableMap(I_M_HU_Assignment::getM_HU_ID, Function.identity()));
-
+		final Map<HuId, BigDecimal> qtyByHuId = new HashMap<>();
 		for (final I_M_HU hu : hus)
 		{
-			final I_M_HU_Assignment assignment = assignmentsByHuId.get(hu.getM_HU_ID());
-			Check.assumeNotNull(assignment, "M_HU_Assignment exists for M_HU_ID={} and {}", hu.getM_HU_ID(), ppOrder);
-
-			assignment.setQty(handlingUnitsBL.getStorageFactory().getStorage(hu).getQty(productId, uom));
-			InterfaceWrapperHelper.save(assignment);
+			qtyByHuId.put(HuId.ofRepoId(hu.getM_HU_ID()), handlingUnitsBL.getStorageFactory().getStorage(hu).getQty(productId, uom));
 		}
+
+		huAssignmentBL.setAssignedQtys(ppOrder, qtyByHuId);
 	}
 
 	@Override

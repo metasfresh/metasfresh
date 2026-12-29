@@ -1,6 +1,7 @@
 package de.metas.handlingunits.impl;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import de.metas.ad_reference.ADReferenceService;
 import de.metas.distribution.ddorder.DDOrderService;
 import de.metas.distribution.ddorder.interceptor.DD_Order;
@@ -18,6 +19,7 @@ import de.metas.handlingunits.IHUAssignmentBL;
 import de.metas.handlingunits.IHUAssignmentDAO;
 import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.model.I_M_HU_Assignment;
 import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.I_M_HU_PI_Version;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueScheduleRepository;
@@ -37,6 +39,7 @@ import de.metas.util.Services;
 import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.ad.wrapper.POJOWrapper;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.model.PlainContextAware;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.lang.IContextAware;
@@ -47,6 +50,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
@@ -56,6 +60,7 @@ import java.util.stream.Collectors;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class HUAssignmentBLTest
 {
@@ -212,6 +217,48 @@ public class HUAssignmentBLTest
 		listener.assertExpectationsMatched();
 
 		assertNoHUsAssigned();
+	}
+
+	@Test
+	public void setAssignedQtys_changesOnlyTheGivenHUs()
+	{
+		final I_M_HU secondHU = createHU();
+		final I_M_HU otherHU = createHU();
+		huAssignmentBL.assignHUs(record, ImmutableList.of(hu, secondHU, otherHU), trxName);
+		huAssignmentBL.setAssignedQtys(record, ImmutableMap.of(huId(otherHU), new BigDecimal("1")));
+
+		huAssignmentBL.setAssignedQtys(record, ImmutableMap.of(
+				huId(hu), new BigDecimal("45"),
+				huId(secondHU), new BigDecimal("15")));
+
+		assertThat(assignmentOf(hu).getQty()).isEqualByComparingTo("45");
+		assertThat(assignmentOf(secondHU).getQty()).isEqualByComparingTo("15");
+		assertThat(assignmentOf(otherHU).getQty()).isEqualByComparingTo("1");
+	}
+
+	@Test
+	public void setAssignedQtys_failsForHUWithoutAssignment()
+	{
+		huAssignmentBL.assignHUs(record, ImmutableList.of(hu), trxName);
+		final HuId unassignedHuId = huId(createHU());
+
+		assertThatThrownBy(() -> huAssignmentBL.setAssignedQtys(record, ImmutableMap.of(unassignedHuId, BigDecimal.TEN)))
+				.hasMessageContaining("M_HU_Assignment exists for " + unassignedHuId);
+	}
+
+	private static HuId huId(final I_M_HU hu)
+	{
+		return HuId.ofRepoId(hu.getM_HU_ID());
+	}
+
+	private I_M_HU_Assignment assignmentOf(final I_M_HU hu)
+	{
+		return huAssignmentDAO.retrieveHUAssignmentOrNull(
+				Env.getCtx(),
+				hu.getM_HU_ID(),
+				InterfaceWrapperHelper.getModelTableId(record),
+				InterfaceWrapperHelper.getId(record),
+				trxName);
 	}
 
 }

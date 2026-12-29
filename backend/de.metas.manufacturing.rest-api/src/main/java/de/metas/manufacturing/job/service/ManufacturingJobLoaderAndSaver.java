@@ -370,7 +370,7 @@ public class ManufacturingJobLoaderAndSaver
 	}
 
 	/**
-	 * Without a new packing the order keeps the one it has: the next receipt counts and packs with it, even if there is no target to remember.
+	 * Writes the receiving target onto the order. Without a target or LU the stored LU is cleared; without a packing the stored packing stays.
 	 */
 	public static void updateRecordFromReceivingTarget(@NonNull final I_PP_Order record, @Nullable final ReceivingTarget from)
 	{
