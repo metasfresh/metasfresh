@@ -17,6 +17,7 @@ import de.metas.handlingunits.HuPackingInstructionsVersionId;
 import de.metas.handlingunits.HuUnitType;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHandlingUnitsDAO;
+import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.QtyTU;
 import de.metas.handlingunits.inout.IHUPackingMaterialDAO;
 import de.metas.handlingunits.model.I_M_HU_PI;
@@ -83,6 +84,7 @@ public class CreatePackingInstructionsCommand
 	@NonNull private final IHUPackingMaterialDAO packingMaterialDAO = Services.get(IHUPackingMaterialDAO.class);
 	@NonNull private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	@NonNull private final IProductDAO productDAO = Services.get(IProductDAO.class);
+	@NonNull private final IHUPIItemProductDAO huPIItemProductDAO = Services.get(IHUPIItemProductDAO.class);
 	@NonNull private final MasterdataContext context;
 	@NonNull private final JsonPackingInstructionsRequest request;
 	@NonNull private final Identifier identifier;
@@ -184,9 +186,9 @@ public class CreatePackingInstructionsCommand
 	{
 		assertUpdatable();
 
-		final I_M_HU_PI_Item_Product record = InterfaceWrapperHelper.load(packingId, I_M_HU_PI_Item_Product.class);
+		final I_M_HU_PI_Item_Product record = huPIItemProductDAO.getRecordById(packingId);
 		record.setIsDefaultForProduct(request.isDefaultForProduct());
-		saveRecord(record);
+		huPIItemProductDAO.save(record);
 
 		return JsonPackingInstructionsResponse.builder()
 				.tuPIItemProductTestId(MaterialReceiptActivityHandler.extractNewTUTargetTestId(record))

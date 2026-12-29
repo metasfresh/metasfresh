@@ -313,7 +313,7 @@ public class HUAssignmentBL implements IHUAssignmentBL
 			Check.assumeNotNull(assignment, "M_HU_Assignment exists for {} and {}", huId, model);
 
 			assignment.setQty(qty);
-			InterfaceWrapperHelper.save(assignment);
+			huAssignmentDAO.save(assignment);
 		});
 	}
 
