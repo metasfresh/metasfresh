@@ -51,12 +51,18 @@ import de.metas.ui.web.view.event.ViewChangesCollector;
 import de.metas.ui.web.view.json.JSONFilterViewRequest;
 import de.metas.ui.web.view.json.JSONViewDataType;
 import de.metas.ui.web.view.json.JSONViewResult;
+import de.metas.ui.web.window.controller.DocumentPermissionsHelper;
 import de.metas.ui.web.window.datatypes.DocumentId;
 import de.metas.ui.web.window.datatypes.DocumentIdsSelection;
+import de.metas.ui.web.window.datatypes.DocumentPath;
+import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.ui.web.window.datatypes.json.JSONDocumentChangedEvent;
 import de.metas.ui.web.window.datatypes.json.JSONDocumentLayoutOptions;
 import de.metas.ui.web.window.datatypes.json.JSONLookupValuesPage;
 import de.metas.ui.web.window.datatypes.json.JSONOptions;
+import de.metas.ui.web.window.exceptions.DocumentPermissionException;
+import de.metas.ui.web.window.exceptions.DocumentPermissionException.DocumentPermission;
+import de.metas.ui.web.window.model.DocumentCollection;
 import de.metas.util.GuavaCollectors;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -97,6 +103,9 @@ public class BoardRestController
 	@Autowired
 	private IViewsRepository viewsRepo;
 
+	@Autowired
+	private DocumentCollection documentCollection;
+
 	private final ConcurrentHashMap<Integer, Set<IView>> boardId2newCardsViewId = new ConcurrentHashMap<>();
 
 	private JSONOptions newJSONOptions()
@@ -135,6 +144,42 @@ public class BoardRestController
 		}
 	}
 
+	/**
+	 * For the calls that address no single record (the lists of cards, the "new cards" view): the user needs read access to the board's window.
+	 * The card queries filter by the access rules of the role, but those rules know nothing about window access, so this check is needed too.
+	 * The helper wants a document path and reads only its type and window, hence the path of a new record.
+	 */
+	private void assertCanReadBoardWindow(final BoardDescriptor board)
+	{
+		DocumentPermissionsHelper.assertWindowReadAccess(DocumentPath.newWindowRecord(board.getDocumentWindowId()), userSession.getUserRolePermissions());
+	}
+
+	/**
+	 * For the calls that address a single card (add, read, move, remove): the user must be able to open the record behind the card,
+	 * which means read access to the board's window plus the client, organisation and record rules of the role. Read access is enough to move or remove a card.
+	 * Call it before anything else is read or written. The card queries filter the same records out by SQL;
+	 * this check comes first so that the caller gets a clear refusal (404 for a record that does not exist) and nothing is written.
+	 */
+	private void assertCanViewCardRecord(final int boardId, final DocumentId recordId)
+	{
+		final BoardDescriptor board = boardsRepo.getBoardDescriptor(boardId);
+		documentCollection.assertCanViewRootDocument(DocumentPath.rootDocumentPath(board.getDocumentWindowId(), recordId));
+	}
+
+	/**
+	 * For the calls that address a "new cards" view by its id: the user needs read access to the board's window, and the view must be one of that window,
+	 * so that the board endpoints serve no view of another window.
+	 */
+	private void assertCanReadBoardWindowAndView(final int boardId, final ViewId viewId)
+	{
+		final BoardDescriptor board = boardsRepo.getBoardDescriptor(boardId);
+		assertCanReadBoardWindow(board);
+		if (!WindowId.equals(viewId.getWindowId(), board.getDocumentWindowId()))
+		{
+			throw DocumentPermissionException.noAccess(DocumentPermission.WindowAccess);
+		}
+	}
+
 	@GetMapping("/{boardId}")
 	public JSONBoard getBoard(@PathVariable("boardId") final int boardId)
 	{
@@ -142,6 +187,7 @@ public class BoardRestController
 
 		final String adLanguage = userSession.getAD_Language();
 		final BoardDescriptor boardDescriptor = boardsRepo.getBoardDescriptor(boardId);
+		assertCanReadBoardWindow(boardDescriptor);
 
 		final Multimap<Integer, JSONBoardCard> cardsByLaneId = boardsRepo.getCards(boardId)
 				.stream()
@@ -169,6 +215,7 @@ public class BoardRestController
 	public JSONBoardCard addCard(@PathVariable("boardId") final int boardId, @RequestBody final JSONBoardCardAddRequest request)
 	{
 		userSession.assertLoggedIn();
+		assertCanViewCardRecord(boardId, request.getDocumentId());
 
 		final int position = request.getPosition() != null ? request.getPosition() : Integer.MAX_VALUE;
 		final BoardCard card = boardsRepo.addCardForDocumentId(boardId, request.getLaneId(), request.getDocumentId(), position);
@@ -180,6 +227,7 @@ public class BoardRestController
 	public JSONBoardCard getCard(@PathVariable("boardId") final int boardId, @PathVariable("cardId") final int cardId)
 	{
 		userSession.assertLoggedIn();
+		assertCanViewCardRecord(boardId, DocumentId.of(cardId));
 
 		final BoardCard card = boardsRepo.getCard(boardId, cardId);
 		return JSONBoardCard.of(card, userSession.getAD_Language());
@@ -191,6 +239,7 @@ public class BoardRestController
 												@RequestParam("cardIds") @Parameter(description = "comma separated cardIds") final String cardIdsListStr)
 	{
 		userSession.assertLoggedIn();
+		assertCanReadBoardWindow(boardsRepo.getBoardDescriptor(boardId));
 
 		final Set<Integer> cardIds = DocumentIdsSelection.ofCommaSeparatedString(cardIdsListStr).toIntSet();
 		final List<BoardCard> cards = boardsRepo.getCards(boardId, cardIds);
@@ -205,6 +254,7 @@ public class BoardRestController
 	public void removeCard(@PathVariable("boardId") final int boardId, @PathVariable("cardId") final int cardId)
 	{
 		userSession.assertLoggedIn();
+		assertCanViewCardRecord(boardId, DocumentId.of(cardId));
 
 		boardsRepo.removeCard(boardId, cardId);
 		invalidateAllNewCardsViews(boardId);
@@ -214,6 +264,7 @@ public class BoardRestController
 	public JSONBoardCard patchCard(@PathVariable("boardId") final int boardId, @PathVariable("cardId") final int cardId, @RequestBody final List<JSONDocumentChangedEvent> changes)
 	{
 		userSession.assertLoggedIn();
+		assertCanViewCardRecord(boardId, DocumentId.of(cardId));
 
 		final BoardCard card = boardsRepo.changeCard(boardId, cardId, createBoardCardChangeRequest(changes));
 		return JSONBoardCard.of(card, userSession.getAD_Language());
@@ -253,6 +304,7 @@ public class BoardRestController
 		userSession.assertLoggedIn();
 
 		final BoardDescriptor boardDescriptor = boardsRepo.getBoardDescriptor(boardId);
+		assertCanReadBoardWindow(boardDescriptor);
 
 		final CreateViewRequest request = CreateViewRequest.builder(boardDescriptor.getDocumentWindowId(), JSONViewDataType.list)
 				.setStickyFilters(boardDescriptor.getDocumentFilters())
@@ -270,6 +322,7 @@ public class BoardRestController
 		userSession.assertLoggedIn();
 
 		final BoardDescriptor boardDescriptor = boardsRepo.getBoardDescriptor(boardId);
+		assertCanReadBoardWindow(boardDescriptor);
 
 		final ViewLayout documentsViewLayout = viewsRepo.getViewLayout(boardDescriptor.getDocumentWindowId(), JSONViewDataType.list, ViewProfileId.NULL, userSession.getUserRolePermissionsKey());
 
@@ -299,6 +352,7 @@ public class BoardRestController
 			@RequestParam(name = "orderBy", required = false) final String orderBysListStr)
 	{
 		userSession.assertLoggedIn();
+		assertCanReadBoardWindowAndView(boardId, ViewId.ofViewIdString(viewIdStr));
 
 		final JSONOptions jsonOpts = newJSONOptions();
 		final ViewRowsOrderBy orderBys = ViewRowsOrderBy.parseString(orderBysListStr, jsonOpts);
@@ -316,11 +370,14 @@ public class BoardRestController
 
 	@PostMapping("/{boardId}/newCardsView/{viewId}/filter")
 	public JSONViewResult filterNewCardsView(
-			@PathVariable("boardId") final int ignoredBoardId,
+			@PathVariable("boardId") final int boardId,
 			@PathVariable("viewId") final String viewIdStr,
 			@RequestBody final JSONFilterViewRequest jsonRequest)
 	{
+		userSession.assertLoggedIn();
+
 		final ViewId viewId = ViewId.ofViewIdString(viewIdStr);
+		assertCanReadBoardWindowAndView(boardId, viewId);
 
 		final IView newView = viewsRepo.filterView(viewId, jsonRequest);
 
@@ -330,7 +387,7 @@ public class BoardRestController
 
 	@GetMapping("/{boardId}/newCardsView/{viewId}/filter/{filterId}/field/{parameterName}/typeahead")
 	public JSONLookupValuesPage getFilterParameterTypeahead(
-			@PathVariable("boardId") final int ignoredBoardId,
+			@PathVariable("boardId") final int boardId,
 			@PathVariable("viewId") final String viewIdStr,
 			@PathVariable("filterId") final String filterId,
 			@PathVariable("parameterName") final String parameterName,
@@ -339,6 +396,8 @@ public class BoardRestController
 		userSession.assertLoggedIn();
 
 		final ViewId viewId = ViewId.ofViewIdString(viewIdStr);
+		assertCanReadBoardWindowAndView(boardId, viewId);
+
 		final ViewFilterParameterLookupEvaluationCtx ctx = createFilterParameterLookupContext(viewId);
 		final String adLanguage = userSession.getAD_Language();
 
@@ -349,7 +408,7 @@ public class BoardRestController
 
 	@GetMapping("/{boardId}/newCardsView/{viewId}/filter/{filterId}/field/{parameterName}/dropdown")
 	public JSONLookupValuesPage getFilterParameterDropdown(
-			@PathVariable("boardId") final int ignoredBoardId,
+			@PathVariable("boardId") final int boardId,
 			@PathVariable("viewId") final String viewIdStr,
 			@PathVariable("filterId") final String filterId,
 			@PathVariable("parameterName") final String parameterName)
@@ -357,6 +416,8 @@ public class BoardRestController
 		userSession.assertLoggedIn();
 
 		final ViewId viewId = ViewId.ofViewIdString(viewIdStr);
+		assertCanReadBoardWindowAndView(boardId, viewId);
+
 		final ViewFilterParameterLookupEvaluationCtx ctx = createFilterParameterLookupContext(viewId);
 		final String adLanguage = userSession.getAD_Language();
 
