@@ -237,6 +237,21 @@ public class HUAssignmentBLTest
 	}
 
 	@Test
+	public void setAssignedQtys_keepsAssignmentsOfOtherDocuments()
+	{
+		final I_Test otherRecord = newInstance(I_Test.class, contextProvider);
+		saveRecord(otherRecord);
+		huAssignmentBL.assignHUs(record, ImmutableList.of(hu), trxName);
+		huAssignmentBL.assignHUs(otherRecord, ImmutableList.of(hu), trxName);
+		huAssignmentBL.setAssignedQtys(otherRecord, ImmutableMap.of(huId(hu), new BigDecimal("1")));
+
+		huAssignmentBL.setAssignedQtys(record, ImmutableMap.of(huId(hu), new BigDecimal("45")));
+
+		assertThat(assignmentOf(record, hu).getQty()).isEqualByComparingTo("45");
+		assertThat(assignmentOf(otherRecord, hu).getQty()).isEqualByComparingTo("1");
+	}
+
+	@Test
 	public void setAssignedQtys_failsForHUWithoutAssignment()
 	{
 		huAssignmentBL.assignHUs(record, ImmutableList.of(hu), trxName);
@@ -253,11 +268,16 @@ public class HUAssignmentBLTest
 
 	private I_M_HU_Assignment assignmentOf(final I_M_HU hu)
 	{
+		return assignmentOf(record, hu);
+	}
+
+	private I_M_HU_Assignment assignmentOf(final I_Test document, final I_M_HU hu)
+	{
 		return huAssignmentDAO.retrieveHUAssignmentOrNull(
 				Env.getCtx(),
 				hu.getM_HU_ID(),
-				InterfaceWrapperHelper.getModelTableId(record),
-				InterfaceWrapperHelper.getId(record),
+				InterfaceWrapperHelper.getModelTableId(document),
+				InterfaceWrapperHelper.getId(document),
 				trxName);
 	}
 

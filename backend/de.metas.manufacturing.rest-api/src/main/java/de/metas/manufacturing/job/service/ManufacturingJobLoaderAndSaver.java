@@ -370,19 +370,23 @@ public class ManufacturingJobLoaderAndSaver
 	}
 
 	/**
-	 * Writes the receiving target onto the order. Without a target or LU the stored LU is cleared; without a packing the stored packing stays.
+	 * Writes the receiving target onto the order. Without a target or LU the stored LU is cleared.
+	 *
+	 * @param countedTUPackingId the packing of a receipt which counted TUs; it is stored, whatever the target's one.
+	 *                           {@code null} for a receipt in pieces: then the stored packing is the target's one, resp. cleared.
 	 */
-	public static void updateRecordFromReceivingTarget(@NonNull final I_PP_Order record, @Nullable final ReceivingTarget from)
+	public static void updateRecordFromReceivingTarget(
+			@NonNull final I_PP_Order record,
+			@Nullable final ReceivingTarget from,
+			@Nullable final HUPIItemProductId countedTUPackingId)
 	{
 		final HuId luId = from != null ? from.getLuId() : null;
-		final HUPIItemProductId tuPIItemProductId = from != null ? from.getTuPIItemProductId() : null;
+		final HUPIItemProductId targetTUPackingId = from != null ? from.getTuPIItemProductId() : null;
+		final HUPIItemProductId tuPIItemProductId = countedTUPackingId != null ? countedTUPackingId : targetTUPackingId;
 
 		record.setCurrent_Receiving_LU_HU_ID(HuId.toRepoId(luId));
 		// TODO record.setCurrent_Receiving_TU_HU_ID(HuId.toRepoId(from.getTuId()));
-		if (tuPIItemProductId != null)
-		{
-			record.setCurrent_Receiving_TU_PI_Item_Product_ID(HUPIItemProductId.toRepoId(tuPIItemProductId));
-		}
+		record.setCurrent_Receiving_TU_PI_Item_Product_ID(HUPIItemProductId.toRepoId(tuPIItemProductId));
 	}
 
 	@Nullable

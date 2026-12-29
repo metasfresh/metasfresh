@@ -117,34 +117,83 @@ class ManufacturingJobLoaderAndSaverTest
 			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(22);
 		}
 
-		@Test
-		void noTarget_keepsPackingAndClearsPallet()
+		@Nested
+		class ReceiptInPieces
 		{
-			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(ppOrder, null);
+			@Test
+			void noTarget_clearsPalletAndPacking()
+			{
+				update(null, null);
 
-			assertThat(ppOrder.getCurrent_Receiving_LU_HU_ID()).isLessThanOrEqualTo(0);
-			assertThat(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID()).isEqualTo(22);
+				assertStored(0, 0);
+			}
+
+			@Test
+			void targetWithoutPacking_clearsPalletAndPacking()
+			{
+				update(ReceivingTarget.ofExistingTUId(HuId.ofRepoId(33)), null);
+
+				assertStored(0, 0);
+			}
+
+			@Test
+			void targetWithPacking_setsPalletAndPacking()
+			{
+				update(palletTarget(44, 55), null);
+
+				assertStored(44, 55);
+			}
 		}
 
-		@Test
-		void targetWithoutPacking_keepsPackingAndClearsPallet()
+		@Nested
+		class ReceiptInTUs
 		{
-			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(ppOrder, ReceivingTarget.ofExistingTUId(HuId.ofRepoId(33)));
+			@Test
+			void noTarget_clearsPalletAndKeepsPacking()
+			{
+				update(null, HUPIItemProductId.ofRepoId(22));
 
-			assertThat(ppOrder.getCurrent_Receiving_LU_HU_ID()).isLessThanOrEqualTo(0);
-			assertThat(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID()).isEqualTo(22);
+				assertStored(0, 22);
+			}
+
+			@Test
+			void targetWithoutPacking_clearsPalletAndKeepsPacking()
+			{
+				update(ReceivingTarget.ofExistingTUId(HuId.ofRepoId(33)), HUPIItemProductId.ofRepoId(22));
+
+				assertStored(0, 22);
+			}
+
+			@Test
+			void targetWithOtherPacking_setsPalletAndCountedPacking()
+			{
+				update(palletTarget(44, 55), HUPIItemProductId.ofRepoId(66));
+
+				assertStored(44, 66);
+			}
 		}
 
-		@Test
-		void targetWithPacking_setsPalletAndPacking()
+		private void update(@Nullable final ReceivingTarget target, @Nullable final HUPIItemProductId countedTUPackingId)
 		{
-			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(ppOrder, ReceivingTarget.builder()
-					.luId(HuId.ofRepoId(44))
-					.tuPIItemProductId(HUPIItemProductId.ofRepoId(55))
-					.build());
+			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(ppOrder, target, countedTUPackingId);
+		}
 
-			assertThat(ppOrder.getCurrent_Receiving_LU_HU_ID()).isEqualTo(44);
-			assertThat(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID()).isEqualTo(55);
+		private ReceivingTarget palletTarget(final int luId, final int tuPIItemProductId)
+		{
+			return ReceivingTarget.builder()
+					.luId(HuId.ofRepoId(luId))
+					.tuPIItemProductId(HUPIItemProductId.ofRepoId(tuPIItemProductId))
+					.build();
+		}
+
+		/**
+		 * @param luId {@code 0} if the column is expected to be empty
+		 * @param tuPIItemProductId {@code 0} if the column is expected to be empty
+		 */
+		private void assertStored(final int luId, final int tuPIItemProductId)
+		{
+			assertThat(Math.max(ppOrder.getCurrent_Receiving_LU_HU_ID(), 0)).as("LU").isEqualTo(luId);
+			assertThat(Math.max(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID(), 0)).as("TU packing").isEqualTo(tuPIItemProductId);
 		}
 	}
 }

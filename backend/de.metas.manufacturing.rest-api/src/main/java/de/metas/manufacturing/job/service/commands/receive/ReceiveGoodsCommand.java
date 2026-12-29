@@ -699,12 +699,10 @@ public class ReceiveGoodsCommand
 		else
 		{
 			final I_PP_Order ppOrder = getPPOrder();
-			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(ppOrder, receivingTarget);
-			if (isCountingTUs())
-			{
-				// also when the pallet target is cleared, and never replaced by a selected packing without a finite capacity
-				ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(getTUPackingOfThisReceipt().getId().getRepoId());
-			}
+			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(
+					ppOrder,
+					receivingTarget,
+					isCountingTUs() ? getTUPackingOfThisReceipt().getId() : null);
 			ppOrderBL.save(ppOrder);
 		}
 	}
