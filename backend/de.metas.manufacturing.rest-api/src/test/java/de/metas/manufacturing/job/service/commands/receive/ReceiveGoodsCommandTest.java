@@ -282,7 +282,7 @@ class ReceiveGoodsCommandTest
 	}
 
 	/**
-	 * The packing which a receipt leaves on the order: only a receipt which counts TUs has one.
+	 * The packing in which a receipt counted; a receipt in pieces has none.
 	 */
 	@Nested
 	class GetCountedTUPackingId
@@ -305,6 +305,12 @@ class ReceiveGoodsCommandTest
 		void onePiecePerScan_TUMode_none()
 		{
 			assertThat(countedTUPackingId(ReceiveUnitType.TU, true)).isNull();
+		}
+
+		@Test
+		void lineWithoutPacking_TUMode_none()
+		{
+			assertThat(ReceiveGoodsCommand.isCountingTUs(ReceiveUnitType.TU, null, false)).isFalse();
 		}
 
 		@Nullable
