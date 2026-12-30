@@ -197,12 +197,6 @@ public class DocOutboundDAO implements IDocOutboundDAO
 	}
 
 	@Override
-	public void save(@NonNull final I_C_Doc_Outbound_Log log)
-	{
-		saveRecord(log);
-	}
-
-	@Override
 	public void updatePOReferenceIfExists(
 			@NonNull final TableRecordReference recordReference,
 			@Nullable final String poReference)
