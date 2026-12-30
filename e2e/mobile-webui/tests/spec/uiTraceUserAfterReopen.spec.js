@@ -44,7 +44,9 @@ const collectTraceEvents = (context) => {
 };
 
 const eventsOfTab = async (allEvents, page) => {
-    const tabId = await page.evaluate(() => window.sessionStorage.getItem('tab_id'));
+    // The app creates the tab id with its first event, which can be a moment after the screen is ready.
+    const tabIdHandle = await page.waitForFunction(() => window.sessionStorage.getItem('tab_id'), null, { timeout: SLOW_ACTION_TIMEOUT });
+    const tabId = await tabIdHandle.jsonValue();
     return () => allEvents
         .filter((event) => event.device?.tabId === tabId)
         .sort((event1, event2) => event1.timestamp - event2.timestamp);
@@ -62,55 +64,61 @@ const isSwitchAuthMethod = ({ eventName, caption }) => eventName === 'buttonClic
 const describe = ({ eventName, caption, user }) => ({ eventName, caption, userId: user?.userId, username: user?.username });
 const hasUser = ({ userId, username }) => userId != null || username != null;
 
-test('UI trace keeps the user when the app is reopened in a new tab, until the logout', async ({ page }) => {
-    setAllureData('UI trace entries carry the user after the app is reopened without a new login');
+[
+    { loginMethod: 'password', login: LoginScreen.login },
+    { loginMethod: 'QR code', login: LoginScreen.loginByQRCode },
+].forEach(({ loginMethod, login }) => {
+    test(`UI trace keeps the user when the app is reopened in a new tab, until the logout (${loginMethod})`, async ({ page }) => {
+        setAllureData('UI trace entries carry the user after the app is reopened without a new login');
+        allure.parameter('Login method', loginMethod);
 
-    const user = await createUser();
-    const allEvents = collectTraceEvents(page.context());
+        const user = await createUser();
+        const allEvents = collectTraceEvents(page.context());
 
-    await LoginScreen.login(user);
-    const getEventsOfFirstTab = await eventsOfTab(allEvents, page);
-    await waitForEvent(getEventsOfFirstTab, ({ eventName }) => eventName === 'login');
-    const { userId, username } = describe(getEventsOfFirstTab().find(({ eventName }) => eventName === 'login'));
-    expect(username).toBe(user.username);
+        await login(user);
+        const getEventsOfFirstTab = await eventsOfTab(allEvents, page);
+        await waitForEvent(getEventsOfFirstTab, ({ eventName }) => eventName === 'login');
+        const { userId, username } = describe(getEventsOfFirstTab().find(({ eventName }) => eventName === 'login'));
+        expect(username).toBe(user.username);
 
-    const reopenedPage = await test.step('Close the tab and open the app in a new one', async () => {
-        const newPage = await page.context().newPage();
-        await preparePage(newPage);
-        await page.close();
-        setCurrentPage(newPage);
-        await newPage.goto(FRONTEND_BASE_URL);
-        await ApplicationsListScreen.waitForScreen(); // i.e. no login screen
-        return newPage;
-    });
-    const getEvents = await eventsOfTab(allEvents, reopenedPage);
+        const reopenedPage = await test.step('Close the tab and open the app in a new one', async () => {
+            const newPage = await page.context().newPage();
+            await preparePage(newPage);
+            await page.close();
+            setCurrentPage(newPage);
+            await newPage.goto(FRONTEND_BASE_URL);
+            await ApplicationsListScreen.waitForScreen(); // i.e. no login screen
+            return newPage;
+        });
+        const getEvents = await eventsOfTab(allEvents, reopenedPage);
 
-    await ApplicationsListScreen.startApplication('picking');
-    await PickingJobsListScreen.waitForScreen();
-    await waitForEvent(getEvents, ({ eventName }) => eventName === 'buttonClick');
+        await ApplicationsListScreen.startApplication('picking');
+        await PickingJobsListScreen.waitForScreen();
+        await waitForEvent(getEvents, ({ eventName }) => eventName === 'buttonClick');
 
-    await test.step('Expect the user on every entry, and no login entry', async () => {
-        const events = getEvents().map(describe);
-        expect(events.filter((event) => event.username !== username || event.userId !== userId)).toEqual([]);
-        expect(events.filter((event) => event.eventName === 'login')).toEqual([]);
-    });
+        await test.step('Expect the user on every entry, and no login entry', async () => {
+            const events = getEvents().map(describe);
+            expect(events.filter((event) => event.username !== username || event.userId !== userId)).toEqual([]);
+            expect(events.filter((event) => event.eventName === 'login')).toEqual([]);
+        });
 
-    await PickingJobsListScreen.goBack();
-    await ApplicationsListScreen.logout();
-    await waitForEvent(getEvents, ({ eventName }) => eventName === 'logout');
+        await PickingJobsListScreen.goBack();
+        await ApplicationsListScreen.logout();
+        await waitForEvent(getEvents, ({ eventName }) => eventName === 'logout');
 
-    await test.step('Reload the login screen and switch the login method', async () => {
-        await reopenedPage.reload({ waitUntil: 'load' });
-        await LoginScreen.waitForScreen();
-        await LoginScreen.switchAuthMethod();
-    });
-    const isAfterLogout = isAfter(getEvents, 'logout');
-    await waitForEvent(getEvents, (event) => isAfterLogout(event) && isSwitchAuthMethod(event));
+        await test.step('Reload the login screen and switch the login method', async () => {
+            await reopenedPage.reload({ waitUntil: 'load' });
+            await LoginScreen.waitForScreen();
+            await LoginScreen.switchAuthMethod();
+        });
+        const isAfterLogout = isAfter(getEvents, 'logout');
+        await waitForEvent(getEvents, (event) => isAfterLogout(event) && isSwitchAuthMethod(event));
 
-    await test.step('Expect the user on the logout entry and on none after it', async () => {
-        const events = getEvents();
-        expect(describe(events.find(({ eventName }) => eventName === 'logout')).username).toBe(username);
-        expect(events.filter(isAfterLogout).map(describe).filter(hasUser)).toEqual([]);
+        await test.step('Expect the user on the logout entry and on none after it', async () => {
+            const events = getEvents();
+            expect(describe(events.find(({ eventName }) => eventName === 'logout')).username).toBe(username);
+            expect(events.filter(isAfterLogout).map(describe).filter(hasUser)).toEqual([]);
+        });
     });
 });
 
