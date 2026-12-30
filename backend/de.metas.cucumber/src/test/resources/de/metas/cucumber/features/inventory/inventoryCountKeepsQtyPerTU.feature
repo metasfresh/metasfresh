@@ -114,3 +114,69 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
       | lu      | WeightNet            | 153.000     |
       | lu      | WeightTare           | 36.825      |
       | lu      | WeightGross          | 189.825     |
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: A pallet of 40 TUs of 10 PCE, counted 250 PCE, holds one group of 25 TUs
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | M_HU_ID | M_AttributeSetInstance_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 400 PCE  | TUx10                   | LU            | lu      | asiLotAndBestBefore       |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 400 PCE | 40     | Y           |
+
+    When metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
+      | count          | warehouse      | 2026-04-29   | product      | 400 PCE | 250 PCE  | lu      |
+
+    Then validate M_HU_Storage:
+      | M_HU_ID | M_Product_ID | Qty |
+      | lu      | product      | 250 |
+    # the group holds the whole quantity of the pallet, and it is also the newest HU on the pallet
+    And validate M_HUs:
+      | M_HU_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | tuGroup | product      | 250 PCE | 25     | Y           |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID  | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | newestTU | TU         | product      | 250 PCE | 25     | Y           |
+    # tare: 250 x 0.015 kg + 25 boxes x 0.5 kg + 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 150.000     |
+      | lu      | WeightTare           | 36.250      |
+      | lu      | WeightGross          | 186.250     |
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: A pallet of 8 TUs of 10 PCE, counted 400 PCE, holds one group of 40 TUs
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | M_HU_ID | M_AttributeSetInstance_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 80 PCE   | TUx10                   | LU            | lu      | asiLotAndBestBefore       |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 80 PCE  | 8      | Y           |
+
+    When metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
+      | count          | warehouse      | 2026-04-29   | product      | 80 PCE  | 400 PCE  | lu      |
+
+    Then validate M_HU_Storage:
+      | M_HU_ID | M_Product_ID | Qty |
+      | lu      | product      | 400 |
+    # the group holds the whole quantity of the pallet, and it is also the newest HU on the pallet
+    And validate M_HUs:
+      | M_HU_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | tuGroup | product      | 400 PCE | 40     | Y           |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID  | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | newestTU | TU         | product      | 400 PCE | 40     | Y           |
+    # tare: 400 x 0.015 kg + 40 boxes x 0.5 kg + 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 240.000     |
+      | lu      | WeightTare           | 46.000      |
+      | lu      | WeightGross          | 286.000     |
