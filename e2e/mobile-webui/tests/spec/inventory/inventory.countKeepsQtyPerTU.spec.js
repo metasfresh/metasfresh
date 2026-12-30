@@ -7,6 +7,7 @@ import { InventoryJobsListScreen } from '../../utils/screens/inventory/Inventory
 import { InventoryJobScreen } from '../../utils/screens/inventory/InventoryJobScreen';
 
 const QTY_PER_TU = 10;
+const QTY_TUS_PER_PALLET = 68;
 
 const createMasterdata = async ({ qtyTUs }) => {
     return await Backend.createMasterdata({
@@ -16,9 +17,8 @@ const createMasterdata = async ({ qtyTUs }) => {
             warehouses: { "wh": {} },
             workplaces: { workplace1: { warehouse: 'wh' } },
             products: { "P1": {} },
-            packingInstructions: { "PI": { lu: "LU", qtyTUsPerLU: qtyTUs, tu: "TU", product: "P1", qtyCUsPerTU: QTY_PER_TU } },
-            // a full pallet: qtyTUs x QTY_PER_TU
-            handlingUnits: { "HU1": { product: 'P1', warehouse: 'wh', packingInstructions: 'PI' } },
+            packingInstructions: { "PI": { lu: "LU", qtyTUsPerLU: QTY_TUS_PER_PALLET, tu: "TU", product: "P1", qtyCUsPerTU: QTY_PER_TU } },
+            handlingUnits: { "HU1": { product: 'P1', warehouse: 'wh', packingInstructions: 'PI', qty: qtyTUs * QTY_PER_TU } },
             inventories: {
                 "inv1": {
                     warehouse: 'wh',

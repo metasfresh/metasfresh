@@ -6,7 +6,6 @@ import { ApplicationsListScreen } from "../../utils/screens/ApplicationsListScre
 import { HUManagerScreen } from '../../utils/screens/huManager/HUManagerScreen';
 import { PickingJobsListScreen } from '../../utils/screens/picking/PickingJobsListScreen';
 import { PickingJobScreen } from '../../utils/screens/picking/PickingJobScreen';
-import { ID_BACK_BUTTON } from '../../utils/common';
 
 const createMasterdata = async () => {
     return await Backend.createMasterdata({
@@ -79,8 +78,7 @@ test('Change Qty on a pallet keeps the qty per TU and changes the number of TUs'
     });
 
     await test.step("Pick 5 TUs from the counted pallet", async () => {
-        await page.locator(ID_BACK_BUTTON).tap();
-        await ApplicationsListScreen.waitForScreen();
+        await HUManagerScreen.goBack();
         await ApplicationsListScreen.startApplication('picking');
         await PickingJobsListScreen.waitForScreen();
         await PickingJobsListScreen.filterByDocumentNo(masterdata.salesOrders.SO1.documentNo);

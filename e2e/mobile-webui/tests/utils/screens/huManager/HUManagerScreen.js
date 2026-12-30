@@ -1,11 +1,12 @@
 import { test } from '../../../../playwright.config';
-import { page, SLOW_ACTION_TIMEOUT } from '../../common';
+import { ID_BACK_BUTTON, page, SLOW_ACTION_TIMEOUT } from '../../common';
 import { expect } from '@playwright/test';
 import { HUMoveScreen } from './HUMoveScreen';
 import { ChangeHUQtyDialog } from './ChangeHUQtyDialog';
 import { ClearanceDialog } from './ClearanceDialog';
 import { DISPOSAL_REASON_DAMAGED, HUDisposalScreen } from './HUDisposalScreen';
 import { HUBulkActionsScreen } from './HUBulkActionsScreen';
+import { ApplicationsListScreen } from '../ApplicationsListScreen';
 import { BarcodeScannerComponent } from '../../components/BarcodeScannerComponent';
 
 const NAME = 'HUManagerScreen';
@@ -107,6 +108,12 @@ export const HUManagerScreen = {
 
     openGRAIScreen: async () => await test.step(`${NAME} - Open GRAI Screen`, async () => {
         await page.getByTestId('scan-grai-button').tap();
+    }),
+
+    goBack: async () => await test.step(`${NAME} - Go back`, async () => {
+        await HUManagerScreen.waitForScreen();
+        await page.locator(ID_BACK_BUTTON).tap();
+        await ApplicationsListScreen.waitForScreen();
     }),
 };
 
