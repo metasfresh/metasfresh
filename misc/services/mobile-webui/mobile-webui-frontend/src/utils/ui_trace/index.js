@@ -20,14 +20,19 @@ export const login = (properties) => {
   trace({ eventName: 'login' });
 };
 
-/** Sets the user of this browser tab without tracing a login: the user logged in earlier, in another tab. */
+/** Replaces the user of this browser tab without tracing a login. */
 export const restoreUser = (user) => {
   sessionStorage.setItem(PROP_User, JSON.stringify(user));
 };
 
+/** Removes the user of this browser tab without tracing a logout. */
+export const clearUser = () => {
+  sessionStorage.removeItem(PROP_User);
+};
+
 export const logout = () => {
   trace({ eventName: 'logout' });
-  sessionStorage.removeItem(PROP_User);
+  clearUser();
 };
 
 const getUser = () => {

@@ -48,6 +48,9 @@ export function ProvideAuth({ children }) {
         });
       }
       console.log('ProvideAuth: Logged in by token from cookie');
+    } else {
+      // Nobody is logged in (anymore), e.g. the cookies expired. The tab may still have the previous user.
+      uiTrace.clearUser();
     }
   }
 
@@ -82,6 +85,10 @@ function createAuthObject() {
     if (username) {
       Cookies.set('UserId', userId, { expires: COOKIE_EXPIRATION });
       Cookies.set('Username', username, { expires: COOKIE_EXPIRATION });
+    } else {
+      // don't leave the user of a previous login next to the new token
+      Cookies.remove('UserId', { expires: COOKIE_EXPIRATION });
+      Cookies.remove('Username', { expires: COOKIE_EXPIRATION });
     }
 
     axios.defaults.headers.common['Authorization'] = token;

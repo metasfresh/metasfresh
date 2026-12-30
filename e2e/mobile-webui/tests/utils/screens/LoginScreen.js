@@ -17,6 +17,10 @@ export const LoginScreen = {
         await page.locator('.loading').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
     }),
 
+    switchAuthMethod: async () => await test.step(`${NAME} - Switch to the other login method`, async () => {
+        await page.locator('.alternative-button').click();
+    }),
+
     login: async ({ username, password, expectDefaultAuthMethod }) => await test.step(`${NAME} - Login with user ${username}`, async () => {
         let authToken = null;
         let language = null;
@@ -38,7 +42,7 @@ export const LoginScreen = {
             expect(currentAuthMethod).toBe(expectDefaultAuthMethod);
         }
         if (currentAuthMethod !== AUTH_METHOD_UserPass) {
-            await page.locator('.alternative-button').click();
+            await LoginScreen.switchAuthMethod();
         }
         await page.locator('#password-auth').waitFor({ timeout: SLOW_ACTION_TIMEOUT });
 
