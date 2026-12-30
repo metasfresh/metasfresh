@@ -43,6 +43,7 @@ import de.metas.quantity.Quantitys;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.UomId;
+import de.metas.util.Check;
 import de.metas.util.StringUtils;
 import de.metas.util.collections.CollectionUtils;
 import lombok.Builder;
@@ -72,6 +73,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public class ReceiveGoodsCommand
 {
@@ -134,6 +136,9 @@ public class ReceiveGoodsCommand
 	@Nullable private I_PP_Order _ppOrder; // lazy
 	@Nullable private I_PP_Order_BOMLine _coProductLine; // lazy
 	@Nullable private Quantity _qtyToReceive; // lazy
+	@Nullable private HUPIItemProduct _tuPackingOfThisReceipt; // lazy
+	/** {@code null} until looked up */
+	@Nullable private Optional<HuId> _scannedHUId; // lazy
 	@NonNull private final ArrayList<I_M_HU> receivedHUs = new ArrayList<>();
 
 	@Builder
@@ -250,15 +255,143 @@ public class ReceiveGoodsCommand
 		setCatchWeightForReceivedHUs();
 		setSubmittedAttributesForReceivedHUs();
 
-		return line.withQtyReceived(getTotalQtyReceived())
+		final FinishedGoodsReceiveLine changedLine = line.withQtyReceived(getTotalQtyReceived())
 				.withReceivingTarget(receivingTarget);
+		return isCountingTUs()
+				? changedLine.withTuPIItemProductId(getTUPackingOfThisReceipt().getId())
+				: changedLine;
+	}
+
+	/**
+	 * @return {@code true} if the entered qty counts TUs
+	 */
+	private boolean isCountingTUs()
+	{
+		return isCountingTUs(receiveUnitType, tuPIItemProductIdForTUMode, receiveOnePiecePerScan);
+	}
+
+	/**
+	 * Decides the unit of a finished goods receive line: entered and shown quantities count TUs
+	 * in TU receive mode, if the line has a TU packing and does not receive one piece per scan. Else they count in the line's own unit.
+	 */
+	public static boolean isCountingTUs(
+			@NonNull final ReceiveUnitType receiveUnitType,
+			@Nullable final HUPIItemProductId tuPIItemProductIdForTUMode,
+			final boolean receiveOnePiecePerScan)
+	{
+		return receiveUnitType.isTU() && tuPIItemProductIdForTUMode != null && !receiveOnePiecePerScan;
+	}
+
+	/**
+	 * @param countedPackingId only asked if TUs are counted
+	 * @return the packing of a receipt which counts TUs, else {@code null}
+	 */
+	@VisibleForTesting
+	@Nullable
+	static HUPIItemProductId getCountedTUPackingId(
+			final boolean countingTUs,
+			@NonNull final Supplier<HUPIItemProductId> countedPackingId)
+	{
+		return countingTUs ? countedPackingId.get() : null;
+	}
+
+	/**
+	 * The one packing which converts the entered TUs to pieces, builds the TUs and stays on the order. Only to be called if {@link #isCountingTUs()}.
+	 */
+	@NonNull
+	private HUPIItemProduct getTUPackingOfThisReceipt()
+	{
+		HUPIItemProduct tuPacking = this._tuPackingOfThisReceipt;
+		if (tuPacking == null)
+		{
+			final HUPIItemProduct linePacking = loadingAndSavingSupportServices.getTUPIItemProduct(Check.assumeNotNull(tuPIItemProductIdForTUMode, "line has a packing"));
+			final HUPIItemProductId selectedPackingId = getSelectedTUPackingId(linePacking);
+			tuPacking = this._tuPackingOfThisReceipt = getPackingToConvertWith(
+					linePacking,
+					selectedPackingId != null ? loadingAndSavingSupportServices.getTUPIItemProduct(selectedPackingId) : null);
+		}
+		return tuPacking;
+	}
+
+	/**
+	 * @return the packing of the new pallet or new TU the operator selected, resp. of the unused TU label he scanned, else {@code null}
+	 */
+	@Nullable
+	private HUPIItemProductId getSelectedTUPackingId(@NonNull final HUPIItemProduct linePacking)
+	{
+		if (receivingTarget.getReceiveToNewLU() != null)
+		{
+			return receivingTarget.getReceiveToNewLU().getTuPIItemProductId();
+		}
+		else if (receivingTarget.getReceiveToNewTU() != null)
+		{
+			return receivingTarget.getReceiveToNewTU().getTuPIItemProductId();
+		}
+		else if (receivingTarget.getReceiveToQRCode() != null)
+		{
+			// The app sends along just the first packing of its list, which is no selection. But the label of a new TU names that TU.
+			final HuPackingInstructionsId labelTU = getPackingInstructionsIdOfUnusedTULabel(
+					getScannedHUId().orElse(null),
+					getScannedQRCode().getPackingInfo());
+			if (labelTU == null)
+			{
+				return null;
+			}
+
+			return getPackingOfTULabel(
+					packing -> labelTU.equals(handlingUnitsBL.getPackingInstructionsId(packing.getPiItemId())),
+					linePacking,
+					() -> loadingAndSavingSupportServices.getOrderTUPacking(getPPOrder()),
+					() -> loadingAndSavingSupportServices.getFiniteTUPacking(labelTU, getProductId(), job.getCustomerId(), date));
+		}
+		else
+		{
+			return null;
+		}
+	}
+
+	/**
+	 * @return the selected packing if it has a finite capacity, else the line's one
+	 */
+	@VisibleForTesting
+	static HUPIItemProduct getPackingToConvertWith(
+			@NonNull final HUPIItemProduct linePacking,
+			@Nullable final HUPIItemProduct selectedPacking)
+	{
+		return selectedPacking != null && selectedPacking.isFiniteTU()
+				? selectedPacking
+				: linePacking;
+	}
+
+	/**
+	 * Only to be called if the target is a scanned code.
+	 */
+	@NonNull
+	private HUQRCode getScannedQRCode()
+	{
+		return HUQRCode.fromGlobalQRCodeJsonString(Check.assumeNotNull(receivingTarget.getReceiveToQRCode(), "target is a scanned code").getHuQRCode().getCode());
+	}
+
+	/**
+	 * Looked up only once per receipt: the receipt itself assigns an unused label to the new HU.
+	 */
+	@NonNull
+	private Optional<HuId> getScannedHUId()
+	{
+		Optional<HuId> scannedHUId = this._scannedHUId;
+		//noinspection OptionalAssignedToNull
+		if (scannedHUId == null)
+		{
+			scannedHUId = this._scannedHUId = loadingAndSavingSupportServices.getHuIdByQRCodeIfExists(getScannedQRCode());
+		}
+		return scannedHUId;
 	}
 
 	@Nullable
 	private ReceivingTarget receiveToQRCode(@NonNull final JsonHUQRCodeTarget qrCodeTarget)
 	{
-		final HUQRCode qrCode = HUQRCode.fromGlobalQRCodeJsonString(qrCodeTarget.getHuQRCode().getCode());
-		final HuId existingHUId = loadingAndSavingSupportServices.getHuIdByQRCodeIfExists(qrCode).orElse(null);
+		final HUQRCode qrCode = getScannedQRCode();
+		final HuId existingHUId = getScannedHUId().orElse(null);
 		if (existingHUId == null)
 		{
 			final HUQRCodePackingInfo packingInfo = qrCode.getPackingInfo();
@@ -322,7 +455,7 @@ public class ReceiveGoodsCommand
 		// => keep the same LU
 		if (lus.size() == 1 && qtyToReceive.isOne())
 		{
-			return ReceivingTarget.ofExistingLU(lus.get(0), newLUTarget.getTuPIItemProductId());
+			return ReceivingTarget.ofExistingLU(lus.get(0), isCountingTUs() ? getTUPackingOfThisReceipt().getId() : newLUTarget.getTuPIItemProductId());
 		}
 		//
 		// Else, because we are also respecting the qty TUs per LU, it's better to clean up the target after receiving
@@ -338,7 +471,7 @@ public class ReceiveGoodsCommand
 	{
 		assertMixingDifferentProductsAllowed(existingLU);
 
-		HUPIItemProductId tuPIItemProductId = suggestedTUPIItemProductId;
+		HUPIItemProductId tuPIItemProductId = isCountingTUs() ? getTUPackingOfThisReceipt().getId() : suggestedTUPIItemProductId;
 		if (tuPIItemProductId == null)
 		{
 			final ReceivingTarget previousReceivingTarget = getPreviousReceivingTarget();
@@ -495,11 +628,11 @@ public class ReceiveGoodsCommand
 			fallbackUomId = UomId.ofRepoId(ppOrder.getC_UOM_ID());
 		}
 
-		final HUPIItemProduct tuPIItemProductForTUMode = receiveUnitType.isTU() && tuPIItemProductIdForTUMode != null
-				? loadingAndSavingSupportServices.getTUPIItemProduct(tuPIItemProductIdForTUMode)
+		final HUPIItemProduct tuPIItemProductForTUMode = isCountingTUs()
+				? getTUPackingOfThisReceipt()
 				: null;
 
-		return computeQtyToReceive(qtyToReceiveBD, fallbackUomId, tuPIItemProductForTUMode, receiveOnePiecePerScan);
+		return computeQtyToReceive(qtyToReceiveBD, fallbackUomId, tuPIItemProductForTUMode, isOnePieceReceipt());
 	}
 
 	@VisibleForTesting
@@ -507,9 +640,9 @@ public class ReceiveGoodsCommand
 			@NonNull final BigDecimal qtyToReceiveBD,
 			@NonNull final UomId fallbackUomId,
 			@Nullable final HUPIItemProduct tuPIItemProductForTUMode,
-			final boolean receiveOnePiecePerScan)
+			final boolean isOnePieceReceipt)
 	{
-		if (receiveOnePiecePerScan)
+		if (isOnePieceReceipt)
 		{
 			// One receipt = one piece in every receive mode: the qty counts pieces, it is never converted from TUs,
 			// else the one scanned weight would land on the packing's N pieces.
@@ -531,12 +664,74 @@ public class ReceiveGoodsCommand
 	}
 
 	/**
-	 * TU receive mode with one piece per scan (see {@link #receiveOnePiecePerScan}): each receipt adds one piece to the current TU;
+	 * TU receive mode with a one-piece receipt (see {@link #isOnePieceReceipt}): each receipt adds one piece to the current TU;
 	 * a full TU (per its packing capacity) is followed by a new one. LU aggregation of those TUs is unchanged.
 	 */
 	private boolean isFillCurrentTUPieceByPiece()
 	{
-		return receiveOnePiecePerScan && receiveUnitType.isTU();
+		return isOnePieceReceipt() && receiveUnitType.isTU();
+	}
+
+	private boolean isOnePieceReceipt()
+	{
+		return isOnePieceReceipt(receiveOnePiecePerScan, isCountingTUs(), catchWeight, barcode);
+	}
+
+	/**
+	 * @param labelHUId the HU of the scanned label; present if the label is used already
+	 * @return the TU (packing instruction) which an unused TU label names; {@code null} if the label is used or not one of a TU
+	 */
+	@VisibleForTesting
+	@Nullable
+	static HuPackingInstructionsId getPackingInstructionsIdOfUnusedTULabel(
+			@Nullable final HuId labelHUId,
+			@NonNull final HUQRCodePackingInfo labelPackingInfo)
+	{
+		return labelHUId == null && HUQRCodeUnitType.TU.equals(labelPackingInfo.getHuUnitType())
+				? labelPackingInfo.getPackingInstructionsId()
+				: null;
+	}
+
+	/**
+	 * A label of a new TU names the TU, not the number of pieces.
+	 * The line's packing is taken if it is of that TU, else the order's one if it is of that TU and has a finite capacity,
+	 * else the one which is offered for that TU.
+	 *
+	 * @return {@code null} if no packing is found
+	 */
+	@VisibleForTesting
+	@Nullable
+	static HUPIItemProductId getPackingOfTULabel(
+			@NonNull final Predicate<HUPIItemProduct> isOfLabelTU,
+			@NonNull final HUPIItemProduct linePacking,
+			@NonNull final Supplier<Optional<HUPIItemProduct>> orderPacking,
+			@NonNull final Supplier<Optional<HUPIItemProduct>> offeredPacking)
+	{
+		if (isOfLabelTU.test(linePacking))
+		{
+			return linePacking.getId();
+		}
+
+		return orderPacking.get()
+				.filter(packing -> packing.isFiniteTU() && isOfLabelTU.test(packing))
+				.map(Optional::of)
+				.orElseGet(offeredPacking)
+				.map(HUPIItemProduct::getId)
+				.orElse(null);
+	}
+
+	/**
+	 * @return {@code true} if the receipt is exactly one piece: always with one piece per scan (see {@link #receiveOnePiecePerScan}),
+	 * and on a line which counts TUs if a scanned weight label delivers the weight, because that weight is the weight of one piece.
+	 */
+	@VisibleForTesting
+	static boolean isOnePieceReceipt(
+			final boolean receiveOnePiecePerScan,
+			final boolean countingTUs,
+			@Nullable final Quantity catchWeight,
+			@Nullable final ScannedCode barcode)
+	{
+		return receiveOnePiecePerScan || (countingTUs && catchWeight != null && barcode != null);
 	}
 
 	/**
@@ -635,7 +830,10 @@ public class ReceiveGoodsCommand
 		else
 		{
 			final I_PP_Order ppOrder = getPPOrder();
-			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(ppOrder, receivingTarget);
+			ManufacturingJobLoaderAndSaver.updateRecordFromReceivingTarget(
+					ppOrder,
+					receivingTarget,
+					getCountedTUPackingId(isCountingTUs(), () -> getTUPackingOfThisReceipt().getId()));
 			ppOrderBL.save(ppOrder);
 		}
 	}

@@ -108,14 +108,14 @@ const getAggregateTarget = ({ globalState, wfProcessId, activityId, lineId }) =>
   const line = getLineById(globalState, wfProcessId, activityId, lineId);
   if (line.aggregateToLU != null) {
     return { aggregateToLU: line.aggregateToLU };
+  } else if (line.aggregateToTU) {
+    return { aggregateToTU: line.aggregateToTU };
   } else if (line.currentReceivingHU) {
     return {
       aggregateToLU: {
         existingLU: line.currentReceivingHU,
       },
     };
-  } else if (line.aggregateToTU) {
-    return { aggregateToTU: line.aggregateToTU };
   } else {
     // shall not happen
     throw 'No target found';
