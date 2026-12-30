@@ -63,6 +63,7 @@ import org.slf4j.Logger;
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -264,6 +265,64 @@ public class C_Queue_WorkPackage_StepDef
 		};
 
 		StepDefUtil.tryAndWait(nrOfSeconds, 1000, noPendingOrRunningPackage);
+	}
+
+	/**
+	 * Waits until no workpackage of the given processors is waiting to be picked up, for every client. Use it before a scenario whose own
+	 * workpackages would otherwise queue up behind the ones that earlier scenarios left behind.
+	 * <p>
+	 * Name every processor whose workpackages can enqueue further ones for the queue in question: they are all checked in the same poll.
+	 * <p>
+	 * Counted are the workpackages that are ready, not locked and were never skipped. The others might never finish and would block the wait:
+	 * failed ones, not-ready ones, skipped ones (the skip time comes from the test clock, the retry is due by the DB clock) and locked ones.
+	 * So a workpackage that is running when this step ends can still enqueue a follow-up.
+	 * <p>
+	 * Unlike {@link #wait_for_pending_workpackage_count(int, int, String)}, it ignores locked and skipped workpackages, so a leftover one can't block it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>PackageProcessor</b> — (required) simple class name of the processor, with or without the suffix {@code WorkpackageProcessor}<br>
+	 * @cucumber.example
+	 * <pre>
+	 * And after not more than 300s, no workpackages of these processors are waiting:
+	 *   | PackageProcessor               |
+	 *   | CreateMissingInvoiceCandidates |
+	 *   | UpdateInvalidInvoiceCandidates |
+	 * </pre>
+	 */
+	@And("^after not more than (\\d+)s, no workpackages of these processors are waiting:$")
+	public void wait_until_no_workpackages_are_waiting(final int timeoutSec, @NonNull final DataTable dataTable) throws InterruptedException
+	{
+		final Map<String, ImmutableSet<Integer>> packageProcessorIdsByName = new LinkedHashMap<>();
+		DataTableRows.of(dataTable).forEach(row -> {
+			final String processorName = row.getAsString("PackageProcessor");
+			final ImmutableSet<Integer> packageProcessorIds = workPackageQueueUtil.resolvePackageProcessorIds(processorName);
+			assertThat(packageProcessorIds).as("C_Queue_PackageProcessor for %s", processorName).isNotEmpty();
+			packageProcessorIdsByName.put(processorName, packageProcessorIds);
+		});
+
+		final Map<String, Integer> waitingCountsByName = new LinkedHashMap<>();
+		try
+		{
+			StepDefUtil.tryAndWait(timeoutSec, 500, () -> {
+				packageProcessorIdsByName.forEach((processorName, packageProcessorIds) -> waitingCountsByName.put(processorName, countWaitingWorkPackages(packageProcessorIds)));
+				return waitingCountsByName.values().stream().allMatch(count -> count == 0);
+			});
+		}
+		catch (final AssertionError timeout)
+		{
+			throw new AssertionError("Workpackages still waiting to be picked up after " + timeoutSec + "s, by processor: " + waitingCountsByName, timeout);
+		}
+	}
+
+	private int countWaitingWorkPackages(@NonNull final ImmutableSet<Integer> packageProcessorIds)
+	{
+		return workPackageQueueUtil.pendingWorkPackagesQuery(packageProcessorIds)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_LockedAt, null)
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_SkippedAt, null)
+				.create()
+				.count();
 	}
 
 	/**
@@ -810,6 +869,7 @@ public class C_Queue_WorkPackage_StepDef
 	 * Like {@code there are N pending "<processor>" workpackages}, but waits up to the given timeout for the count to reach the expected value,
 	 * e.g. for the routine runs that earlier steps scheduled to finish before a step that must be the only one to schedule a run.
 	 * The workpackages are counted for every client.
+	 * Locked and skipped workpackages count too; to wait for leftovers of earlier scenarios, use {@link #wait_until_no_workpackages_are_waiting(int, DataTable)}, which ignores them.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example

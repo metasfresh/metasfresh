@@ -19,6 +19,14 @@ Feature: Contract compensation group — the carton-only discount line on shippe
     And set sys config boolean value false for sys config AUTO_SHIP_AND_INVOICE
     And metasfresh has date and time 2026-07-01T09:00:00+02:00[Europe/Berlin]
 
+    # one queue creates and updates all invoice candidates, one workpackage at a time: without this wait, the candidates
+    # of the orders below are created only after the workpackages that earlier features left behind (receipt schedules add to them)
+    And after not more than 300s, no workpackages of these processors are waiting:
+      | PackageProcessor               |
+      | GenerateReceiptSchedule        |
+      | CreateMissingInvoiceCandidates |
+      | UpdateInvalidInvoiceCandidates |
+
     And metasfresh contains M_Product_Category:
       | Identifier     | Name           | Value                  | OPT.M_Product_Category_Parent_ID.Identifier |
       | goods_cat      | Ware           | WareInvS32353          |                                             |
