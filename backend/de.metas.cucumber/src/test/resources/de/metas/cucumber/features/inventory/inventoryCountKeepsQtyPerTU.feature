@@ -1,0 +1,115 @@
+@from:cucumber
+@allure.label.epic:E0350_Warehouse_Managment
+@allure.label.feature:F5010
+@ghActions:run_on_executor6
+Feature: A count keeps the quantity per TU and changes the number of TUs
+## F5010: Inventory
+
+  A pallet holds TUs of 10 PCE, the capacity of the packing instruction.
+  After a count with a difference, the TUs still hold 10 PCE, plus at most one TU with the rest.
+
+  Background:
+    Given infrastructure and metasfresh are running
+    And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
+    And metasfresh has date and time 2026-04-29T08:00:00+02:00[Europe/Berlin]
+    And set sys config boolean value true for sys config SKIP_WP_PROCESSOR_FOR_AUTOMATION
+
+    # M_HU_PI_Attribute_StepDef's @After hook restores the original values.
+    And update M_HU_PI_Attribute UseInASI:
+      | M_HU_PI_Version_ID | M_Attribute.Value | UseInASI |
+      | 100                | WeightNet         | Y        |
+      | 100                | WeightTare        | Y        |
+      | 100                | WeightGross       | Y        |
+
+    # a seeded warehouse: the packing material of the HUs needs a warehouse in the empties network
+    And load M_Warehouse:
+      | M_Warehouse_ID | Value        |
+      | warehouse      | StdWarehouse |
+    And metasfresh contains M_Products:
+      | Identifier | X12DE355 | WeightNet  | WeightGross |
+      | product    | PCE      | 0.600 KGM  | 0.615 KGM   |
+      | box        | PCE      | 0.500 KGM  |             |
+      | pallet     | PCE      | 20.000 KGM |             |
+    And metasfresh contains M_HU_PackingMaterial:
+      | M_HU_PackingMaterial_ID | M_Product_ID |
+      | boxMaterial             | box          |
+      | palletMaterial          | pallet       |
+
+    And metasfresh contains M_HU_PI:
+      | M_HU_PI_ID |
+      | LU         |
+      | TU         |
+    And metasfresh contains M_HU_PI_Version:
+      | M_HU_PI_Version_ID | M_HU_PI_ID | HU_UnitType | IsCurrent |
+      | LU_version         | LU         | LU          | Y         |
+      | TU_version         | TU         | TU          | Y         |
+    And metasfresh contains M_HU_PI_Item:
+      | M_HU_PI_Item_ID | M_HU_PI_Version_ID | ItemType | Qty | Included_HU_PI_ID | M_HU_PackingMaterial_ID |
+      | LU_HU_Item      | LU_version         | HU       | 40  | TU                |                         |
+      | LU_PM_Item      | LU_version         | PM       | 1   |                   | palletMaterial          |
+      | TU_PI_Item      | TU_version         | MI       | 0   |                   |                         |
+      | TU_PM_Item      | TU_version         | PM       | 1   |                   | boxMaterial             |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID | M_HU_PI_Item_ID | M_Product_ID | Qty    |
+      | TUx10                   | TU_PI_Item      | product      | 10 PCE |
+
+    And metasfresh contains M_AttributeSetInstance with identifier "asiLotAndBestBefore":
+      """
+      {
+        "attributeInstances": [
+          { "attributeCode": "Lot-Nummer", "valueStr": "L1" },
+          { "attributeCode": "HU_BestBeforeDate", "valueDate": "2027-06-30" }
+        ]
+      }
+      """
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: A pallet of 40 TUs of 10 PCE, counted 255 PCE, holds 25 TUs of 10 PCE and one TU of 5 PCE
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | M_HU_ID | M_AttributeSetInstance_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 400 PCE  | TUx10                   | LU            | lu      | asiLotAndBestBefore       |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 400 PCE | 40     | Y           |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | Value |
+      | lu,tuGroup | Lot-Nummer           | L1    |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | ValueDate  |
+      | lu,tuGroup | HU_BestBeforeDate    | 2027-06-30 |
+    # tare: 400 x 0.015 kg packaging per PCE + 40 boxes x 0.5 kg + 1 pallet x 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 240.000     |
+      | lu      | WeightTare           | 46.000      |
+      | lu      | WeightGross          | 286.000     |
+
+    When metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
+      | count          | warehouse      | 2026-04-29   | product      | 400 PCE | 255 PCE  | lu      |
+
+    Then validate M_HU_Storage:
+      | M_HU_ID | M_Product_ID | Qty |
+      | lu      | product      | 255 |
+    And validate M_HUs:
+      | M_HU_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | tuGroup | product      | 250 PCE | 25     | Y           |
+    # the newest HU on the pallet is the TU with the rest
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty   | QtyTUs |
+      | lu          | restTU  | TU         | product      | 5 PCE | 1      |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | Value |
+      | lu,restTU  | Lot-Nummer           | L1    |
+    And M_HU_Attribute is validated
+      | M_HU_ID   | M_Attribute_ID.Value | ValueDate  |
+      | lu,restTU | HU_BestBeforeDate    | 2027-06-30 |
+    # tare: 255 x 0.015 kg + 26 boxes x 0.5 kg + 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 153.000     |
+      | lu      | WeightTare           | 36.825      |
+      | lu      | WeightGross          | 189.825     |
