@@ -31,10 +31,10 @@ import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
-import de.metas.handlingunits.IHUCapacityBL;
 import de.metas.handlingunits.IHUContext;
 import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
+import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.QtyTU;
 import de.metas.handlingunits.allocation.IAllocationDestination;
 import de.metas.handlingunits.allocation.IAllocationSource;
@@ -51,6 +51,7 @@ import de.metas.handlingunits.attribute.strategy.impl.CopyHUAttributeTransferStr
 import de.metas.handlingunits.attribute.weightable.Weightables;
 import de.metas.handlingunits.inventory.InventoryLineHU;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.model.I_M_HU_Item;
 import de.metas.handlingunits.model.I_M_HU_PI_Item;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_M_HU_PI_Version;
@@ -71,6 +72,7 @@ import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.api.AttributeConstants;
+import org.adempiere.mm.attributes.spi.impl.WeightTareAttributeValueCallout;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Attribute;
 
@@ -91,6 +93,10 @@ import java.util.stream.Stream;
 /**
  * Books the counted difference of a pallet such that the quantity per TU is the capacity stored in the packing instruction, and the number of TUs changes.
  * Afterwards the pallet has only full TUs, plus at most one TU with the rest. That is no matter if the TUs are aggregated ("group") or separate HUs.
+ * <p>
+ * If less than one full TU of a group is left, then the group stays, with one TU. So the labels and the HU trace of the group's TUs remain valid.
+ * <p>
+ * No empties movements are created, because a count tells nothing about where the boxes went.
  * <p>
  * TUs which differ in packing instruction, lot or best-before date are never mixed. So the rule holds for each such {@link Kind} of TUs.
  * <p>
@@ -122,11 +128,12 @@ class InventoryCountToTUsAllocator
 	private static final Comparator<TUs> BY_HU_ID = Comparator.comparing(TUs::getHuId);
 	private static final Comparator<TUs> LEAST_QTY_FIRST = Comparator.comparing(TUs::getQty).thenComparing(BY_HU_ID);
 	private static final Comparator<TUs> MOST_QTY_FIRST = Comparator.comparing(TUs::getQty).reversed().thenComparing(BY_HU_ID);
+	private static final Comparator<TUs> GROUPS_FIRST = Comparator.comparing(TUs::isGroup).reversed();
 	private static final Comparator<TUs> FEWEST_TUS_FIRST = Comparator.comparing(TUs::getQtyTUs).thenComparing(BY_HU_ID);
 	private static final Comparator<TUs> MOST_TUS_FIRST = Comparator.comparing(TUs::getQtyTUs).reversed().thenComparing(BY_HU_ID);
 
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
-	@NonNull private final IHUCapacityBL huCapacityBL = Services.get(IHUCapacityBL.class);
+	@NonNull private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	@NonNull private final IHUPIItemProductDAO huPIItemProductDAO = Services.get(IHUPIItemProductDAO.class);
 	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
@@ -208,6 +215,7 @@ class InventoryCountToTUsAllocator
 			return false;
 		}
 
+		huContext.getHUPackingMaterialsCollector().disable();
 		if (qtyDiff.signum() > 0)
 		{
 			increase(kinds, qtyDiff);
@@ -432,6 +440,9 @@ class InventoryCountToTUsAllocator
 				.orElse(null);
 	}
 
+	/**
+	 * @return null if the capacity is infinite, or if it can't be converted to the stock UOM
+	 */
 	@Nullable
 	private Quantity getCapacityOrNull(@NonNull final HUPIItemProduct itemProduct)
 	{
@@ -440,8 +451,11 @@ class InventoryCountToTUsAllocator
 			return null;
 		}
 
-		final Quantity capacity = huCapacityBL.getCapacity(itemProduct, productId, stockUOM).toQuantity().withoutSource();
-		return capacity.signum() > 0 ? capacity : null;
+		final Quantity capacity = itemProduct.getQtyCUsPerTU();
+		final BigDecimal capacityInStockUOM = uomConversionBL.convertToProductUOM(productId, capacity.toBigDecimal(), capacity.getUomId());
+		return capacityInStockUOM != null && capacityInStockUOM.signum() > 0
+				? Quantity.of(capacityInStockUOM, stockUOM)
+				: null;
 	}
 
 	@Nullable
@@ -488,7 +502,7 @@ class InventoryCountToTUsAllocator
 
 		if (qtyRemaining.signum() > 0)
 		{
-			final TUs group = kind.streamGroups().min(MOST_TUS_FIRST).orElse(null);
+			final TUs group = kind.streamFullGroups().min(MOST_TUS_FIRST).orElse(null);
 			if (group != null)
 			{
 				addFromInventory(kind, group, qtyRemaining);
@@ -524,7 +538,7 @@ class InventoryCountToTUsAllocator
 		return Stream.<Stream<TUs>>of(
 						kind.streamOverfullTUs().sorted(BY_HU_ID),
 						kind.streamPartialTUs().sorted(LEAST_QTY_FIRST),
-						kind.streamGroups().sorted(FEWEST_TUS_FIRST),
+						kind.streamFullGroups().sorted(FEWEST_TUS_FIRST),
 						kind.streamSeparateTUs().sorted(BY_HU_ID.reversed()))
 				.flatMap(tus -> tus)
 				.findFirst()
@@ -540,11 +554,17 @@ class InventoryCountToTUsAllocator
 
 	private void normalize(@NonNull final Kind kind)
 	{
-		kind.streamGroups()
-				.filter(group -> !kind.isEvenGroup(group))
-				.sorted(BY_HU_ID)
-				.collect(ImmutableList.toImmutableList())
-				.forEach(group -> normalizeGroup(kind, group));
+		for (final TUs group : kind.getUnevenGroups())
+		{
+			if (kind.isPartialTU(group))
+			{
+				setToOneTU(kind, group);
+			}
+			else
+			{
+				moveOutRest(kind, group);
+			}
+		}
 
 		TUs overfullTU = kind.getFirstOverfullTUOrNull();
 		while (overfullTU != null)
@@ -553,32 +573,58 @@ class InventoryCountToTUsAllocator
 			overfullTU = kind.getFirstOverfullTUOrNull();
 		}
 
-		List<TUs> partialTUs = kind.getPartialTUsLeastQtyFirst();
-		while (partialTUs.size() > 1)
+		while (kind.streamPartialTUs().count() > 1)
 		{
-			final TUs source = partialTUs.get(0);
+			final TUs source = kind.streamPartialTUs()
+					.min(GROUPS_FIRST.reversed().thenComparing(LEAST_QTY_FIRST))
+					.orElseThrow(() -> new IllegalStateException("no partial TU")); // shall not happen, there are at least two
 			moveOut(kind, source, source.getQty());
-			partialTUs = kind.getPartialTUsLeastQtyFirst();
+		}
+	}
+
+	/**
+	 * A group which was not booked, but has less than one full TU. There is nothing to move, so {@link AggregateHUTrxListener} can't correct the number of TUs.
+	 */
+	private void setToOneTU(@NonNull final Kind kind, @NonNull final TUs group)
+	{
+		final I_M_HU_Item groupItem = group.getHu().getM_HU_Item_Parent();
+		groupItem.setQty(BigDecimal.ONE);
+		handlingUnitsDAO.saveHUItem(groupItem);
+		updateTare(group.getHu());
+
+		refresh(kind, group);
+	}
+
+	private void updateTare(@NonNull final I_M_HU group)
+	{
+		final IAttributeStorage attributes = getAttributeStorage(group);
+		if (attributes.hasAttribute(Weightables.ATTR_WeightTare))
+		{
+			attributes.setSaveOnChange(true);
+			attributes.setValue(Weightables.ATTR_WeightTare, WeightTareAttributeValueCallout.calculateWeightTare(group));
+			attributes.pushUp();
+			attributes.saveChangesIfNeeded();
 		}
 	}
 
 	/**
 	 * Moving something out of a group makes {@link AggregateHUTrxListener} set the right number of TUs and split off a remaining rest. So one move is enough.
 	 */
-	private void normalizeGroup(@NonNull final Kind kind, @NonNull final TUs group)
+	private void moveOutRest(@NonNull final Kind kind, @NonNull final TUs group)
 	{
 		final Quantity qtyRest = kind.getQtyRest(group.getQty());
 		moveOut(kind, group, qtyRest.signum() > 0 ? qtyRest : kind.getQtyPerTU());
 	}
 
 	/**
-	 * Moves the quantity, or the part of it that fits, to the fullest partial TU. If there is none, then the quantity is moved to new TUs.
+	 * Moves the quantity, or the part of it that fits, to a partial TU: to a group if there is one, else to the fullest separate TU.
+	 * If there is no partial TU, then the quantity is moved to new TUs.
 	 */
 	private void moveOut(@NonNull final Kind kind, @NonNull final TUs source, @NonNull final Quantity qty)
 	{
 		final TUs target = kind.streamPartialTUs()
 				.filter(tu -> !HuId.equals(tu.getHuId(), source.getHuId()))
-				.min(MOST_QTY_FIRST)
+				.min(GROUPS_FIRST.thenComparing(MOST_QTY_FIRST))
 				.orElse(null);
 		if (target != null)
 		{
@@ -619,27 +665,41 @@ class InventoryCountToTUsAllocator
 
 	private void moveToTU(@NonNull final Kind kind, @NonNull final TUs source, @NonNull final TUs target, @NonNull final Quantity qty)
 	{
-		setQtyPerTUForListener(source, kind.getQtyPerTU());
+		prepareMove(kind, source, source.getQty().subtract(qty));
+		prepareMove(kind, target, target.getQty().add(qty));
 		load(tusAsSourceOrDestination(source).setDestroyEmptyHUs(true), tusAsSourceOrDestination(target), qty, IDENTIFYING_ATTRIBUTES);
 		refresh(kind, source, target);
 	}
 
 	private void moveToNewTUs(@NonNull final Kind kind, @NonNull final TUs source, @NonNull final Quantity qty)
 	{
-		setQtyPerTUForListener(source, kind.getQtyPerTU());
+		prepareMove(kind, source, source.getQty().subtract(qty));
 		load(tusAsSourceOrDestination(source).setDestroyEmptyHUs(true), newTUsAsDestination(kind), qty, IDENTIFYING_ATTRIBUTES);
 		refresh(kind, source);
 	}
 
 	/**
-	 * If the group will have only full TUs, then {@link AggregateHUTrxListener} shall set their number.
-	 * Else it shall do nothing, because it would split off the rest without the rest's weight, if the weights are not transferred with this booking.
-	 * In that case {@link #normalizeGroup(Kind, TUs)} moves the rest out later.
+	 * If a rest will remain besides full TUs, then {@link AggregateHUTrxListener} shall do nothing,
+	 * because it would split off the rest without the rest's weight, if the weights are not transferred with this booking.
+	 * In that case {@link #moveOutRest(Kind, TUs)} is done later.
 	 */
 	private void prepareInventoryBooking(@NonNull final Kind kind, @NonNull final TUs tus, @NonNull final Quantity qtyAfterBooking)
 	{
-		final boolean onlyFullTUs = kind.getQtyRest(qtyAfterBooking).signum() == 0;
-		setQtyPerTUForListener(tus, onlyFullTUs ? kind.getQtyPerTU() : null);
+		final boolean restBesidesFullTUs = qtyAfterBooking.compareTo(kind.getQtyPerTU()) > 0 && kind.getQtyRest(qtyAfterBooking).signum() != 0;
+		setQtyPerTUForListener(tus, restBesidesFullTUs ? null : getQtyPerTUAfterBooking(kind, qtyAfterBooking));
+	}
+
+	private void prepareMove(@NonNull final Kind kind, @NonNull final TUs tus, @NonNull final Quantity qtyAfterBooking)
+	{
+		setQtyPerTUForListener(tus, getQtyPerTUAfterBooking(kind, qtyAfterBooking));
+	}
+
+	/**
+	 * @return the whole quantity if it's less than one full TU, so that {@link AggregateHUTrxListener} keeps the group with one TU
+	 */
+	private static Quantity getQtyPerTUAfterBooking(@NonNull final Kind kind, @NonNull final Quantity qtyAfterBooking)
+	{
+		return qtyAfterBooking.signum() > 0 ? qtyAfterBooking.min(kind.getQtyPerTU()) : kind.getQtyPerTU();
 	}
 
 	private void setQtyPerTUForListener(@NonNull final TUs tus, @Nullable final Quantity qtyPerTU)
@@ -843,18 +903,24 @@ class InventoryCountToTUsAllocator
 			}
 		}
 
-		Stream<TUs> streamGroups() {return getTus().stream().filter(TUs::isGroup);}
+		Stream<TUs> streamFullGroups() {return getTus().stream().filter(tus -> tus.isGroup() && !isPartialTU(tus));}
+
+		ImmutableList<TUs> getUnevenGroups()
+		{
+			return getTus().stream()
+					.filter(tus -> tus.isGroup() && !isEvenGroup(tus))
+					.sorted(BY_HU_ID)
+					.collect(ImmutableList.toImmutableList());
+		}
 
 		Stream<TUs> streamSeparateTUs() {return getTus().stream().filter(tus -> !tus.isGroup());}
 
 		Stream<TUs> streamOverfullTUs() {return streamSeparateTUs().filter(this::isOverfullTU);}
 
-		Stream<TUs> streamPartialTUs() {return streamSeparateTUs().filter(tu -> getQtyFree(tu).signum() > 0);}
+		Stream<TUs> streamPartialTUs() {return getTus().stream().filter(this::isPartialTU);}
 
 		@Nullable
 		TUs getFirstOverfullTUOrNull() {return streamOverfullTUs().min(BY_HU_ID).orElse(null);}
-
-		List<TUs> getPartialTUsLeastQtyFirst() {return streamPartialTUs().sorted(LEAST_QTY_FIRST).collect(ImmutableList.toImmutableList());}
 
 		boolean isOverfullTU(@NonNull final TUs tus) {return !tus.isGroup() && getQtySurplus(tus).signum() > 0;}
 
@@ -862,7 +928,17 @@ class InventoryCountToTUsAllocator
 
 		Quantity getQtyFree(@NonNull final TUs tu) {return qtyPerTU.subtract(tu.getQty());}
 
-		boolean isEvenGroup(@NonNull final TUs group) {return group.getQty().compareTo(qtyPerTU.multiply(group.getQtyTUs().toInt())) == 0;}
+		/**
+		 * @return true for a separate TU which is not full, and for a group with less than one full TU
+		 */
+		boolean isPartialTU(@NonNull final TUs tus) {return getQtyFree(tus).signum() > 0;}
+
+		private boolean isEvenGroup(@NonNull final TUs group)
+		{
+			return isPartialTU(group)
+					? group.getQtyTUs().isOne()
+					: group.getQty().compareTo(qtyPerTU.multiply(group.getQtyTUs().toInt())) == 0;
+		}
 
 		/**
 		 * @return what remains of the given quantity after filling as many TUs as possible

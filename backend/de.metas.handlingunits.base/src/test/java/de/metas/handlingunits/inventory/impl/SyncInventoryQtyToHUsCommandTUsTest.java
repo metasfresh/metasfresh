@@ -27,6 +27,7 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.business.BusinessTestHelper;
 import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.AbstractHUTestWithSampling;
+import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.IMutableHUContext;
@@ -45,12 +46,21 @@ import de.metas.handlingunits.model.I_M_HU_Item;
 import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.I_M_HU_PI_Item;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
+import de.metas.handlingunits.model.I_M_HU_Trace;
+import de.metas.handlingunits.model.I_M_HU_Trx_Hdr;
+import de.metas.handlingunits.model.I_M_HU_Trx_Line;
 import de.metas.handlingunits.model.I_M_Inventory;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_Item;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
+import de.metas.handlingunits.qrcodes.interceptor.M_HU;
+import de.metas.handlingunits.qrcodes.model.HUQRCode;
+import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.test.misc.builders.HUPIAttributeBuilder;
+import de.metas.handlingunits.trace.HUAccessService;
+import de.metas.handlingunits.trace.HUTraceEventsService;
+import de.metas.handlingunits.trace.HUTraceRepository;
 import de.metas.inventory.HUAggregationType;
 import de.metas.inventory.InventoryDocSubType;
 import de.metas.material.planning.ddorder.DistributionNetworkRepository;
@@ -63,19 +73,24 @@ import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.Value;
+import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
 import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.AttributesTestHelper;
 import org.adempiere.mm.attributes.api.AttributeConstants;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_UOM;
+import org.compiere.model.I_M_MovementLine;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.model.X_C_UOM;
 import org.compiere.model.X_M_Attribute;
 import org.compiere.util.TimeUtil;
+import org.eevolution.model.I_DD_NetworkDistributionLine;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -206,6 +221,14 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 				bothLinks("10", "[8x10]", "75", "[7x10] + 1x5"),
 				bothLinks("10", "[8x10]", "7", "1x7"),
 				bothLinks("10", "[8=4]", "7", "1x7"),
+				// less than one full TU of a group: the group stays
+				bothLinks("10", "[8x10]", "7", "[1x7]"),
+				bothLinks("10", "[8=4]", "7", "[1x7]"),
+				bothLinks("10", "[1x10]", "7", "[1x7]"),
+				bothLinks("10", "[1x7]", "5", "[1x5]"),
+				bothLinks("10", "[1x7]", "25", "[2x10] + 1x5"),
+				bothLinks("10", "[8x10] + 1x5", "7", "[1x7]"),
+				bothLinks("10", "[1x3] + 1x4 + 1x5", "11", "[1x10] + 1x1"),
 				bothLinks(INFINITE, "[8x10]", "60", "[6x10]"),
 				// group and separate TUs
 				bothLinks("10", "[25x3] + 1x5", "82", "8x10 + 1x2"),
@@ -228,6 +251,7 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 				// TUs of different kinds are not mixed
 				bothLinks("10", "[2x10] lotA + 1x5 lotB + 1x5 lotA", "32", "2x10 lotA + 1x7 lotA + 1x5 lotB"),
 				bothLinks("10", "[2x10] lotA + 1x5 lotB", "18", "1x10 lotA + 1x8 lotA"),
+				bothLinks("10", "[2x10] lotA + [8=4] lotB", "34", "[3x10] lotA + [1x4] lotB"),
 				Stream.of(Link.values()).map(link -> Arguments.of("10", "[4x10] + [5x6] boxB", "80", "[5x10] + [5x6] boxB", link))
 		).flatMap(rows -> rows);
 	}
@@ -260,6 +284,50 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 
 		count(pallet, "680");
 		assertPallet(pallet, "680", "68x10");
+	}
+
+	/**
+	 * A group which was counted to less than one full TU is filled first and used up first by the next count
+	 */
+	@ParameterizedTest(name = "[8x10] counted 7, then {0} -> {1}")
+	@CsvSource({
+			"25, [2x10] + 1x5",
+			"9,  [1x9]",
+			"5,  [1x5]",
+	})
+	void countAgainAfterLessThanOneFullTU(final String secondQtyCount, final String expected)
+	{
+		setupPieces("10");
+		final I_M_HU pallet = createPallet("[8x10]", Link.PALLET_AND_TUS);
+
+		count(pallet, "7");
+		assertPallet(pallet, "7", "[1x7]");
+
+		count(pallet, secondQtyCount);
+		assertPallet(pallet, secondQtyCount, expected);
+	}
+
+	/**
+	 * The capacity has a UOM which can't be converted to the product's UOM, so it's handled like a missing capacity
+	 */
+	@ParameterizedTest(name = "{0} counted {1} -> {2}, packing instruction linked: {3}")
+	@CsvSource({
+			// start, qtyCount, expected, link
+			"[8x10], 60, [6x10], NONE",
+			"[8x10], 60, [6x10], PALLET_AND_TUS",
+			"[8=84], 60, [8=60], NONE",
+			"[8=84], 60, [8=60], PALLET_AND_TUS",
+	})
+	void capacityInUOMWithoutConversion(final String start, final String qtyCount, final String expected, final Link link)
+	{
+		setupPieces("10");
+		final I_M_HU pallet = createPallet(start, link);
+		final I_M_HU_PI_Item_Product capacity = boxA.getCapacity();
+		capacity.setC_UOM_ID(BusinessTestHelper.createUOM("Bundles", X_C_UOM.UOMTYPE_Other, 0).getC_UOM_ID());
+		save(capacity);
+
+		count(pallet, qtyCount);
+		assertPallet(pallet, qtyCount, expected);
 	}
 
 	/**
@@ -361,6 +429,137 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 			assertThat(attributes.getValueAsDate(AttributeConstants.ATTR_BestBeforeDate)).as("best-before date of %s", tu).isEqualTo(BEST_BEFORE_DATE);
 		}
 		assertThat(countTUsWithIdentifiers).as("TUs with their own identifiers").isEqualTo(expectedTUsWithIdentifiers);
+	}
+
+	//
+	//
+	// ------------------------------------------------------------------------------------------------------------
+	// QR codes, HU trace, packaging weight, empties
+	//
+	//
+
+	/**
+	 * Less than one full TU is left, so at least one of the labelled TUs is still there and its label has to be found
+	 */
+	@ParameterizedTest(name = "{0} counted {1}")
+	@CsvSource({ "[1x10], 7", "[8x10], 7", "[8x10] + 1x5, 7" })
+	void labelOfTheRemainingTUIsFound(final String start, final String qtyCount)
+	{
+		setupPieces("10");
+		final HUQRCodesService huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
+		Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new M_HU(huQRCodesService));
+		final I_M_HU pallet = createPallet(start, Link.PALLET_AND_TUS);
+		final I_M_HU group = getTUs(pallet).stream().filter(handlingUnitsBL::isAggregateHU).findFirst().orElseThrow(() -> new IllegalStateException("no group"));
+		final HuId groupId = HuId.ofRepoId(group.getM_HU_ID());
+		final List<HUQRCode> qrCodes = huQRCodesService.getOrCreateQRCodesByHuId(groupId);
+		assertThat(qrCodes).isNotEmpty();
+
+		count(pallet, qtyCount);
+
+		assertThat(qrCodes).allSatisfy(qrCode -> assertThat(huQRCodesService.getHuIdByQRCodeIfExists(qrCode)).contains(groupId));
+	}
+
+	/**
+	 * A new TU which was filled from another TU of the pallet is linked to it in the HU trace.
+	 * NOTE: an instance writes the trace after the commit, so it's also written after the count here.
+	 */
+	@ParameterizedTest(name = "{0} counted {1}, new TUs: {2}")
+	@CsvSource({
+			"[8x10], 75, 1",
+			"8x13,   90, 1",
+			"[8x10], 7,  0",
+			"[1x10], 7,  0",
+	})
+	void newTUIsLinkedInTheTrace(final String start, final String qtyCount, final int expectedNewTUs)
+	{
+		setupPieces("10");
+		final I_M_HU pallet = createPallet(start, Link.PALLET_AND_TUS);
+		final List<Integer> startTUIds = getIds(getTUs(pallet));
+		final List<Integer> startTrxIds = POJOLookupMap.get().getRecords(I_M_HU_Trx_Hdr.class).stream()
+				.map(I_M_HU_Trx_Hdr::getM_HU_Trx_Hdr_ID)
+				.collect(Collectors.toList());
+
+		count(pallet, qtyCount);
+		writeTrace(startTrxIds);
+
+		final List<I_M_HU> newTUs = getTUs(pallet).stream().filter(tu -> !startTUIds.contains(tu.getM_HU_ID())).collect(Collectors.toList());
+		assertThat(newTUs).as("new TUs").hasSize(expectedNewTUs);
+
+		final List<I_M_HU_Trace> traces = POJOLookupMap.get().getRecords(I_M_HU_Trace.class);
+		newTUs.stream()
+				.flatMap(tu -> new HUAccessService().retrieveVhus(HuId.ofRepoId(tu.getM_HU_ID())).stream())
+				.forEach(vhu -> assertThat(traces).as("trace from the source to the new TU")
+						.anyMatch(trace -> trace.getVHU_ID() == vhu.getM_HU_ID() && trace.getVHU_Source_ID() > 0));
+	}
+
+	private void writeTrace(final List<Integer> ignoredTrxIds)
+	{
+		final HUTraceEventsService traceService = new HUTraceEventsService(new HUTraceRepository(), new HUAccessService(), inventoryService);
+		final Map<Integer, List<I_M_HU_Trx_Line>> linesByTrxId = POJOLookupMap.get().getRecords(I_M_HU_Trx_Line.class).stream()
+				.collect(Collectors.groupingBy(I_M_HU_Trx_Line::getM_HU_Trx_Hdr_ID));
+		POJOLookupMap.get().getRecords(I_M_HU_Trx_Hdr.class).stream()
+				.filter(trx -> !ignoredTrxIds.contains(trx.getM_HU_Trx_Hdr_ID()))
+				.forEach(trx -> traceService.createAndAddFor(trx, linesByTrxId.getOrDefault(trx.getM_HU_Trx_Hdr_ID(), ImmutableList.of())));
+	}
+
+	/**
+	 * The packaging weight follows the number of TUs, but no empties are moved
+	 */
+	@ParameterizedTest(name = "{0} counted {1}: {2} TUs -> {3} TUs")
+	@CsvSource({
+			// start, qtyCount, startTUs, expectedTUs
+			"[8x10],                   60,  8,  6",
+			"[8x10],                   75,  8,  8",
+			"[8x10],                   105, 8,  11",
+			"[8x10],                   7,   8,  1",
+			"[1x10],                   7,   1,  1",
+			"8x10,                     55,  8,  6",
+			"8x10,                     105, 8,  11",
+			"8x13,                     90,  8,  9",
+			"[1x3] + 1x4,              6,   2,  1",
+			"1x4 + 1x3,                6,   2,  1",
+			"[2x10] lotA + [8=4] lotB, 34,  10, 4",
+	})
+	void tareFollowsTheNumberOfTUsWithoutEmptiesMovement(final String start, final String qtyCount, final int startTUs, final int expectedTUs)
+	{
+		final BigDecimal boxWeight = new BigDecimal("2");
+		setupPieces("10");
+		final I_M_Product box = load(pmIFCO.getM_Product_ID(), I_M_Product.class);
+		box.setWeight(boxWeight);
+		save(box);
+		final I_M_HU pallet = createPallet(start, Link.PALLET_AND_TUS);
+		final BigDecimal emptyPalletWeight = load(pmPallets.getM_Product_ID(), I_M_Product.class).getWeight();
+		final int startMovementLines = POJOLookupMap.get().getRecords(I_M_MovementLine.class).size();
+
+		count(pallet, qtyCount);
+
+		assertThat(getTUs(pallet).stream().mapToInt(tu -> handlingUnitsBL.getTUsCount(tu).toInt()).sum()).as("number of TUs").isEqualTo(expectedTUs);
+		assertThat(getTare(pallet)).as("tare of the pallet, before the count there were %s TUs", startTUs)
+				.isEqualByComparingTo(emptyPalletWeight.add(boxWeight.multiply(BigDecimal.valueOf(expectedTUs))));
+		assertThat(getTUs(pallet)).allSatisfy(tu -> assertThat(getTare(tu)).as("tare of %s", tu)
+				.isEqualByComparingTo(boxWeight.multiply(handlingUnitsBL.getTUsCount(tu).toBigDecimal())));
+		assertThat(POJOLookupMap.get().getRecords(I_M_MovementLine.class)).as("empties movement lines").hasSize(startMovementLines);
+	}
+
+	private BigDecimal getTare(final I_M_HU hu)
+	{
+		return getAttributeStorage(hu).getValueAsBigDecimal(Weightables.ATTR_WeightTare);
+	}
+
+	/**
+	 * The warehouse has no line in the empties network
+	 */
+	@ParameterizedTest(name = "{0} counted {1}")
+	@CsvSource({ "[8x10], 60", "[8x10], 75", "[8x10], 100", "[8x10], 7", "8x10, 60", "8x10, 100" })
+	void countWithoutEmptiesNetworkLine(final String start, final String qtyCount)
+	{
+		setupPieces("10");
+		final I_M_HU pallet = createPallet(start, Link.PALLET_AND_TUS);
+		POJOLookupMap.get().getRecords(I_DD_NetworkDistributionLine.class).forEach(InterfaceWrapperHelper::delete);
+		SpringContextHolder.registerJUnitBean(new DistributionNetworkRepository());
+
+		count(pallet, qtyCount);
+		assertThat(getQty(pallet)).as("total of the pallet").isEqualByComparingTo(qtyCount);
 	}
 
 	//
