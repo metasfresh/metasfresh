@@ -18,12 +18,12 @@ import { expect } from '@playwright/test';
  * listener - which is ours, because it is registered at send(), after axios assigned its handler.
  * Playwright's `requestfinished` only says the bytes arrived, not that the app has rendered them.
  *
- * Armed by preparePage (preparePage.js) before the test's first navigation, so the script
+ * Armed before the page's first navigation, so the script
  * is in place in every document the test opens. Not in setCurrentPage: browserless harness tests
  * (tests/harness) install a fake page through it, which has no addInitScript.
  */
 
-/** Arm the in-page XHR tracking on `page`. Called by preparePage (preparePage.js). */
+/** Arm the in-page XHR tracking on `page`. Must be called before the page's first navigation. */
 export const trackInFlightXhr = async (page) => {
     await page.addInitScript(() => {
         if (window.__e2eXhrInFlight) return;

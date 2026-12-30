@@ -33,7 +33,7 @@ describe('login cookies', () => {
   it.each([
     ['https:', true],
     ['http:', false],
-  ])('on %s every login cookie is written with secure=%s', (protocol, secure) => {
+  ])('on %s every login cookie is written with secure=%s', (protocol, isSecure) => {
     delete window.location;
     window.location = { protocol, href: `${protocol}//localhost/` };
 
@@ -41,11 +41,11 @@ describe('login cookies', () => {
 
     const written = Cookies.set.mock.calls.map(([name, , options]) => [name, !!options.secure]);
     expect(Object.fromEntries(written)).toEqual({
-      Token: secure,
-      Language: secure,
-      UserFullname: secure,
-      UserId: secure,
-      Username: secure,
+      Token: isSecure,
+      Language: isSecure,
+      UserFullname: isSecure,
+      UserId: isSecure,
+      Username: isSecure,
     });
   });
 });
