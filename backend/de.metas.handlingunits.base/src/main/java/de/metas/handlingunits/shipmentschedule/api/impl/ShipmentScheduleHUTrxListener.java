@@ -19,6 +19,7 @@ import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import lombok.NonNull;
 import org.adempiere.util.lang.IAutoCloseable;
 
 import javax.annotation.Nullable;
@@ -220,7 +221,7 @@ public final class ShipmentScheduleHUTrxListener implements IHUTrxListener
 		final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 		final IHUShipmentScheduleBL huShipmentScheduleBL = Services.get(IHUShipmentScheduleBL.class);
 
-		if (isUpdateAllocationLUAndTUForCU() && handlingUnitsBL.isPureVirtual(hu))
+		if (isUpdateAllocationLUAndTUForCU() && (handlingUnitsBL.isPureVirtual(hu) || isTopLevelVHU(hu)))
 		{
 			huShipmentScheduleBL.updateAllocationLUAndTUForCU(hu);
 		}
@@ -229,5 +230,12 @@ public final class ShipmentScheduleHUTrxListener implements IHUTrxListener
 			huShipmentScheduleBL.updateAllocationLUForTU(hu);
 		}
 
+	}
+
+	/** A CU taken out of its TU. It's not "pure virtual" anymore because that requires a parent. */
+	private static boolean isTopLevelVHU(@NonNull final I_M_HU hu)
+	{
+		final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+		return handlingUnitsBL.isTopLevel(hu) && handlingUnitsBL.isVirtual(hu);
 	}
 }

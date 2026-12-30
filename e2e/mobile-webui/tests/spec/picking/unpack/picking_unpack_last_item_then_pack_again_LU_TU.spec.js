@@ -20,8 +20,6 @@ const gs1GtinScan = (gtin14) => `01${gtin14}`;
 // operator sets a TU target on the line and each pick packs CUs INTO that TU. Afterwards the TU is palletized
 // out-of-band (HU-editor Transform) onto an LU that holds another TU, so the TU sits under a LIVE LU.
 //
-// Why not pick-to LU+TU: there the picked unit is recorded as the whole TU, so an unpack extracts the whole TU
-// out of the LU instead of destroying it - a destroyed pack-to TU under a live LU cannot arise that way.
 const createMasterdata = async ({ packedGtin }) => {
     return await Backend.createMasterdata({
         language: 'en_US',
@@ -138,7 +136,12 @@ test('Unpack the last item so the pack-to TU is destroyed while its LU stays liv
         await PickingJobScreen.unpickItemToFloor({ scannedCode: packedScan, expectDefaultQty: '8', qty: '5' });
         await PickingJobScreen.expectLineButton({ index: 1, qtyPicked: '3 Stk' });
         await Backend.expect({
-            title: 'after partial unpack: 3 PCE still in tu1',
+            title: 'after partial unpack: 3 PCE still in tu1 and booked',
+            pickings: {
+                [pickingJobId]: {
+                    shipmentSchedules: { P1: { qtyPicked: [{ qtyPicked: '3 PCE', vhu: '-', tu: 'tu1', lu: 'PALLET', processed: false, shipmentLineId: '-' }] } }
+                }
+            },
             hus: { tu1: { huStatus: 'S', storages: { P1: '3 PCE' } } },
         });
     });
@@ -147,7 +150,8 @@ test('Unpack the last item so the pack-to TU is destroyed while its LU stays liv
         await PickingJobScreen.unpickItemToFloor({ scannedCode: packedScan, expectDefaultQty: '3', qty: '3' });
         await PickingJobScreen.expectLineButton({ index: 1, qtyPicked: '0 Stk' });
         await Backend.expect({
-            title: 'after unpacking the last items: nothing picked, tu1 destroyed, pallet still holds 4 PCE P2',
+            title: 'after unpacking the last items: nothing booked, tu1 destroyed, pallet still holds 4 PCE P2',
+            pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [] } } } },
             hus: {
                 tu1: { huStatus: 'D' },
                 PALLET: { storages: { P1: '0 PCE', P2: '4 PCE' } },
@@ -165,12 +169,15 @@ test('Unpack the last item so the pack-to TU is destroyed while its LU stays liv
         await PickingJobScreen.expectLineButton({ index: 1, qtyPicked: '8 Stk' });
         // The pack-to TU target was reset to a fresh TU: the line shows 8 Stk packed again with no Oops (above),
         // the destroyed tu1 stays destroyed (not reused) and the pallet's P1 stays 0 (the repack did not land on
-        // the pallet), so the 8 PCE went into a NEW bare TU. That new TU is not asserted by name because
-        // Backend.expect registers HU identifiers only via qtyPicked rows, which are deliberately not asserted here:
-        // a stale M_ShipmentSchedule_QtyPicked row after Transform + unpick is a separate, pre-existing defect
-        // (the isPickToBareTU delete-vs-reduce branch of PickingJobUnPickCommand, untouched by this fix), tracked separately.
+        // the pallet), so the 8 PCE went into a NEW bare TU. The only booked
+        // row must be the one of that new TU (tu2).
         await Backend.expect({
             title: 'after packing again: tu1 stays destroyed, the pallet is untouched',
+            pickings: {
+                [pickingJobId]: {
+                    shipmentSchedules: { P1: { qtyPicked: [{ qtyPicked: '8 PCE', vhu: '-', tu: 'tu2', lu: '-', processed: false, shipmentLineId: '-' }] } }
+                }
+            },
             hus: {
                 tu1: { huStatus: 'D' },
                 PALLET: { storages: { P1: '0 PCE', P2: '4 PCE' } },

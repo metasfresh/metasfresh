@@ -39,6 +39,7 @@ import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.util.lang.IAutoCloseable;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
@@ -321,6 +322,8 @@ public class PickingJobUnPickCommand
 		// below) or CU/LU-keyed (extracted-CU delete still matches → unchanged)?
 		final HuId pickToTuId = resolvePickToTuId(wholeHUsToUnpick, boundaryHu);
 		final boolean isPickToBareTU = pickToTuId != null && !huService.hasLoadingUnit(pickToTuId);
+		// The pick that created a TU on a LU is also booked on the TU, although the CU is what we unpick.
+		final boolean isCUBookedOnTUOfLU = pickToTuId != null && !isPickToBareTU && isCUWithoutOwnBooking(wholeHUsToUnpick, boundaryHu, shipmentScheduleId);
 
 		final PickingJobStepUnpickInfo.PickingJobStepUnpickInfoBuilder unpickInfoBuilder = PickingJobStepUnpickInfo.builder()
 				.unpickedHUs(wholeHUsToUnpick);
@@ -339,6 +342,11 @@ public class PickingJobUnPickCommand
 		else
 		{
 			shipmentScheduleService.deleteByTopLevelHUsAndShipmentScheduleId(extractedTopLevelHUs, shipmentScheduleId);
+			if (isCUBookedOnTUOfLU)
+			{
+				final Quantity totalUnpickedQty = computeTotalUnpickedQty(wholeHUsToUnpick, boundaryHu, boundarySplitQty);
+				shipmentScheduleService.reduceQtyPickedForPickToTU(shipmentScheduleId, pickToTuId, totalUnpickedQty);
+			}
 		}
 
 		return step.reduceWithUnpickEvent(pickFromKey, unpickInfoBuilder.build());
@@ -354,10 +362,34 @@ public class PickingJobUnPickCommand
 			@NonNull final List<PickingJobStepPickedToHU> wholeHUsToUnpick,
 			@Nullable final PickingJobStepPickedToHU boundaryHu)
 	{
-		final HuId representativeCuId = !wholeHUsToUnpick.isEmpty()
-				? wholeHUsToUnpick.get(0).getActualPickedHUId()
-				: boundaryHu != null ? boundaryHu.getActualPickedHUId() : null;
+		final HuId representativeCuId = getRepresentativeCUId(wholeHUsToUnpick, boundaryHu);
 		return representativeCuId != null ? huService.getParentTransportUnitId(representativeCuId) : null;
+	}
+
+	/**
+	 * @return true if the step's picked HU is a CU (not a whole TU) and no schedule-side row references that CU
+	 */
+	private boolean isCUWithoutOwnBooking(
+			@NonNull final List<PickingJobStepPickedToHU> wholeHUsToUnpick,
+			@Nullable final PickingJobStepPickedToHU boundaryHu,
+			@NonNull final ShipmentScheduleId shipmentScheduleId)
+	{
+		final HuId representativeCuId = getRepresentativeCUId(wholeHUsToUnpick, boundaryHu);
+		return representativeCuId != null
+				&& huService.isPureVirtual(representativeCuId)
+				&& !shipmentScheduleService.hasQtyPickedForVHU(shipmentScheduleId, representativeCuId);
+	}
+
+	@Nullable
+	private static HuId getRepresentativeCUId(
+			@NonNull final List<PickingJobStepPickedToHU> wholeHUsToUnpick,
+			@Nullable final PickingJobStepPickedToHU boundaryHu)
+	{
+		if (!wholeHUsToUnpick.isEmpty())
+		{
+			return wholeHUsToUnpick.get(0).getActualPickedHUId();
+		}
+		return boundaryHu != null ? boundaryHu.getActualPickedHUId() : null;
 	}
 
 	@NonNull
@@ -489,8 +521,12 @@ public class PickingJobUnPickCommand
 
 	private List<I_M_HU> extractToTopLevelHUs(@NonNull final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)
 	{
-		final Set<HuId> topLevelHUIds = newHUTransformService().extractToTopLevel(huIdAndQRCodeList);
-		return huService.getByIds(topLevelHUIds);
+		// A CU leaves its TU and LU: clear both in its schedule-side row, else the row is not found by the (now top-level) CU.
+		try (final IAutoCloseable ignored = shipmentScheduleService.temporaryEnableUpdateAllocationLUAndTUForCU())
+		{
+			final Set<HuId> topLevelHUIds = newHUTransformService().extractToTopLevel(huIdAndQRCodeList);
+			return huService.getByIds(topLevelHUIds);
+		}
 	}
 
 	private ImmutableSet<HUIdAndQRCode> toCurrentHuIdAndQRCodes(@NonNull final Collection<I_M_HU> hus)

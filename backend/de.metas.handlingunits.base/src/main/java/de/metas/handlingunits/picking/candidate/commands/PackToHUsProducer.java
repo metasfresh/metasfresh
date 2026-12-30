@@ -115,7 +115,7 @@ public class PackToHUsProducer
 		@NonNull @Builder.Default ImmutableSet<HuId> allowedReservedVhuIds = ImmutableSet.of();
 
 		/**
-		 * When {@code true}, the packed CU(s) are recorded as CU parts of their (top-level, no-LU) TU so
+		 * When {@code true}, the packed CU(s) are recorded as CU parts of their TU so
 		 * downstream records the leaf CU instead of the container TU — required only when the picked unit is a
 		 * CU packed into a TU pick target (so a later unpick-to-floor can extract that CU). Leave {@code false}
 		 * for a whole-TU pick, where the TU itself is the picked unit and must be recorded as a full TU
@@ -326,44 +326,42 @@ public class PackToHUsProducer
 	}
 
 	/**
-	 * For a CU-into-TU pick, re-wraps each fresh top-level TU to carry its packed CU(s) as CU parts, so
-	 * downstream records the leaf CU (not the container TU) and a later unpick can extract it instead of
-	 * leaving it Picked inside the TU. Reached only via {@link PackToHURequest#isRecordLeafCUsAsTUParts()}
+	 * For a CU-into-TU pick, re-wraps each fresh TU (top-level or on a LU) to carry its packed CU(s) as CU parts, so
+	 * downstream records the leaf CU (not the container TU) and a later unpick extracts only that CU: the TU may meanwhile
+	 * hold other picked CUs. Reached only via {@link PackToHURequest#isRecordLeafCUsAsTUParts()}
 	 * (set solely by {@code PickingJobPickCommand}, one pack per {@code PackToInfo}), so {@code getVHUs(tuRecord)}
 	 * returns exactly this pick's CU(s).
 	 */
 	private LUTUResult recordPackedCUsAsParts(@NonNull final LUTUResult result)
 	{
-		if (!result.getLus().isEmpty() || result.getTopLevelTUs().isEmpty())
+		return LUTUResult.builder()
+				.lus(result.getLus().stream()
+						.map(lu -> lu.toBuilder().tus(recordPackedCUsAsParts(lu.getTus())).build())
+						.collect(ImmutableList.toImmutableList()))
+				.topLevelTUs(recordPackedCUsAsParts(result.getTopLevelTUs()))
+				.build();
+	}
+
+	private LUTUResult.TUsList recordPackedCUsAsParts(@NonNull final LUTUResult.TUsList tusList)
+	{
+		return LUTUResult.TUsList.of(tusList.stream()
+				.map(this::recordPackedCUsAsParts)
+				.collect(ImmutableList.toImmutableList()));
+	}
+
+	private LUTUResult.TU recordPackedCUsAsParts(@NonNull final LUTUResult.TU tu)
+	{
+		// Only enrich a real single TU that carries no CU parts yet; aggregates / already-parted TUs stay as-is.
+		if (tu.isAggregate() || !tu.isFullTU())
 		{
-			return result;
+			return tu;
 		}
 
-		final ImmutableList.Builder<LUTUResult.TU> tus = ImmutableList.builder();
-		for (final LUTUResult.TU tu : result.getTopLevelTUs())
-		{
-			// Only enrich a real single TU that carries no CU parts yet; aggregates / already-parted TUs stay as-is.
-			if (tu.isAggregate() || !tu.isFullTU())
-			{
-				tus.add(tu);
-				continue;
-			}
-
-			final I_M_HU tuRecord = tu.toHU();
-			final List<I_M_HU> vhus = handlingUnitsBL.getVHUs(tuRecord);
-			if (vhus.isEmpty())
-			{
-				tus.add(tu);
-			}
-			else
-			{
-				// Record ALL of this TU's VHUs as its CU parts (a pick may split into >1 CU) — not just one;
-				// the loop likewise enriches every top-level TU. "ofSingleTU" means a non-aggregate TU, not one CU.
-				tus.add(LUTUResult.TU.ofSingleTU(tuRecord, vhus.toArray(new I_M_HU[0])));
-			}
-		}
-
-		return LUTUResult.ofTopLevelTUs(LUTUResult.TUsList.of(tus.build()));
+		// Record ALL of this TU's VHUs as its CU parts (a pick may split into >1 CU) — not just one.
+		// "ofSingleTU" means a non-aggregate TU, not one CU.
+		final I_M_HU tuRecord = tu.toHU();
+		final List<I_M_HU> vhus = handlingUnitsBL.getVHUs(tuRecord);
+		return vhus.isEmpty() ? tu : LUTUResult.TU.ofSingleTU(tuRecord, vhus.toArray(new I_M_HU[0]));
 	}
 
 	private PickFromHU.PickFromHUBuilder newPickFromHU()
