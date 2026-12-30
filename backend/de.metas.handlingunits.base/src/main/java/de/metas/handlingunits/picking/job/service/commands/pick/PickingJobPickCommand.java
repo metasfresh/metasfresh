@@ -144,7 +144,8 @@ public class PickingJobPickCommand
 	@Nullable private final QtyTU qtyToPickTUs;
 	@Nullable private final QtyRejectedWithReason qtyRejectedCUs;
 	private final boolean isPickWholeTU;
-	private final boolean isCapTUContentToRemainingQty;
+	/** Cap for the quantity booked for a single whole TU; {@code null} if the picking profile does not cap it. */
+	@Nullable private final Quantity maxQtyOfSingleTU;
 	private final boolean checkIfAlreadyPacked;
 	private final boolean createInventoryForMissingQty;
 	private final boolean isCloseTarget;
@@ -234,8 +235,6 @@ public class PickingJobPickCommand
 
 		final PickingJobOptions pickingJobOptions = configService.getPickingJobOptions(line.getCustomerId());
 
-		this.isCapTUContentToRemainingQty = pickingJobOptions.isConsiderSalesOrderCapacity();
-
 		this.pickingUnit = line.getPickingUnit();
 		if (this.pickingUnit.isTU())
 		{
@@ -252,6 +251,9 @@ public class PickingJobPickCommand
 			this.qtyToPickTUs = QtyTU.ofBigDecimal(qtyToPickBD);
 
 			this.qtyToPickCUs = computeQtyToPickCUs(pickingJobOptions, line, qtyToPickTUs);
+			this.maxQtyOfSingleTU = pickingJobOptions.isConsiderSalesOrderCapacity()
+					? (line.getQtyRemainingToPick().isPositive() ? line.getQtyRemainingToPick() : this.qtyToPickCUs)
+					: null;
 
 			if (qtyRejectedReasonCode != null)
 			{
@@ -272,6 +274,7 @@ public class PickingJobPickCommand
 		{
 			this.qtyToPickCUs = Quantity.of(qtyToPickBD, uom);
 			this.qtyToPickTUs = null;
+			this.maxQtyOfSingleTU = null;
 
 			if (qtyRejectedReasonCode != null)
 			{
@@ -970,7 +973,7 @@ public class PickingJobPickCommand
 		}
 
 		final Quantity qtyInTU = getStorageQty(tu, productId, qtyToPickCUs.getUOM());
-		return isCapTUContentToRemainingQty ? qtyInTU.min(qtyToPickCUs) : qtyInTU;
+		return maxQtyOfSingleTU != null ? qtyInTU.min(maxQtyOfSingleTU) : qtyInTU;
 	}
 
 	private void addShipmentScheduleQtyPicked(@NonNull final TU tu, @NonNull final Quantity qtyPicked)
@@ -1150,7 +1153,8 @@ public class PickingJobPickCommand
 					.sourceLU(pickFromHU)
 					.qtyTU(qtyToPickTUs)
 					.targetLU(targetLU)
-					.partFilledTUsLast(true)
+					.expectedProductId(productId)
+					.isPartFilledTUsLast(true)
 					.build());
 			InterfaceWrapperHelper.setThreadInheritedTrxName(result.getAllTURecords()); // workaround because the returned HUs have trxName=null
 		}

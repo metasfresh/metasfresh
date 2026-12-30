@@ -15,7 +15,6 @@ import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.I_M_HU_PI_Item;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule_QtyPicked;
-import de.metas.handlingunits.model.X_M_HU_PI_Item;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.LUPickingTarget;
@@ -42,8 +41,11 @@ import org.adempiere.test.AdempiereTestWatcher;
 import org.compiere.model.I_M_Product;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 
@@ -175,6 +177,11 @@ class PickingJobPickWholeTUTest
 
 	private void assertPieces(@NonNull final HuId huId, @NonNull final String expectedQty)
 	{
+		assertPieces(huId, productId, expectedQty);
+	}
+
+	private void assertPieces(@NonNull final HuId huId, @NonNull final ProductId productId, @NonNull final String expectedQty)
+	{
 		final BigDecimal qty = handlingUnitsBL.getStorageFactory().getStorage(handlingUnitsBL.getById(huId)).getQty(productId, helper.uomEach);
 		assertThat(qty).as("pieces in HU " + huId).isEqualByComparingTo(expectedQty);
 	}
@@ -236,31 +243,60 @@ class PickingJobPickWholeTUTest
 		assertPieces(looseCUsId, "40");
 	}
 
-	/**
-	 * The TU taken from the pallet holds another product: nothing may be booked for the ordered one.
-	 */
 	@Test
-	void scanPallet_pick1TU_ofOtherProduct_fails()
+	void scanPallet_pickAllTUs_palletIsTakenAsItIs()
 	{
-		final ProductId otherProductId = createProduct("P2");
-		final I_M_HU_PI_Item tuMaterialItem = CollectionUtils.singleElement(
-				Services.get(IQueryBL.class).createQueryBuilder(I_M_HU_PI_Item.class)
-						.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_ItemType, X_M_HU_PI_Item.ITEMTYPE_Material)
-						.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Version_ID, handlingUnitsBL.getById(getPartFilledTUId()).getM_HU_PI_Version_ID())
-						.create()
-						.list());
-		huTestHelper.assignProduct(tuMaterialItem, otherProductId, BigDecimal.TEN, helper.uomEach);
-		final HuId palletId = helper.createLU(packingInstructions, "30"); // 3 full TUs, no separate one
-		helper.createQRCode(palletId, "QR-MIXED-PALLET");
-		final HuId otherTUId = helper.createHU(
-				HuPackingInstructionsId.ofRepoId(tuMaterialItem.getM_HU_PI_Version().getM_HU_PI_ID()),
-				otherProductId,
-				helper.qty("10", otherProductId));
-		HUTransformService.newInstance().tuToExistingLU(handlingUnitsBL.getById(otherTUId), QtyTU.ONE, handlingUnitsBL.getById(palletId));
+		final PickingJob pickingJob = pick(createPickingJob("40"), palletId, 4);
 
-		final PickingJob pickingJob = createPickingJob("10");
-		assertThatThrownBy(() -> pick(pickingJob, palletId, 1))
-				.hasMessageContaining("NO_QTY_ERROR_MSG");
+		assertBooked(pickingJob, "35");
+		assertThat(getPickedLUId(pickingJob)).isEqualTo(palletId);
+	}
+
+	/**
+	 * Pallet with 3 TUs of the ordered product (one aggregate TU) and a separate TU of another product
+	 */
+	@Nested
+	class palletWithTwoProducts
+	{
+		private ProductId otherProductId;
+		private HuId mixedPalletId;
+
+		@BeforeEach
+		void beforeEach()
+		{
+			otherProductId = createProduct("P2");
+			final I_M_HU_PI_Item luPIItem = packingInstructions.getLuPIItem();
+			final HuPackingInstructionsId tuPIId = HuPackingInstructionsId.ofRepoId(luPIItem.getIncluded_HU_PI_ID());
+
+			mixedPalletId = helper.createLU(packingInstructions, "30");
+			helper.createQRCode(mixedPalletId, "QR-MIXED-PALLET");
+			final HuId otherTUId = helper.createHU(tuPIId, otherProductId, helper.qty("10", otherProductId));
+			HUTransformService.newInstance().tuToExistingLU(handlingUnitsBL.getById(otherTUId), QtyTU.ONE, handlingUnitsBL.getById(mixedPalletId));
+		}
+
+		@ParameterizedTest
+		@CsvSource({
+				"1, 10, 20",
+				"2, 20, 10",
+				"3, 30, 0",
+		})
+		void onlyOrderedProductIsTaken(final int qtyTUs, final String expectedBooked, final String expectedOnPallet)
+		{
+			final PickingJob pickingJob = pick(createPickingJob("40"), mixedPalletId, qtyTUs);
+
+			assertBooked(pickingJob, expectedBooked);
+			assertPieces(getPickedLUId(pickingJob), expectedBooked);
+			assertPieces(mixedPalletId, expectedOnPallet);
+			assertPieces(mixedPalletId, otherProductId, "10");
+		}
+
+		@Test
+		void moreTUsThanOfOrderedProduct_fails()
+		{
+			final PickingJob pickingJob = createPickingJob("40");
+			assertThatThrownBy(() -> pick(pickingJob, mixedPalletId, 4))
+					.hasMessageContaining("NOT_ENOUGH_TUS_ERROR_MSG");
+		}
 	}
 
 	/**
@@ -282,5 +318,45 @@ class PickingJobPickWholeTUTest
 		helper.createQRCode(partFilledTUId, "QR-PART-FILLED-TU");
 
 		assertBooked(pick(createPickingJob("7"), partFilledTUId, 1), "5");
+	}
+
+	/**
+	 * 17 pieces are open and the TU holds 13: all 13 fit, although the packing instructions plan 10 per TU.
+	 */
+	@Test
+	void capTUContentToRemainingQty_overfullTU_fitsIntoOpenQty()
+	{
+		setCapTUContentToRemainingQty();
+
+		assertBooked(pick(createPickingJob("17"), createOverfullTU(), 1), "13");
+	}
+
+	@Test
+	void capTUContentToRemainingQty_overfullTU_exceedsOpenQty()
+	{
+		setCapTUContentToRemainingQty();
+
+		assertBooked(pick(createPickingJob("12"), createOverfullTU(), 1), "12");
+	}
+
+	/**
+	 * Nothing is open any more: the quantity planned per TU is the cap.
+	 */
+	@Test
+	void capTUContentToRemainingQty_nothingOpen()
+	{
+		setCapTUContentToRemainingQty();
+		final PickingJob pickingJob = pick(createPickingJob("10"), palletId, 1);
+		assertBooked(pickingJob, "10");
+
+		assertBooked(pick(pickingJob, createOverfullTU(), 1), "20");
+	}
+
+	private HuId createOverfullTU()
+	{
+		final HuPackingInstructionsId tuPIId = HuPackingInstructionsId.ofRepoId(packingInstructions.getLuPIItem().getIncluded_HU_PI_ID());
+		final HuId tuId = helper.createHU(tuPIId, productId, helper.qty("13", productId));
+		helper.createQRCode(tuId, "QR-OVERFULL-TU");
+		return tuId;
 	}
 }
