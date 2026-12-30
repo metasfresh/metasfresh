@@ -731,7 +731,7 @@ public class HandlingUnitsService
 		final Quantity qty = Quantitys.of(request.getQty().getQty(), X12DE355.ofCode(request.getQty().getUomCode()));
 
 		HuId huIdToUpdate = huId != null && isSplitOneIfAggregated
-				? huTransformService.extractToTopLevel(huId, qrCode)
+				? extractHUToUpdate(huId, qrCode)
 				: huId;
 
 		final Inventory inventory = huQtyService.updateQty(UpdateHUQtyRequest.builder()
@@ -772,6 +772,26 @@ public class HandlingUnitsService
 		}
 
 		return huIdToUpdate;
+	}
+
+	@NonNull
+	private HuId extractHUToUpdate(@NonNull final HuId huId, @Nullable final HUQRCode qrCode)
+	{
+		final I_M_HU hu = handlingUnitsBL.getById(huId);
+		if (isSingleTUOnLU(hu) && !hu.isReserved()) // a reserved HU is refused by the extraction below
+		{
+			// Leave it on its LU: taking it off would destroy an LU which has no other TU.
+			return huId;
+		}
+
+		return huTransformService.extractToTopLevel(huId, qrCode);
+	}
+
+	private boolean isSingleTUOnLU(@NonNull final I_M_HU hu)
+	{
+		return !handlingUnitsBL.isTopLevel(hu)
+				&& handlingUnitsBL.isTransportUnitOrAggregate(hu)
+				&& handlingUnitsBL.getTUsCount(hu).isOne();
 	}
 
 	private void updateHUAttributes(@NonNull final HuId huId, @NonNull final JsonHUQtyChangeRequest request)
