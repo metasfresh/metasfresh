@@ -9,7 +9,7 @@ import { LoginScreen } from "../../utils/screens/LoginScreen";
 /**
  * The pallet HU1 holds 3 full TUs of 10 (one aggregated TU) and one part-filled TU of 5 (its own HU, with its own label): 35 PCE in 4 TUs.
  */
-const createMasterdata = async ({ salesOrdersQty }) => {
+const createMasterdata = async ({ salesOrdersQty, picking = {}, product = { prices: [{ price: 1 }] }, weightNet }) => {
     return await Backend.createMasterdata({
         language: "en_US",
         request: {
@@ -24,17 +24,18 @@ const createMasterdata = async ({ salesOrdersQty }) => {
                     pickTo: ['LU_TU'],
                     allowCompletingPartialPickingJob: true,
                     allowSkippingRejectedReason: true,
+                    ...picking,
                 }
             },
             bpartners: { "BP1": {} },
             warehouses: { "wh": {} },
             pickingSlots: { slot1: {} },
-            products: { "P1": { prices: [{ price: 1 }] } },
+            products: { "P1": product },
             packingInstructions: {
                 "PI": { lu: "LU", qtyTUsPerLU: 20, tu: "TU", product: "P1", qtyCUsPerTU: 10 },
             },
             handlingUnits: {
-                "HU1": { product: 'P1', warehouse: 'wh', packingInstructions: 'PI', qty: 35 }
+                "HU1": { product: 'P1', warehouse: 'wh', packingInstructions: 'PI', qty: 35, weightNet }
             },
             salesOrders: {
                 "SO1": {
@@ -48,14 +49,14 @@ const createMasterdata = async ({ salesOrdersQty }) => {
     });
 }
 
-const startPicking = async ({ salesOrdersQty }) => {
+const startPicking = async ({ salesOrdersQty, ...masterdataOptions }) => {
     allure.epic('E0105: Picking');
     allure.tag('F00230: MobileUI Picking');
     allure.tag('F00230');
     allure.story('Pick from LUs - LU with a part-filled TU');
     allure.severity('critical');
 
-    const masterdata = await createMasterdata({ salesOrdersQty });
+    const masterdata = await createMasterdata({ salesOrdersQty, ...masterdataOptions });
 
     await LoginScreen.login(masterdata.login.user);
     await ApplicationsListScreen.expectVisible();
@@ -160,5 +161,39 @@ test('Scan the pallet, pick all 4 TUs: the pallet is taken as it is with its 35 
         hus: {
             HU1: { huStatus: 'S', storages: { P1: '35 PCE' } },
         }
+    });
+});
+
+[
+    { name: 'the pallet, 2 TUs', scanPartFilledTU: false, qtyTUs: '2', qtyPCE: 20, catchWeight: 2 },
+    { name: 'the label of the part-filled TU', scanPartFilledTU: true, qtyTUs: '1', qtyPCE: 5, catchWeight: 0.5 },
+].forEach(({ name, scanPartFilledTU, qtyTUs, qtyPCE, catchWeight }) => {
+    // noinspection JSUnusedLocalSymbols
+    test(`Catch weight product, scan ${name}: ${qtyPCE} PCE with ${catchWeight} kg are shipped`, async ({ page }) => {
+        const { masterdata } = await startPicking({
+            salesOrdersQty: 20,
+            picking: { catchWeightTUPickingEnabled: true },
+            product: {
+                uom: 'PCE',
+                uomConversions: [{ from: 'PCE', to: 'KGM', multiplyRate: 0.10, isCatchUOMForProduct: true }],
+                prices: [{ price: 5, uom: 'KGM', invoicableQtyBasedOn: 'CatchWeight' }],
+            },
+            weightNet: 3.5,
+        });
+        const { HU1 } = masterdata.handlingUnits;
+
+        await PickingJobScreen.pickHU({
+            qrCode: scanPartFilledTU ? HU1.tus[0].qrCode : HU1.qrCode,
+            qtyEntered: qtyTUs,
+            switchToManualInput: true,
+            catchWeight: String(catchWeight),
+        });
+        await PickingJobScreen.complete();
+
+        await Backend.expect({
+            salesOrders: {
+                SO1: { shipments: [{ lines: [{ product: 'P1', movementQty: qtyPCE, qtyDeliveredCatch: catchWeight }] }] }
+            }
+        });
     });
 });
