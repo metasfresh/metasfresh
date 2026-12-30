@@ -60,3 +60,41 @@ Feature: Product import - uniqueness checks are evaluated per organization
       | Identifier | I_ErrorMsg_Contains        |
       | iProd_3    | VendorProductNo not unique |
       | iProd_4    | VendorProductNo not unique |
+
+  Scenario: An existing product with the same UPC in another (non-*) org is not matched by the import
+    Given metasfresh contains M_Products:
+      | Identifier     | Value              | UPC           | AD_Org_ID.Identifier |
+      | p_upc_otherOrg | ORG_UPC_EXISTING_2 | 4012345678905 | org_2                |
+    And metasfresh contains I_Product:
+      | Identifier | Value            | UPC           | AD_Org_ID.Identifier | ProductCategory_Value |
+      | iProd_1    | ORG_UPC_IMPORT_1 | 4012345678905 | org_1                | Standard              |
+    When the ImportProduct process is invoked
+    # p_upc_otherOrg is re-pointed to the imported product, so that the next step can load the product of org_2 again:
+    # it must still have its old Value, i.e. the import must not have matched and renamed it
+    Then validate M_Product for I_Product:
+      | I_Product_Identifier | Value            | M_Product_Identifier |
+      | iProd_1              | ORG_UPC_IMPORT_1 | p_upc_otherOrg       |
+    And load product by value:
+      | Value              | M_Product_ID.Identifier |
+      | ORG_UPC_EXISTING_2 | p_upc_otherOrg_reloaded |
+
+  Scenario: An existing product with the same UPC in org * is still matched by the import
+    Given load AD_Org:
+      | Value | AD_Org_ID.Identifier |
+      | 0     | org_any              |
+    And metasfresh contains M_Products:
+      | Identifier   | Value                 | UPC           | AD_Org_ID.Identifier |
+      | p_upc_anyOrg | ORG_UPC_EXISTING_STAR | 4012345678906 | org_any              |
+    # iProd_2 has no ProductCategory_Value on purpose: the import cannot create a new product from it,
+    # so it only gets a product if the existing product of org * is matched
+    And metasfresh contains I_Product:
+      | Identifier | Value               | UPC           | AD_Org_ID.Identifier |
+      | iProd_2    | ORG_UPC_IMPORT_STAR | 4012345678906 | org_1                |
+    When the ImportProduct process is invoked
+    Then validate M_Product for I_Product:
+      | I_Product_Identifier | Value               | M_Product_Identifier |
+      | iProd_2              | ORG_UPC_IMPORT_STAR | p_upc_anyOrg         |
+    # restores the Value that the import has overwritten, so that the scenario can run again on the same database after a successful run
+    And update M_Product:
+      | M_Product_ID.Identifier | Value                 |
+      | p_upc_anyOrg            | ORG_UPC_EXISTING_STAR |
