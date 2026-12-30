@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.handlingunits.HUContextHolder;
 import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
@@ -226,14 +227,13 @@ public class PickingJobHUService
 	}
 
 	/**
-	 * @return {@code true} if the given TU sits under a loading unit (LU). Used to discriminate, at unpick time,
-	 * a bare-TU pick (schedule row keyed to the TU) from a TU-under-LU pick (schedule row keyed to the leaf CU,
-	 * except for the pick that created the TU: its row is keyed to the TU).
+	 * @return for each given HU, the TU which contains it, or the HU itself if it's not included in a TU
 	 */
-	public boolean hasLoadingUnit(@NonNull final HuId tuId)
+	public ImmutableSet<HuId> getTransportUnitIdsOrSelf(@NonNull final Collection<HuId> huIds)
 	{
-		final I_M_HU tuHU = handlingUnitsBL.getById(tuId);
-		return handlingUnitsBL.getLoadingUnitHU(tuHU) != null;
+		return huIds.stream()
+				.map(huId -> CoalesceUtil.coalesceNotNull(getParentTransportUnitId(huId), huId))
+				.collect(ImmutableSet.toImmutableSet());
 	}
 
 	/**
@@ -326,8 +326,6 @@ public class PickingJobHUService
 	public boolean isTransportUnit(final I_M_HU hu) {return handlingUnitsBL.isTransportUnit(hu);}
 
 	public boolean isVirtual(final I_M_HU hu) {return handlingUnitsBL.isVirtual(hu);}
-
-	public boolean isPureVirtual(@NonNull final HuId huId) {return handlingUnitsBL.isPureVirtual(handlingUnitsBL.getById(huId));}
 
 	public boolean isDestroyed(final HuId huId) {return handlingUnitsBL.isDestroyed(huId);}
 

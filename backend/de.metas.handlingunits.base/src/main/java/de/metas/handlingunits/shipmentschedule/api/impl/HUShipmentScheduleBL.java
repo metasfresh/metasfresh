@@ -90,7 +90,6 @@ import org.adempiere.ad.dao.IQueryOrderBy;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
 import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.ad.dao.impl.DateTruncQueryFilterModifier;
-import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeId;
 import org.adempiere.mm.attributes.AttributeValueType;
@@ -991,9 +990,7 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 	@Override
 	public boolean hasQtyPickedForVHU(@NonNull final ShipmentScheduleId shipmentScheduleId, @NonNull final HuId vhuId)
 	{
-		return huShipmentScheduleDAO.retrieveSchedsQtyPickedForVHU(handlingUnitsBL.getById(vhuId))
-				.stream()
-				.anyMatch(record -> record.getM_ShipmentSchedule_ID() == shipmentScheduleId.getRepoId());
+		return huShipmentScheduleDAO.existsActiveQtyPickedForVHU(shipmentScheduleId, vhuId);
 	}
 
 	@Override
@@ -1007,11 +1004,7 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 			return;
 		}
 
-		final List<I_M_ShipmentSchedule_QtyPicked> qtyPickedRecords = huShipmentScheduleDAO.retrieveSchedsQtyPickedForTU(
-						shipmentScheduleId.getRepoId(), pickToTuId.getRepoId(), ITrx.TRXNAME_ThreadInherited)
-				.stream()
-				.filter(record -> record.getVHU_ID() <= 0)
-				.collect(ImmutableList.toImmutableList());
+		final List<I_M_ShipmentSchedule_QtyPicked> qtyPickedRecords = huShipmentScheduleDAO.retrieveSchedsQtyPickedForTUWithoutVHU(shipmentScheduleId, pickToTuId);
 		if (qtyPickedRecords.isEmpty())
 		{
 			return;

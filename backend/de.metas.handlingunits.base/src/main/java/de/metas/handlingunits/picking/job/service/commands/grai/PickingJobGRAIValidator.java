@@ -76,13 +76,16 @@ public class PickingJobGRAIValidator
 		}
 	}
 
+	/**
+	 * NOTE: the picked HU might be a CU inside a TU, but the GRAI is always on the TU.
+	 */
 	private Map<GRAIValidationSegment, Collection<HuId>> getPickedHUIdsBySegment()
 	{
 		final SetMultimap<GRAIValidationSegment, HuId> pickedHUIdsBySegment = HashMultimap.create();
 		for (final PickingJobLine line : pickingJob.getLines())
 		{
 			final GRAIValidationSegment segment = extractGRAIValidationSegment(line);
-			pickedHUIdsBySegment.putAll(segment, line.getPickedHUIds());
+			pickedHUIdsBySegment.putAll(segment, huService.getTransportUnitIdsOrSelf(line.getPickedHUIds()));
 		}
 		return pickedHUIdsBySegment.asMap();
 	}

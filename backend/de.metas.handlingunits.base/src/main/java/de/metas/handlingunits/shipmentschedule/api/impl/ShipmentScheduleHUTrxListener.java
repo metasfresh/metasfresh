@@ -233,7 +233,7 @@ public final class ShipmentScheduleHUTrxListener implements IHUTrxListener
 	}
 
 	/** A CU taken out of its TU. It's not "pure virtual" anymore because that requires a parent. */
-	private static boolean isTopLevelVHU(@NonNull final I_M_HU hu)
+	private boolean isTopLevelVHU(@NonNull final I_M_HU hu)
 	{
 		final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 		return handlingUnitsBL.isTopLevel(hu) && handlingUnitsBL.isVirtual(hu);
