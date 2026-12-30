@@ -1,17 +1,15 @@
 package de.metas.manufacturing.job.service.commands.receive;
 
 import com.google.common.collect.ImmutableList;
-import java.util.Map;
-import java.util.HashMap;
-import de.metas.handlingunits.qrcodes.model.HUQRCodeUnitType;
-import de.metas.handlingunits.qrcodes.model.HUQRCodePackingInfo;
-import de.metas.handlingunits.HuPackingInstructionsId;
-import de.metas.handlingunits.HuId;
 import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
+import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.HuPackingInstructionsItemId;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.qrcodes.model.HUQRCodePackingInfo;
+import de.metas.handlingunits.qrcodes.model.HUQRCodeUnitType;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.manufacturing.config.ReceiveUnitType;
 import de.metas.product.ProductId;
@@ -29,7 +27,9 @@ import org.junit.jupiter.api.Test;
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -467,16 +467,19 @@ class ReceiveGoodsCommandTest
 				final Optional<HUPIItemProduct> orderPacking,
 				final Optional<HUPIItemProduct> offeredPacking)
 		{
-			return ReceiveGoodsCommand.getPackingOfUnusedTULabel(
-					labelHUId,
-					HUQRCodePackingInfo.builder().huUnitType(HUQRCodeUnitType.TU).packingInstructionsId(labelTU).caption("TU").build(),
+			final HuPackingInstructionsId unusedLabelTU = ReceiveGoodsCommand.getPackingInstructionsIdOfUnusedTULabel(
+					labelHUId.orElse(null),
+					HUQRCodePackingInfo.builder().huUnitType(HUQRCodeUnitType.TU).packingInstructionsId(labelTU).caption("TU").build());
+			if (unusedLabelTU == null)
+			{
+				return null;
+			}
+
+			return ReceiveGoodsCommand.getPackingOfTULabel(
+					packing -> unusedLabelTU.equals(tuByItem.get(packing.getPiItemId())),
 					linePacking,
-					tuByItem::get,
 					() -> orderPacking,
-					tu -> {
-						assertThat(tu).isEqualTo(labelTU);
-						return offeredPacking;
-					});
+					() -> offeredPacking);
 		}
 
 		private HUPIItemProduct packing(final int id, final HuPackingInstructionsId tu, final int qtyCUsPerTU)

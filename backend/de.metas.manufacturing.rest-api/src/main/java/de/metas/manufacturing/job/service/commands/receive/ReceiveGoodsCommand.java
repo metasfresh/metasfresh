@@ -6,7 +6,6 @@ import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
-import de.metas.handlingunits.HuPackingInstructionsItemId;
 import de.metas.handlingunits.IHUStatusBL;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.QtyTU;
@@ -331,13 +330,19 @@ public class ReceiveGoodsCommand
 		else if (receivingTarget.getReceiveToQRCode() != null)
 		{
 			// The app sends along just the first packing of its list, which is no selection. But the label of a new TU names that TU.
-			return getPackingOfUnusedTULabel(
-					getScannedHUId(),
-					getScannedQRCode().getPackingInfo(),
+			final HuPackingInstructionsId labelTU = getPackingInstructionsIdOfUnusedTULabel(
+					getScannedHUId().orElse(null),
+					getScannedQRCode().getPackingInfo());
+			if (labelTU == null)
+			{
+				return null;
+			}
+
+			return getPackingOfTULabel(
+					packing -> labelTU.equals(handlingUnitsBL.getPackingInstructionsId(packing.getPiItemId())),
 					linePacking,
-					handlingUnitsBL::getPackingInstructionsId,
 					() -> loadingAndSavingSupportServices.getOrderTUPacking(getPPOrder()),
-					labelTU -> loadingAndSavingSupportServices.getFiniteTUPacking(labelTU, getProductId(), job.getCustomerId(), date));
+					() -> loadingAndSavingSupportServices.getFiniteTUPacking(labelTU, getProductId(), job.getCustomerId(), date));
 		}
 		else
 		{
@@ -673,45 +678,52 @@ public class ReceiveGoodsCommand
 	}
 
 	/**
-	 * @return {@code true} if the receipt is exactly one piece: always with one piece per scan (see {@link #receiveOnePiecePerScan}),
-	 * and on a line which counts TUs if a scanned weight label delivers the weight, because that weight is the weight of one piece.
-	 */
-	/**
-	 * A label of a new TU names the TU (packing instruction), not the number of pieces.
-	 * The line's packing is taken if it is of that TU, else the order's one if it is of that TU and has a finite capacity,
-	 * else the one which is offered for that TU.
-	 *
 	 * @param labelHUId the HU of the scanned label; present if the label is used already
-	 * @return the packing the label stands for; {@code null} if the label is used, not one of a TU, or no packing is found
+	 * @return the TU (packing instruction) which an unused TU label names; {@code null} if the label is used or not one of a TU
 	 */
 	@VisibleForTesting
 	@Nullable
-	static HUPIItemProductId getPackingOfUnusedTULabel(
-			@NonNull final Optional<HuId> labelHUId,
-			@NonNull final HUQRCodePackingInfo labelPackingInfo,
-			@NonNull final HUPIItemProduct linePacking,
-			@NonNull final Function<HuPackingInstructionsItemId, HuPackingInstructionsId> getPackingInstructionsId,
-			@NonNull final Supplier<Optional<HUPIItemProduct>> orderPacking,
-			@NonNull final Function<HuPackingInstructionsId, Optional<HUPIItemProduct>> offeredPacking)
+	static HuPackingInstructionsId getPackingInstructionsIdOfUnusedTULabel(
+			@Nullable final HuId labelHUId,
+			@NonNull final HUQRCodePackingInfo labelPackingInfo)
 	{
-		if (labelHUId.isPresent() || !HUQRCodeUnitType.TU.equals(labelPackingInfo.getHuUnitType()))
-		{
-			return null;
-		}
+		return labelHUId == null && HUQRCodeUnitType.TU.equals(labelPackingInfo.getHuUnitType())
+				? labelPackingInfo.getPackingInstructionsId()
+				: null;
+	}
 
-		final HuPackingInstructionsId labelTU = labelPackingInfo.getPackingInstructionsId();
-		if (labelTU.equals(getPackingInstructionsId.apply(linePacking.getPiItemId())))
+	/**
+	 * A label of a new TU names the TU, not the number of pieces.
+	 * The line's packing is taken if it is of that TU, else the order's one if it is of that TU and has a finite capacity,
+	 * else the one which is offered for that TU.
+	 *
+	 * @return {@code null} if no packing is found
+	 */
+	@VisibleForTesting
+	@Nullable
+	static HUPIItemProductId getPackingOfTULabel(
+			@NonNull final Predicate<HUPIItemProduct> isOfLabelTU,
+			@NonNull final HUPIItemProduct linePacking,
+			@NonNull final Supplier<Optional<HUPIItemProduct>> orderPacking,
+			@NonNull final Supplier<Optional<HUPIItemProduct>> offeredPacking)
+	{
+		if (isOfLabelTU.test(linePacking))
 		{
 			return linePacking.getId();
 		}
 
-		final Optional<HUPIItemProduct> orderPackingOfLabelTU = orderPacking.get()
-				.filter(packing -> packing.isFiniteTU() && labelTU.equals(getPackingInstructionsId.apply(packing.getPiItemId())));
-		return (orderPackingOfLabelTU.isPresent() ? orderPackingOfLabelTU : offeredPacking.apply(labelTU))
+		return orderPacking.get()
+				.filter(packing -> packing.isFiniteTU() && isOfLabelTU.test(packing))
+				.map(Optional::of)
+				.orElseGet(offeredPacking)
 				.map(HUPIItemProduct::getId)
 				.orElse(null);
 	}
 
+	/**
+	 * @return {@code true} if the receipt is exactly one piece: always with one piece per scan (see {@link #receiveOnePiecePerScan}),
+	 * and on a line which counts TUs if a scanned weight label delivers the weight, because that weight is the weight of one piece.
+	 */
 	@VisibleForTesting
 	static boolean isOnePieceReceipt(
 			final boolean receiveOnePiecePerScan,
