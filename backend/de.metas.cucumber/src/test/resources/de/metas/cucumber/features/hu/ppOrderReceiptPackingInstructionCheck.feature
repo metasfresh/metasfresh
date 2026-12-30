@@ -214,3 +214,20 @@ Feature: Manufacturing order receipt follows the packing instruction
     When receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID    | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID        | ErrorMessage_AD_Message                         | ErrorMessage_Contains |
       | ppOrderReceipt | N               | 1     | N               | 9     | N               | 7           | pipUnlimited            | huPackingLUUnlimited | M_HU_LUTU_Configuration_QtyTU_ExceedsLUCapacity | 6                     |
+
+
+  ##############################################################################################
+  ##############################################################################################
+  Scenario: Each received pallet shows its own quantity on the manufacturing order
+    # two pallets with 3 TUs x 15 pieces, then one pallet with 1 TU x 15 pieces; the order is for 200 pieces
+    When receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID    | M_HU_ID         | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | ExpectedHUCount |
+      | ppOrderReceipt | palletA,palletB | N               | 2     | N               | 3     | N               | 15          | pipMain                 | huPackingLU   | 2               |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID    | M_HU_ID | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | ExpectedHUCount |
+      | ppOrderReceipt | palletC | N               | 1     | N               | 1     | N               | 15          | pipMain                 | huPackingLU   | 1               |
+    Then the HU assignments of PP_Order have quantities:
+      | PP_Order_ID    | M_HU_ID | Qty |
+      | ppOrderReceipt | palletA | 45  |
+      | ppOrderReceipt | palletB | 45  |
+      | ppOrderReceipt | palletC | 15  |

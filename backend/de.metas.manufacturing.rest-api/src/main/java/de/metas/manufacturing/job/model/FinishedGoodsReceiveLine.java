@@ -96,6 +96,13 @@ public class FinishedGoodsReceiveLine
 				: this;
 	}
 
+	public FinishedGoodsReceiveLine withTuPIItemProductId(@Nullable final HUPIItemProductId tuPIItemProductId)
+	{
+		return !Objects.equals(this.tuPIItemProductId, tuPIItemProductId)
+				? toBuilder().tuPIItemProductId(tuPIItemProductId).build()
+				: this;
+	}
+
 	public FinishedGoodsReceiveLine withQtyReceived(@NonNull final Quantity qtyReceived)
 	{
 		return !Objects.equals(this.qtyReceived, qtyReceived)
