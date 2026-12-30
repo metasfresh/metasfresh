@@ -50,7 +50,6 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.spi.impl.WeightTareAttributeValueCallout;
-import org.adempiere.model.InterfaceWrapperHelper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -165,7 +164,7 @@ public class AggregateHUTrxListener implements IHUTrxListener
 		{
 			final BigDecimal newTuQty = item.getQty().subtract(qtyTUsToSplit);
 			item.setQty(newTuQty);
-			InterfaceWrapperHelper.save(item);
+			handlingUnitsDAO.saveHUItem(item);
 		}
 		else
 		{
@@ -178,7 +177,7 @@ public class AggregateHUTrxListener implements IHUTrxListener
 					RoundingMode.FLOOR);
 
 			item.setQty(newTuQty);
-			InterfaceWrapperHelper.save(item);
+			handlingUnitsDAO.saveHUItem(item);
 
 			// find out if we need to perform a split in order to preserve the former CU-per-TU quantity
 			final IUOMDAO uomDao = Services.get(IUOMDAO.class);
