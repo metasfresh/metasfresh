@@ -74,21 +74,24 @@ function createAuthObject() {
   const dispatch = useDispatch();
 
   const loginByToken = async ({ token, language, userFullname, userId, username }) => {
+    // same options for all, so that the token and its user are always stored and sent together
+    const cookieOptions = { expires: COOKIE_EXPIRATION, secure: window.location.protocol === 'https:' };
+
     if (language) {
       setLanguage(language);
-      Cookies.set('Language', language, { expires: COOKIE_EXPIRATION });
+      Cookies.set('Language', language, cookieOptions);
     }
 
     dispatch(setToken({ token, userFullname }));
-    Cookies.set('Token', token, { expires: COOKIE_EXPIRATION });
-    Cookies.set('UserFullname', userFullname, { expires: COOKIE_EXPIRATION });
+    Cookies.set('Token', token, cookieOptions);
+    Cookies.set('UserFullname', userFullname, cookieOptions);
     if (username) {
-      Cookies.set('UserId', userId, { expires: COOKIE_EXPIRATION });
-      Cookies.set('Username', username, { expires: COOKIE_EXPIRATION });
+      Cookies.set('UserId', userId, cookieOptions);
+      Cookies.set('Username', username, cookieOptions);
     } else {
       // don't leave the user of a previous login next to the new token
-      Cookies.remove('UserId', { expires: COOKIE_EXPIRATION });
-      Cookies.remove('Username', { expires: COOKIE_EXPIRATION });
+      Cookies.remove('UserId');
+      Cookies.remove('Username');
     }
 
     axios.defaults.headers.common['Authorization'] = token;
