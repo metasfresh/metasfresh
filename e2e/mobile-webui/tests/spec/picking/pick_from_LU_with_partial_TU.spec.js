@@ -118,6 +118,8 @@ test('Scan the label of the part-filled TU: its 5 PCE are booked', async ({ page
     const { masterdata, pickingJobId } = await startPicking({ salesOrdersQty: 10 });
 
     await PickingJobScreen.pickHU({ qrCode: masterdata.handlingUnits.HU1.tus[0].qrCode, expectQtyEntered: '1' });
+    // 5 of 10 PCE round up to 1 TU; the color shows that the line is still open
+    await PickingJobScreen.expectLineButton({ index: 1, color: 'yellow', qtyToPick: '1 TU', qtyPicked: '1 TU', qtyPickedCatchWeight: '' });
 
     await Backend.expect({
         pickings: {
