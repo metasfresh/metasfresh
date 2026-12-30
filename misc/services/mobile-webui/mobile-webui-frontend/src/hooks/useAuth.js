@@ -27,25 +27,18 @@ export function ProvideAuth({ children }) {
     const tokenFromCookie = Cookies.get('Token');
     const languageFromCookie = Cookies.get('Language');
     const userFullnameFromCookies = Cookies.get('UserFullname');
-    const userIdFromCookie = Cookies.get('UserId');
-    const usernameFromCookie = Cookies.get('Username');
+    const userFromCookie = getLoginUserFromCookie();
     if (tokenFromCookie) {
       auth.loginByToken({
         token: tokenFromCookie,
         language: languageFromCookie,
         userFullname: userFullnameFromCookies,
-        userId: userIdFromCookie,
-        username: usernameFromCookie,
+        userId: userFromCookie?.userId,
+        username: userFromCookie?.username,
       });
       // The UI trace keeps the user per browser tab, so a newly opened tab does not have it yet.
-      // Without a username the login was stored by an older version of the app.
-      if (usernameFromCookie) {
-        uiTrace.restoreUser({
-          userId: Number(userIdFromCookie),
-          username: usernameFromCookie,
-          userFullname: userFullnameFromCookies,
-          language: languageFromCookie,
-        });
+      if (userFromCookie) {
+        uiTrace.restoreUser({ ...userFromCookie, language: languageFromCookie });
       }
       console.log('ProvideAuth: Logged in by token from cookie');
     } else {
@@ -68,6 +61,14 @@ export const useAuth = () => {
   return useContext(authContext);
 };
 
+// An older version of the app writes all login cookies but this one. If somebody else logged in there meanwhile,
+// this cookie is left from the previous login, which shows in the full name.
+const getLoginUserFromCookie = () => {
+  const json = Cookies.get('LoginUser');
+  const user = json ? JSON.parse(json) : null;
+  return user && String(user.userFullname) === Cookies.get('UserFullname') ? user : null;
+};
+
 // Provider hook that creates auth object and handles state
 function createAuthObject() {
   const store = useStore();
@@ -86,12 +87,10 @@ function createAuthObject() {
     Cookies.set('Token', token, cookieOptions);
     Cookies.set('UserFullname', userFullname, cookieOptions);
     if (username) {
-      Cookies.set('UserId', userId, cookieOptions);
-      Cookies.set('Username', username, cookieOptions);
+      Cookies.set('LoginUser', JSON.stringify({ userId, username, userFullname }), cookieOptions);
     } else {
       // don't leave the user of a previous login next to the new token
-      Cookies.remove('UserId');
-      Cookies.remove('Username');
+      Cookies.remove('LoginUser');
     }
 
     axios.defaults.headers.common['Authorization'] = token;
@@ -145,8 +144,7 @@ function createAuthObject() {
 
     Cookies.remove('Token', { expires: COOKIE_EXPIRATION });
     Cookies.remove('UserFullname', { expires: COOKIE_EXPIRATION });
-    Cookies.remove('UserId', { expires: COOKIE_EXPIRATION });
-    Cookies.remove('Username', { expires: COOKIE_EXPIRATION });
+    Cookies.remove('LoginUser', { expires: COOKIE_EXPIRATION });
 
     delete axios.defaults.headers.common['Authorization'];
 

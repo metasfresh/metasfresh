@@ -9,10 +9,11 @@ import appHandler from '../../reducers/appHandler';
 
 jest.mock('js-cookie');
 
-const COOKIES = { Token: 'token1', Language: 'en_US', UserFullname: 'User One', UserId: '1', Username: 'user1' };
+const USER = { userId: 1, username: 'user1', userFullname: 'User One' };
+const COOKIES = { Token: 'token1', Language: 'en_US', UserFullname: 'User One', LoginUser: JSON.stringify(USER) };
 
-const loginFromCookies = () => {
-  Cookies.get.mockImplementation((name) => COOKIES[name]);
+const loginFromCookies = (cookies = COOKIES) => {
+  Cookies.get.mockImplementation((name) => cookies[name]);
   render(
     <Provider store={createStore(combineReducers({ appHandler }))}>
       <ProvideAuth>
@@ -22,11 +23,14 @@ const loginFromCookies = () => {
   );
 };
 
-describe('login cookies', () => {
+const getTraceUser = () => JSON.parse(window.sessionStorage.getItem('uiTraceUser'));
+
+describe('login from cookies', () => {
   const originalLocation = window.location;
 
   afterEach(() => {
     window.location = originalLocation;
+    window.sessionStorage.clear();
     jest.clearAllMocks();
   });
 
@@ -44,8 +48,21 @@ describe('login cookies', () => {
       Token: isSecure,
       Language: isSecure,
       UserFullname: isSecure,
-      UserId: isSecure,
-      Username: isSecure,
+      LoginUser: isSecure,
     });
+  });
+
+  it('restores the user of the UI trace', () => {
+    loginFromCookies();
+
+    expect(getTraceUser()).toEqual({ ...USER, language: 'en_US' });
+  });
+
+  it('does not restore the user of a previous login', () => {
+    // an older version of the app, still open in another tab, logged in somebody else: it does not know LoginUser
+    loginFromCookies({ ...COOKIES, Token: 'token2', UserFullname: 'User Two' });
+
+    expect(getTraceUser()).toBeNull();
+    expect(Cookies.remove).toHaveBeenCalledWith('LoginUser');
   });
 });
