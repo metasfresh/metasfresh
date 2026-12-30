@@ -57,6 +57,8 @@ import de.metas.material.planning.ddorder.DistributionNetworkRepository;
 import de.metas.organization.OrgId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
+import de.metas.uom.CreateUOMConversionRequest;
+import de.metas.uom.UomId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -143,6 +145,7 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 
 	private I_C_UOM uom;
 	private ProductId productId;
+	private BigDecimal productWeight;
 
 	private I_M_HU_PI piPallet;
 	private Box boxA;
@@ -224,6 +227,7 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 				bothLinks("10", "8x10", "85", "8x10 + 1x5"),
 				// TUs of different kinds are not mixed
 				bothLinks("10", "[2x10] lotA + 1x5 lotB + 1x5 lotA", "32", "2x10 lotA + 1x7 lotA + 1x5 lotB"),
+				bothLinks("10", "[2x10] lotA + 1x5 lotB", "18", "1x10 lotA + 1x8 lotA"),
 				Stream.of(Link.values()).map(link -> Arguments.of("10", "[4x10] + [5x6] boxB", "80", "[5x10] + [5x6] boxB", link))
 		).flatMap(rows -> rows);
 	}
@@ -259,6 +263,33 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 	}
 
 	/**
+	 * The inventory line has another UOM than the product: 1 "Boxes" = 10 pieces
+	 */
+	@ParameterizedTest(name = "{0} counted {1} boxes -> {3}, packing instruction linked: {4}")
+	@CsvSource({
+			// start, qtyCountBoxes, expectedPieces, expected, link
+			"[8x10], 5,  50,  [5x10], NONE",
+			"[8x10], 5,  50,  [5x10], PALLET_AND_TUS",
+			"8x10,   10, 100, 10x10,  NONE",
+			"8x10,   10, 100, 10x10,  PALLET_AND_TUS",
+	})
+	void countInAnotherUOM(final String start, final String qtyCountBoxes, final String expectedPieces, final String expected, final Link link)
+	{
+		setupPieces("10");
+		final I_C_UOM uomBoxes = BusinessTestHelper.createUOM("Boxes", X_C_UOM.UOMTYPE_Other, 0);
+		BusinessTestHelper.createUOMConversion(CreateUOMConversionRequest.builder()
+				.productId(productId)
+				.fromUomId(UomId.ofRepoId(uomBoxes.getC_UOM_ID()))
+				.toUomId(UomId.ofRepoId(uom.getC_UOM_ID()))
+				.fromToMultiplier(BigDecimal.TEN)
+				.build());
+		final I_M_HU pallet = createPallet(start, link);
+
+		count(pallet, getQty(pallet).divide(BigDecimal.TEN), qtyCountBoxes, uomBoxes);
+		assertPallet(pallet, expectedPieces, expected);
+	}
+
+	/**
 	 * The only TU item of the pallet's packing instruction is bound to the partner of the pallet.
 	 */
 	@ParameterizedTest(name = "packing instruction linked: {0}")
@@ -281,7 +312,7 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 	}
 
 	/**
-	 * New TUs get the lot, the best-before date and the weight, but not what identifies one single TU. Remaining TUs keep their own identifiers.
+	 * New TUs get the lot and the best-before date, but not what identifies one single TU. Remaining TUs keep their own identifiers.
 	 */
 	@ParameterizedTest(name = "{0} counted {1} -> {2}, packing instruction linked: {4}")
 	@CsvSource({
@@ -310,8 +341,6 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 			}
 			attributes.saveChangesIfNeeded();
 			startIdentifiers.put(tu.getM_HU_ID(), getIdentifiers(tu));
-
-			assertWeightNet(tu);
 		}
 		assertThat(startIdentifiers.values()).as("identifiers before the count").doesNotHaveDuplicates();
 
@@ -330,12 +359,6 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 
 			final IAttributeStorage attributes = getAttributeStorage(tu);
 			assertThat(attributes.getValueAsDate(AttributeConstants.ATTR_BestBeforeDate)).as("best-before date of %s", tu).isEqualTo(BEST_BEFORE_DATE);
-
-			final boolean isNew = !startIdentifiers.containsKey(tu.getM_HU_ID());
-			if (isNew)
-			{
-				assertWeightNet(tu);
-			}
 		}
 		assertThat(countTUsWithIdentifiers).as("TUs with their own identifiers").isEqualTo(expectedTUsWithIdentifiers);
 	}
@@ -355,6 +378,9 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 			// no number of pieces per TU
 			"infinite, [8=84],    60,   [8=60],    NONE",
 			"infinite, [8=84],    60,   [8=60],    PALLET_AND_TUS",
+			// box A has no number of pieces per TU, so box B is not handled either
+			"infinite, [8=84] + [6x6] boxB, 60, [8=42] + [6x3] boxB, NONE",
+			"infinite, [8=84] + [6x6] boxB, 60, [8=42] + [6x3] boxB, PALLET_AND_TUS",
 	})
 	void numberOfTUsIsKept(final String capacity, final String start, final String qtyCount, final String expected, final Link link)
 	{
@@ -404,6 +430,30 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 		count(hu, "80");
 		assertThat(getQty(hu)).isEqualByComparingTo("80");
 		assertThat(load(hu.getM_HU_ID(), I_M_HU.class).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Active);
+	}
+
+	@Test
+	void loosePiecesOnAPalletWithTUs()
+	{
+		setupPieces("10");
+		final I_M_HU_PI_Item palletItemForLoosePieces = helper.createHU_PI_Item_IncludedHU(piPallet, helper.huDefVirtual, BigDecimal.ONE);
+		final I_M_HU pallet = createPallet("[7x10]", Link.NONE);
+		final I_M_HU group = getTUs(pallet).get(0);
+
+		final HUProducerDestination producer = HUProducerDestination.ofVirtualPI()
+				.setParent_HU_Item(handlingUnitsDAO.createHUItemIfNotExists(pallet, palletItemForLoosePieces).getLeft());
+		producer.setLocatorId(defaultLocatorId);
+		producer.setHUStatus(X_M_HU.HUSTATUS_Active);
+		loadInto(producer, productId, uom, BigDecimal.TEN);
+		final I_M_HU loosePieces = producer.getSingleCreatedHU().orElseThrow(() -> new IllegalStateException("no HU"));
+		assertThat(getQty(pallet)).as("pallet before the count").isEqualByComparingTo("80");
+
+		count(pallet, "40");
+		assertThat(getQty(pallet)).as("total of the pallet").isEqualByComparingTo("40");
+		assertThat(getIds(getTUs(pallet))).containsExactlyInAnyOrder(group.getM_HU_ID(), loosePieces.getM_HU_ID());
+		assertThat(handlingUnitsBL.getTUsCount(load(group.getM_HU_ID(), I_M_HU.class)).toInt()).as("TUs of the group").isEqualTo(7);
+		assertThat(getQty(group)).as("group").isEqualByComparingTo("35");
+		assertThat(getQty(loosePieces)).as("loose pieces").isEqualByComparingTo("5");
 	}
 
 	@Test
@@ -464,7 +514,8 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 		this.uom = uom;
 
 		final I_M_Product product = BusinessTestHelper.createProduct("product", uom);
-		product.setWeight(uom.getC_UOM_ID() == uomKg.getC_UOM_ID() ? BigDecimal.ONE : WEIGHT_PER_PIECE);
+		productWeight = uom.getC_UOM_ID() == uomKg.getC_UOM_ID() ? BigDecimal.ONE : WEIGHT_PER_PIECE;
+		product.setWeight(productWeight);
 		save(product);
 		productId = ProductId.ofRepoId(product.getM_Product_ID());
 
@@ -523,6 +574,7 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 		}
 
 		assertThat(TUs.format(getContent(pallet), true)).as("pallet before the count").isEqualTo(TUs.format(TUs.parse(description), true));
+		getTUs(pallet).forEach(this::assertWeightNet);
 		return pallet;
 	}
 
@@ -609,6 +661,11 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 
 	private void count(final I_M_HU hu, final String qtyCount)
 	{
+		count(hu, getQty(hu), qtyCount, uom);
+	}
+
+	private void count(final I_M_HU hu, final BigDecimal qtyBook, final String qtyCount, final I_C_UOM lineUOM)
+	{
 		final I_M_Inventory inventory = newInstance(I_M_Inventory.class);
 		inventory.setAD_Org_ID(orgId.getRepoId());
 		inventory.setC_DocType_ID(InventoryTestHelper.createDocType(InventoryDocSubType.SingleHUInventory.toDocBaseAndSubType()).getRepoId());
@@ -621,11 +678,11 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 		line.setAD_Org_ID(orgId.getRepoId());
 		line.setM_Inventory_ID(inventory.getM_Inventory_ID());
 		line.setM_Product_ID(productId.getRepoId());
-		line.setC_UOM_ID(uom.getC_UOM_ID());
+		line.setC_UOM_ID(lineUOM.getC_UOM_ID());
 		line.setM_Locator_ID(defaultLocatorId.getRepoId());
 		line.setHUAggregationType(HUAggregationType.SINGLE_HU.getCode());
 		line.setM_HU_ID(hu.getM_HU_ID());
-		line.setQtyBook(getQty(hu));
+		line.setQtyBook(qtyBook);
 		line.setQtyCount(new BigDecimal(qtyCount));
 		line.setIsCounted(true);
 		save(line);
@@ -649,12 +706,13 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 		assertThat(TUs.format(getContent(pallet), keepGroups)).as("TUs on the pallet").isEqualTo(TUs.format(expectedContent, keepGroups));
 
 		assertThat(getTUs(pallet)).as("status of the TUs").allMatch(tu -> X_M_HU.HUSTATUS_Active.equals(tu.getHUStatus()));
+		getTUs(pallet).forEach(this::assertWeightNet);
 	}
 
 	private void assertWeightNet(final I_M_HU tu)
 	{
 		assertThat(getAttributeStorage(tu).getValueAsBigDecimal(Weightables.ATTR_WeightNet)).as("net weight of %s", tu)
-				.isEqualByComparingTo(getQty(tu).multiply(WEIGHT_PER_PIECE));
+				.isEqualByComparingTo(getQty(tu).multiply(productWeight));
 	}
 
 	private List<TUs> getContent(final I_M_HU pallet)
@@ -695,7 +753,11 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 
 	private Box getBox(final I_M_HU tu)
 	{
-		return handlingUnitsBL.getEffectivePI(tu).getM_HU_PI_ID() == boxB.getPi().getM_HU_PI_ID() ? boxB : boxA;
+		final I_M_HU_PI pi = handlingUnitsBL.getEffectivePI(tu);
+		return Stream.of(boxA, boxB)
+				.filter(box -> box.getPi().getM_HU_PI_ID() == pi.getM_HU_PI_ID())
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("Neither box A nor box B, but '" + pi.getName() + "' is on the pallet: " + tu));
 	}
 
 	private String getTag(final I_M_HU tu)
@@ -801,8 +863,8 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 
 		boolean isEven()
 		{
-			return count > 0 && qtyTotal.signum() > 0 && qtyTotal.remainder(BigDecimal.valueOf(count)).signum() == 0
-					|| !group;
+			return !group
+					|| (count > 0 && qtyTotal.signum() > 0 && qtyTotal.remainder(BigDecimal.valueOf(count)).signum() == 0);
 		}
 
 		BigDecimal getQtyPerTU()
