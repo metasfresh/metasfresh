@@ -69,6 +69,23 @@ test('Change the qty of the only TU of a pallet: the pallet still exists and hol
 });
 
 // noinspection JSUnusedLocalSymbols
+test('Change the qty of the only TU of a pallet, a full one: the pallet still exists and holds it', async ({ page }) => {
+    // a full TU is stored as a group of 1
+    await createMasterdataAndOpenHUManager({ qty: 10, generateHUQRCodesForAllTUs: true });
+    await Backend.expect({
+        title: 'before',
+        hus: { HU1: { huStatus: 'A', storages: { P1: '10 PCE' }, tus: [{ tu: 'group', isAggregatedTU: true, qtyTUs: 1, storages: { P1: '10 PCE' } }] } }
+    });
+    const tuQRCode = await Backend.getHUQRCodeByIdentifier({ identifier: 'group' });
+
+    await changeQtyOfTU({ huQRCode: tuQRCode, from: 10, to: 9 });
+    await Backend.expect({ title: 'after 1st change', hus: { HU1: { huStatus: 'A', storages: { P1: '9 PCE' } } } });
+
+    await changeQtyOfTU({ huQRCode: tuQRCode, from: 9, to: 8 });
+    await Backend.expect({ title: 'after 2nd change', hus: { HU1: { huStatus: 'A', storages: { P1: '8 PCE' } } } });
+});
+
+// noinspection JSUnusedLocalSymbols
 test('Change the qty of a TU of a group twice: it stays on its pallet', async ({ page }) => {
     // a full pallet of 3 aggregated TUs, one label printed per TU
     const masterdata = await createMasterdataAndOpenHUManager({ qtyTUsPerLU: 3, generateHUQRCodesForAllTUs: true });
