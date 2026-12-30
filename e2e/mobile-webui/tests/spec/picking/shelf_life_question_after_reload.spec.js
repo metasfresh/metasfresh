@@ -65,9 +65,8 @@ const createMasterdata = async () => await Backend.createMasterdata({
     },
 });
 
-const openPickingJob = async (page, masterdata) => {
+const openPickingJobFromList = async (page, masterdata) => {
     const documentNo = masterdata.salesOrders.SO1.documentNo;
-    await ApplicationsListScreen.startApplication('picking');
     await PickingJobsListScreen.waitForScreen();
     await expectNoQuestion(page);
     await PickingJobsListScreen.filterByDocumentNo(documentNo);
@@ -92,9 +91,9 @@ const expectNoQuestion = async (page) => await test.step('Expect no question to 
     await expect(page.locator('.yes-no-dialog')).toHaveCount(0);
 });
 
-const goHome = async (page) => await test.step('Go to the home screen', async () => {
+// "Home" leads from a job to the job list, and from there to the applications
+const tapHome = async (page) => await test.step('Tap Home', async () => {
     await page.locator('#Home-button').tap({ timeout: FAST_ACTION_TIMEOUT });
-    await ApplicationsListScreen.waitForScreen();
 });
 
 const expectPicked = async ({ pickingJobId, qtyPicked }) => await Backend.expect({
@@ -114,7 +113,8 @@ const askReloadAndAskAgain = async (page) => {
     const masterdata = await createMasterdata();
     await LoginScreen.login(masterdata.login.user);
     await ApplicationsListScreen.expectVisible();
-    const { pickingJobId } = await openPickingJob(page, masterdata);
+    await ApplicationsListScreen.startApplication('picking');
+    const { pickingJobId } = await openPickingJobFromList(page, masterdata);
     await PickingJobScreen.scanPickingSlot({
         qrCode: masterdata.pickingSlots.slot1.qrCode,
         expectNextScreen: 'PickLineScanScreen',
@@ -124,13 +124,16 @@ const askReloadAndAskAgain = async (page) => {
 
     await scanAndConfirmQtyUntilQuestion(masterdata);
     await reloadAndWaitForApp(page);
+    // the scanned HU is part of the page's address, so its quantity window opens again
+    await GetQuantityDialog.waitForDialog();
     await expectNoQuestion(page);
     await expectPicked({ pickingJobId, qtyPicked: [] });
 
-    await goHome(page);
-    await openPickingJob(page, masterdata);
-    await expectNoQuestion(page);
+    await GetQuantityDialog.clickCancel();
     await PickingJobScreen.waitForScreen();
+    await tapHome(page);
+    await openPickingJobFromList(page, masterdata);
+    await expectNoQuestion(page);
 
     await scanAndConfirmQtyUntilQuestion(masterdata);
     return { pickingJobId };
@@ -186,10 +189,14 @@ test('A device with a question saved by an older version recovers on start', asy
     await page.reload({ waitUntil: 'load' });
     await ApplicationsListScreen.waitForScreen();
 
-    await openPickingJob(page, masterdata);
+    await ApplicationsListScreen.startApplication('picking');
+    await openPickingJobFromList(page, masterdata);
     await expectNoQuestion(page);
-    await goHome(page);
 
+    await tapHome(page);
+    await PickingJobsListScreen.waitForScreen();
+    await tapHome(page);
+    await ApplicationsListScreen.waitForScreen();
     await ApplicationsListScreen.startApplication('huManager');
     await page.locator('.app-container').first().waitFor({ timeout: SLOW_ACTION_TIMEOUT });
     await expectNoQuestion(page);

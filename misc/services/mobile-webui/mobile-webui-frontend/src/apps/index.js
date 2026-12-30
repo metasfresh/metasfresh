@@ -92,7 +92,7 @@ export const getApplicationState = (globalState, applicationId) => {
   return globalState?.[computeApplicationStateKey(applicationId)] ?? {};
 };
 
-const computeApplicationStateKey = (applicationId) => 'applications/' + applicationId;
+export const computeApplicationStateKey = (applicationId) => 'applications/' + applicationId;
 
 export const fireWFActivityCompleted = ({ applicationId, defaultAction, ...params }) => {
   const onWFActivityCompleted = registeredApplications[applicationId]?.onWFActivityCompleted;

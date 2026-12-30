@@ -14,12 +14,12 @@ const bootPage = () => {
   const ReactDOM = require('react-dom');
   const { act } = require('react-dom/test-utils');
   const { Provider } = require('react-redux');
-  const { load } = require('redux-localstorage-simple');
   const { store } = require('../../store/store');
+  const { loadPersistedState } = require('../../store/persistedState');
   const ShelfLifeConfirmDialogHost = require('../../apps/picking/ShelfLifeConfirmDialogHost').default;
   const slice = require('../../apps/picking/redux/pickingUiSlice');
 
-  const reduxStore = store(load());
+  const reduxStore = store(loadPersistedState());
   const root = document.createElement('div');
   document.body.appendChild(root);
   act(() => {
