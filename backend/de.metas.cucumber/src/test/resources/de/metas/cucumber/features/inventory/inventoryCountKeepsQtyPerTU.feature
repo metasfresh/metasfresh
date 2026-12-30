@@ -14,6 +14,7 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
     And metasfresh has date and time 2026-04-29T08:00:00+02:00[Europe/Berlin]
     And set sys config boolean value true for sys config SKIP_WP_PROCESSOR_FOR_AUTOMATION
 
+    # UseInASI: the inventory line then also has the weights, like on a real system, so the count must not move them a second time.
     # M_HU_PI_Attribute_StepDef's @After hook restores the original values.
     And update M_HU_PI_Attribute UseInASI:
       | M_HU_PI_Version_ID | M_Attribute.Value | UseInASI |
@@ -99,8 +100,8 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
       | tuGroup | product      | 250 PCE | 25     | Y           |
     # the newest HU on the pallet is the TU with the rest
     And validate M_HUs:
-      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty   | QtyTUs |
-      | lu          | restTU  | TU         | product      | 5 PCE | 1      |
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty   | QtyTUs | IsAggregate |
+      | lu          | restTU  | TU         | product      | 5 PCE | 1      | N           |
     And M_HU_Attribute is validated
       | M_HU_ID    | M_Attribute_ID.Value | Value |
       | lu,restTU  | Lot-Nummer           | L1    |
