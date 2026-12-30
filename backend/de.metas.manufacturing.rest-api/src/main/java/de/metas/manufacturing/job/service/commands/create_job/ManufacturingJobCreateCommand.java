@@ -1,8 +1,9 @@
 package de.metas.manufacturing.job.service.commands.create_job;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ArrayListMultimap;
+import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
-import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_PP_Order;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueSchedule;
@@ -12,12 +13,14 @@ import de.metas.handlingunits.pporder.source_hu.PPOrderSourceHUService;
 import de.metas.handlingunits.reservation.HUReservationService;
 import de.metas.manufacturing.config.MobileUIManufacturingConfig;
 import de.metas.manufacturing.config.MobileUIManufacturingConfigRepository;
+import de.metas.manufacturing.config.ReceiveUnitType;
 import de.metas.manufacturing.issue.plan.PPOrderIssuePlan;
 import de.metas.manufacturing.issue.plan.PPOrderIssuePlanCreateCommand;
 import de.metas.manufacturing.issue.plan.PPOrderIssuePlanStep;
 import de.metas.manufacturing.job.model.ManufacturingJob;
 import de.metas.manufacturing.job.service.ManufacturingJobLoaderAndSaver;
 import de.metas.manufacturing.job.service.ManufacturingJobLoaderAndSaverSupportingServices;
+import de.metas.product.ProductId;
 import de.metas.user.UserId;
 import de.metas.util.GuavaCollectors;
 import de.metas.util.lang.SeqNoProvider;
@@ -29,7 +32,6 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderId;
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 
@@ -100,43 +102,89 @@ public class ManufacturingJobCreateCommand
 			createIssueSchedules(plan);
 		}
 
-		if (config.getReceiveUnitTypeEffective().isTU())
+		if (updateReceivingPackings(ppOrder, config.getReceiveUnitTypeEffective(), loadingSupportServices))
 		{
-			setReceivingTUPIItemProduct();
+			ppOrderBL.save(ppOrder);
 		}
 
 		return loader.load(ppOrderId);
 	}
 
-	private void setReceivingTUPIItemProduct()
+	/**
+	 * In TU receive mode, fixes on the order the packing it is received with, so that later changes of the packing data don't change its unit.
+	 * An empty field gets the packing found now, resp. "No Packing Item"; a packing of another product counts as empty.
+	 *
+	 * @return {@code true} if the order was changed and needs to be saved
+	 */
+	@VisibleForTesting
+	static boolean updateReceivingPackings(
+			@NonNull final I_PP_Order ppOrder,
+			@NonNull final ReceiveUnitType receiveUnitType,
+			@NonNull final ManufacturingJobLoaderAndSaverSupportingServices loadingSupportServices)
 	{
-		// Already set (e.g., from a previous job creation)
-		if (ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID() > 0)
+		if (!receiveUnitType.isTU())
 		{
-			return;
+			return false;
 		}
 
-		final HUPIItemProductId tuPIItemProductId = suggestReceivingTUPIItemProductId();
-
-		if (tuPIItemProductId != null)
-		{
-			ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(tuPIItemProductId.getRepoId());
-			ppOrderBL.save(ppOrder);
-		}
-		else
-		{
-			log.warn("Cannot determine TU PI Item Product for PP_Order_ID={}. TU receiving mode will not work properly.", ppOrderId);
-		}
+		final boolean orderPackingChanged = updateOrderPacking(ppOrder, loadingSupportServices);
+		final boolean receivingPackingChanged = updateReceivingTUPacking(ppOrder, loadingSupportServices);
+		return orderPackingChanged || receivingPackingChanged;
 	}
 
-	@Nullable
-	private HUPIItemProductId suggestReceivingTUPIItemProductId()
+	private static boolean updateOrderPacking(
+			@NonNull final I_PP_Order ppOrder,
+			@NonNull final ManufacturingJobLoaderAndSaverSupportingServices loadingSupportServices)
 	{
-		final I_M_HU_PI_Item_Product pip = ppOrderBL.createReceiptLUTUConfigurationManager(ppOrder)
-				.getM_HU_PI_Item_Product();
+		final HUPIItemProductId orderPackingId = HUPIItemProductId.ofRepoIdOrNull(ppOrder.getM_HU_PI_Item_Product_ID());
+		if (orderPackingId != null && !isOfOtherProduct(orderPackingId, ppOrder, loadingSupportServices))
+		{
+			return false;
+		}
 
-		final HUPIItemProductId id = HUPIItemProductId.ofRepoId(pip.getM_HU_PI_Item_Product_ID());
-		return id.isVirtualHU() ? null : id;
+		// empty it first: the lookup reads this field
+		ppOrder.setM_HU_PI_Item_Product_ID(-1);
+		final HUPIItemProductId foundPackingId = loadingSupportServices.getOrderTUPacking(ppOrder)
+				.map(HUPIItemProduct::getId)
+				.orElse(HUPIItemProductId.VIRTUAL_HU);
+		ppOrder.setM_HU_PI_Item_Product_ID(foundPackingId.getRepoId());
+		return true;
+	}
+
+	private static boolean updateReceivingTUPacking(
+			@NonNull final I_PP_Order ppOrder,
+			@NonNull final ManufacturingJobLoaderAndSaverSupportingServices loadingSupportServices)
+	{
+		final HUPIItemProductId storedPackingId = HUPIItemProductId.ofRepoIdOrNull(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID());
+		final boolean isStoredOfOtherProduct = storedPackingId != null && isOfOtherProduct(storedPackingId, ppOrder, loadingSupportServices);
+		// Already set (e.g., from a previous job creation or receipt)
+		if (storedPackingId != null && !isStoredOfOtherProduct)
+		{
+			return false;
+		}
+
+		final HUPIItemProduct orderPacking = loadingSupportServices.getOrderTUPacking(ppOrder).orElse(null);
+		if (orderPacking == null)
+		{
+			log.debug("PP_Order_ID={} has no packing, so it counts pieces", ppOrder.getPP_Order_ID());
+		}
+
+		final HUPIItemProductId tuPIItemProductId = orderPacking != null ? orderPacking.getId() : null;
+		ppOrder.setCurrent_Receiving_TU_PI_Item_Product_ID(HUPIItemProductId.toRepoId(tuPIItemProductId));
+		return tuPIItemProductId != null || isStoredOfOtherProduct;
+	}
+
+	private static boolean isOfOtherProduct(
+			@NonNull final HUPIItemProductId packingId,
+			@NonNull final I_PP_Order ppOrder,
+			@NonNull final ManufacturingJobLoaderAndSaverSupportingServices loadingSupportServices)
+	{
+		// a packing without product is valid for any product
+		final ProductId orderProductId = ProductId.ofRepoId(ppOrder.getM_Product_ID());
+		return loadingSupportServices.getTUPIItemProduct(packingId)
+				.getProductId()
+				.filter(packingProductId -> !packingProductId.equals(orderProductId))
+				.isPresent();
 	}
 
 	private void setResponsible()

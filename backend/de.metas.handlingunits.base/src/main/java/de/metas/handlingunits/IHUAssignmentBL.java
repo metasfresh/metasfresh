@@ -32,8 +32,10 @@ import org.adempiere.util.lang.IReference;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 public interface IHUAssignmentBL extends ISingletonService
@@ -106,6 +108,14 @@ public interface IHUAssignmentBL extends ISingletonService
 	void unassignHUs(TableRecordReference modelRef, Collection<HuId> husToUnassign);
 
 	void addAssignedHandlingUnits(Object model, Collection<I_M_HU> handlingUnits);
+
+	/**
+	 * Sets the quantity of the model's existing top-level assignments of the given HUs, in the thread-inherited transaction.
+	 * Assignments of other HUs stay as they are. A later (re-)assignment of the same HU takes the model's quantity again.
+	 *
+	 * @throws org.adempiere.exceptions.AdempiereException if one of the given HUs has no assignment to the model
+	 */
+	void setAssignedQtys(Object model, Map<HuId, BigDecimal> qtyByHuId);
 
 	/**
 	 * Unassign given HUs.

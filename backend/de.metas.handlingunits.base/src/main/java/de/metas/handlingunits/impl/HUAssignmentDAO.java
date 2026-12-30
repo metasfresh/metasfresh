@@ -300,6 +300,12 @@ public class HUAssignmentDAO implements IHUAssignmentDAO
 	}
 
 	@Override
+	public void save(@NonNull final I_M_HU_Assignment assignment)
+	{
+		InterfaceWrapperHelper.save(assignment);
+	}
+
+	@Override
 	public void deleteHUAssignments(@NonNull final Properties ctx, @NonNull final TableRecordReference modelRef, @NonNull final Collection<HuId> huIds, final String trxName)
 	{
 		if (huIds.isEmpty())
