@@ -12,8 +12,8 @@ import {
   getCurrentPickFromHUQRCode,
   getQtyPickedOrRejectedTotalForLine,
   getQtyToPickForLine,
-  getQtyToPickRemainingForLine,
   isAllowPickingAnyHUForLine,
+  isLineNotCompleted,
 } from '../../../utils/picking';
 import { formatQtyToHumanReadableStr } from '../../../utils/qtys';
 import { closePickingJobLine, openPickingJobLine } from '../../../api/picking';
@@ -47,7 +47,7 @@ const PickLineScreen = () => {
     catchWeightUOM,
     qtyToPick,
     qtyPicked,
-    qtyToPickRemaining,
+    isNotCompleted,
     uom,
     manuallyClosed,
     additionalHeaderProperties,
@@ -191,9 +191,8 @@ const PickLineScreen = () => {
               />
             );
           })}
-        {!manuallyClosed && qtyToPickRemaining > 0 && (
-          <ButtonWithIndicator captionKey="general.closeText" onClick={onClose} />
-        )}
+        {/* not the remaining qty: in TUs it is already 0 when a part-filled TU was picked and the line is still open */}
+        {!manuallyClosed && isNotCompleted && <ButtonWithIndicator captionKey="general.closeText" onClick={onClose} />}
         {manuallyClosed && <ButtonWithIndicator captionKey="general.reOpenText" onClick={onReOpen} />}
       </div>
     </div>
@@ -219,7 +218,7 @@ const getPropsFromState = ({ state, wfProcessId, activityId, lineId }) => {
     uom: line?.uom,
     qtyToPick: getQtyToPickForLine({ line }),
     qtyPicked: getQtyPickedOrRejectedTotalForLine({ line }),
-    qtyToPickRemaining: getQtyToPickRemainingForLine({ line }),
+    isNotCompleted: isLineNotCompleted({ line }),
     manuallyClosed: line?.manuallyClosed,
     additionalHeaderProperties: line?.additionalHeaderProperties,
   };
