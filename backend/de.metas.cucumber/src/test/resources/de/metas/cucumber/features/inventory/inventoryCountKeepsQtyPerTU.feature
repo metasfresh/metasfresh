@@ -139,8 +139,8 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
       | M_HU_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
       | tuGroup | product      | 250 PCE | 25     | Y           |
     And validate M_HUs:
-      | M_HU_Parent | M_HU_ID  | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
-      | lu          | newestTU | TU         | product      | 250 PCE | 25     | Y           |
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 250 PCE | 25     | Y           |
     # tare: 250 x 0.015 kg + 25 boxes x 0.5 kg + 20 kg
     And M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
@@ -160,9 +160,13 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
       | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
       | lu          | tuGroup | TU         | product      | 80 PCE  | 8      | Y           |
 
-    When metasfresh contains single line completed inventories
-      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
-      | count          | warehouse      | 2026-04-29   | product      | 80 PCE  | 400 PCE  | lu      |
+    When metasfresh contains M_Inventories:
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate |
+      | count          | warehouse      | 2026-04-29   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
+      | count          | product      | 80 PCE  | 400 PCE  | lu      |
+    And the inventory identified by count is completed
 
     Then validate M_HU_Storage:
       | M_HU_ID | M_Product_ID | Qty |
@@ -172,8 +176,8 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
       | M_HU_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
       | tuGroup | product      | 400 PCE | 40     | Y           |
     And validate M_HUs:
-      | M_HU_Parent | M_HU_ID  | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
-      | lu          | newestTU | TU         | product      | 400 PCE | 40     | Y           |
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 400 PCE | 40     | Y           |
     # tare: 400 x 0.015 kg + 40 boxes x 0.5 kg + 20 kg
     And M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
