@@ -30,6 +30,7 @@ import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUServic
 import de.metas.handlingunits.picking.job.service.external.shipmentschedule.PickingJobShipmentScheduleService;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.reservation.HUReservationDocRef;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -54,6 +55,8 @@ import java.util.stream.Stream;
 
 public class PickingJobUnPickCommand
 {
+	private static final AdMessageKey UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.job.UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG");
+
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	@NonNull private final PickingJobShipmentScheduleService shipmentScheduleService;
 	@NonNull private final PickingJobRepository pickingJobRepository;
@@ -271,6 +274,8 @@ public class PickingJobUnPickCommand
 
 	private PickingJob executeInTrx()
 	{
+		assertTargetHUNotPicked();
+
 		PickingJob pickingJob = initialPickingJob.withChangedSteps(unpickInstructionsMap.keySet(), this::unpickStep);
 		pickingJob = reinitializePickingTargetIfDestroyed(pickingJob);
 		pickingJobRepository.save(pickingJob);
@@ -278,6 +283,25 @@ public class PickingJobUnPickCommand
 		pickingCandidateService.deleteDraftPickingCandidates(unprocessedPickingCandidates);
 
 		return pickingJob;
+	}
+
+	/**
+	 * A picked target is already packed for shipping (usually it's the HU from which we are just unpacking):
+	 * goods put there would be shipped without being booked.
+	 */
+	private void assertTargetHUNotPicked()
+	{
+		if (unpickToHU == null)
+		{
+			return;
+		}
+
+		final I_M_HU targetHU = huService.getById(huService.getHuIdByQRCode(unpickToHU));
+		if (X_M_HU.HUSTATUS_Picked.equals(targetHU.getHUStatus()))
+		{
+			throw new AdempiereException(UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG)
+					.markAsUserValidationError();
+		}
 	}
 
 	@Nullable
@@ -457,7 +481,6 @@ public class PickingJobUnPickCommand
 						.build());
 		final HuId carvedCUId = HuId.ofRepoId(carvedCU.getM_HU_ID());
 
-		// Delete the carved CU's allocation before re-activating it — the source VHU's allocation then covers the physical remainder.
 		final HUQRCode carvedQRCode = huService.getQRCodeByHuId(carvedCUId);
 		final ImmutableSet<HUIdAndQRCode> carvedHuIdAndQRCode = ImmutableSet.of(
 				HUIdAndQRCode.builder().huId(carvedCUId).huQRCode(carvedQRCode).build());

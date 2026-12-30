@@ -1,5 +1,7 @@
 import { test } from "../../../../playwright.config";
 import { allure } from 'allure-playwright';
+import { expect } from "@playwright/test";
+import { expectErrorToast } from "../../../utils/common";
 import { ApplicationsListScreen } from "../../../utils/screens/ApplicationsListScreen";
 import { PickingJobsListScreen } from "../../../utils/screens/picking/PickingJobsListScreen";
 import { PickingJobLineScreen } from "../../../utils/screens/picking/PickingJobLineScreen";
@@ -59,14 +61,14 @@ const pickTwoTUsFromPallet = async () => {
     await ApplicationsListScreen.startApplication('picking');
     await PickingJobsListScreen.waitForScreen();
     await PickingJobsListScreen.filterByDocumentNo(masterdata.salesOrders.SO1.documentNo);
-    await PickingJobsListScreen.startJob({ documentNo: masterdata.salesOrders.SO1.documentNo });
+    const { pickingJobId } = await PickingJobsListScreen.startJob({ documentNo: masterdata.salesOrders.SO1.documentNo });
     await PickingJobScreen.scanPickingSlot({ qrCode: masterdata.pickingSlots.slot1.qrCode });
     await PickingJobScreen.setTargetLU({ lu: masterdata.packingInstructions.PI.luName });
 
     await PickingJobScreen.pickHU({ qrCode: masterdata.handlingUnits.HU1.qrCode, expectQtyEntered: '2' });
     await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '2 TU', qtyPicked: '2 TU' });
 
-    return { masterdata, palletQRCode: masterdata.handlingUnits.HU1.qrCode };
+    return { masterdata, pickingJobId, palletQRCode: masterdata.handlingUnits.HU1.qrCode };
 };
 
 const pickAgainAndExpect20Shipped = async ({ palletQRCode, qtyTUs }) => {
@@ -109,6 +111,53 @@ test('Unpack one of the 2 TUs onto the scanned pallet and pick again: 20 PCE are
     });
     await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '2 TU', qtyPicked: '1 TU' });
     await Backend.expect({ hus: { [palletQRCode]: { huStatus: 'A', storages: { P1: '30 PCE' } } } });
+
+    await pickAgainAndExpect20Shipped({ palletQRCode, qtyTUs: '1' });
+});
+
+// noinspection JSUnusedLocalSymbols
+test('Unpack onto the pallet that was just packed: refused, nothing is moved, scanning the source pallet works', async ({ page }) => {
+    const { masterdata, pickingJobId, palletQRCode } = await pickTwoTUsFromPallet();
+
+    const expect2TUsPickedOnLU1 = async ({ title }) => await Backend.expect({
+        title,
+        pickings: {
+            [pickingJobId]: {
+                shipmentSchedules: {
+                    P1: { qtyPicked: [{ qtyPicked: '20 PCE', qtyTUs: 2, qtyLUs: 1, vhu: 'vhu1', tu: 'tu1', lu: 'lu1', processed: false, shipmentLineId: '-' }] }
+                }
+            }
+        },
+        hus: {
+            lu1: { huStatus: 'S', storages: { P1: '20 PCE' } },
+            [palletQRCode]: { huStatus: 'A', storages: { P1: '20 PCE' } },
+        },
+    });
+    const { context } = await expect2TUsPickedOnLU1({ title: 'baseline: 2 TUs are packed on lu1' });
+
+    await PickingJobScreen.unpickAdvanceToTargetStage({
+        scannedCode: `01${masterdata.products.P1.gtin}`,
+        expectDefaultQty: '20',
+        qty: '10',
+    });
+    await expectErrorToast('Unpack target is already picked', async () => {
+        // The plain HU value of the packed pallet, as printed on its label (M_HU.Value = M_HU_ID)
+        await PickingJobScreen.scanCodeAtTargetStageNoCommit({ scannedCode: `${context.lu1}` });
+    }, ({ textContent }) => {
+        expect(textContent).toContain('Cannot unpack onto this HU, it is already picked. Please scan another HU.');
+    });
+    await PickingJobScreen.expectOnTargetScanStage();
+    await expect2TUsPickedOnLU1({ title: 'after the refused scan: still 2 TUs picked, nothing moved' });
+
+    await PickingJobScreen.scanTargetHUAndCommit({ qrCode: palletQRCode });
+    await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '2 TU', qtyPicked: '1 TU' });
+    await Backend.expect({
+        title: 'after scanning the source pallet: 1 TU went back',
+        hus: {
+            lu1: { huStatus: 'S', storages: { P1: '10 PCE' } },
+            [palletQRCode]: { huStatus: 'A', storages: { P1: '30 PCE' } },
+        },
+    });
 
     await pickAgainAndExpect20Shipped({ palletQRCode, qtyTUs: '1' });
 });
