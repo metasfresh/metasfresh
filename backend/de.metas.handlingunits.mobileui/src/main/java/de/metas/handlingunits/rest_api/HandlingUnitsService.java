@@ -138,7 +138,6 @@ public class HandlingUnitsService
 	private final HUQRCodesService huQRCodeService;
 	private final HUQtyService huQtyService;
 	private final HULabelService huLabelService;
-	private final HUTransformService huTransformService;
 	private final InventoryCandidateService inventoryCandidateService;
 	private final HUGraiService huGraiService;
 
@@ -152,9 +151,6 @@ public class HandlingUnitsService
 		this.huQRCodeService = huQRCodeService;
 		this.huQtyService = huQtyService;
 		this.huLabelService = huLabelService;
-		this.huTransformService = HUTransformService.builder()
-				.huQRCodesService(huQRCodeService)
-				.build();
 		this.inventoryCandidateService = inventoryCandidateService;
 		this.huGraiService = huGraiService;
 	}
@@ -731,7 +727,7 @@ public class HandlingUnitsService
 		final Quantity qty = Quantitys.of(request.getQty().getQty(), X12DE355.ofCode(request.getQty().getUomCode()));
 
 		HuId huIdToUpdate = huId != null && isSplitOneIfAggregated
-				? huTransformService.extractToTopLevel(huId, qrCode)
+				? extractHUToUpdate(huId, qrCode)
 				: huId;
 
 		final Inventory inventory = huQtyService.updateQty(UpdateHUQtyRequest.builder()
@@ -763,7 +759,7 @@ public class HandlingUnitsService
 		{
 			final I_M_HU splitHU = handlingUnitsBL.getById(huIdToUpdate);
 			final I_M_HU initialParentHU = handlingUnitsBL.getTopLevelParent(huId);
-			huTransformService.tusToExistingLU(ImmutableList.of(splitHU), initialParentHU);
+			newHUTransformService().tusToExistingLU(ImmutableList.of(splitHU), initialParentHU);
 		}
 
 		if (huIdToUpdate != null)
@@ -772,6 +768,36 @@ public class HandlingUnitsService
 		}
 
 		return huIdToUpdate;
+	}
+
+	@NonNull
+	private HuId extractHUToUpdate(@NonNull final HuId huId, @Nullable final HUQRCode qrCode)
+	{
+		final I_M_HU hu = handlingUnitsBL.getById(huId);
+		if (isSingleTUOnLU(hu) && !hu.isReserved()) // a reserved HU is refused by the extraction below
+		{
+			// Leave it on its LU: taking it off would destroy an LU which has no other TU.
+			return huId;
+		}
+
+		return newHUTransformService().extractToTopLevel(huId, qrCode);
+	}
+
+	/**
+	 * Don't keep the instance: it caches the HU attributes, so it would not see the weights which were changed by the inventory in the meantime.
+	 */
+	private HUTransformService newHUTransformService()
+	{
+		return HUTransformService.builder()
+				.huQRCodesService(huQRCodeService)
+				.build();
+	}
+
+	private boolean isSingleTUOnLU(@NonNull final I_M_HU hu)
+	{
+		return !handlingUnitsBL.isTopLevel(hu)
+				&& handlingUnitsBL.isTransportUnitOrAggregate(hu)
+				&& handlingUnitsBL.getTUsCount(hu).isOne();
 	}
 
 	private void updateHUAttributes(@NonNull final HuId huId, @NonNull final JsonHUQtyChangeRequest request)
