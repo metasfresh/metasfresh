@@ -1127,6 +1127,7 @@ public class PickingJobPickCommand
 					.sourceLU(pickFromHU)
 					.qtyTU(qtyToPickTUs)
 					.targetLU(targetLU)
+					.partFilledTUsLast(true)
 					.build());
 			InterfaceWrapperHelper.setThreadInheritedTrxName(result.getAllTURecords()); // workaround because the returned HUs have trxName=null
 		}

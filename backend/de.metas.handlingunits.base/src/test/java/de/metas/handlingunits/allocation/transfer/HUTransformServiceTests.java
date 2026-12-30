@@ -48,6 +48,7 @@ import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.storage.EmptyHUListener;
 import de.metas.material.planning.ddorder.DistributionNetworkRepository;
+import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.util.Services;
 import de.metas.util.collections.CollectionUtils;
@@ -61,6 +62,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Node;
 import org.xmlunit.assertj3.XmlAssert;
@@ -1875,6 +1877,170 @@ public class HUTransformServiceTests
 		saveRecord(tu);
 		Assertions.assertThat(handlingUnitsBL.getTopLevelParent(tu).getM_HU_ID()).as("guard: standalone").isEqualTo(tu.getM_HU_ID());
 		return tu;
+	}
+
+	// ------------------------------------------------------------------------------------------------
+	// Which TUs are taken off a pallet that also holds a part-filled TU, via luExtractTUs(...)
+	// ------------------------------------------------------------------------------------------------
+
+	/**
+	 * Pallet fixture with TUs that hold up to 10 pieces of each of the given products.
+	 */
+	private PalletFixture createPalletFixtureWith10PerTU(@NonNull final ProductId... productIds)
+	{
+		final LUTUProducerDestinationTestSupport data = testsBase.getData();
+		final PalletFixture fixture = new PalletFixture();
+		fixture.piTU = data.helper.createHUDefinition("TU10", X_M_HU_PI_Version.HU_UNITTYPE_TransportUnit);
+		final I_M_HU_PI_Item tuMaterialItem = data.helper.createHU_PI_Item_Material(fixture.piTU);
+		for (final ProductId productId : productIds)
+		{
+			data.helper.assignProduct(tuMaterialItem, productId, BigDecimal.TEN, data.helper.uomEach);
+		}
+
+		fixture.piLU = data.helper.createHUDefinition("Pallet10", X_M_HU_PI_Version.HU_UNITTYPE_LoadLogistiqueUnit);
+		fixture.luItem = data.helper.createHU_PI_Item_IncludedHU(fixture.piLU, fixture.piTU, new BigDecimal("100"));
+		return fixture;
+	}
+
+	/**
+	 * Creates an active pallet with full TUs of 10 pieces (one aggregate TU) and, if the quantity does not divide evenly, one separate part-filled TU.
+	 */
+	private I_M_HU createPalletWith10PerTU(@NonNull final PalletFixture fixture, @NonNull final ProductId productId, final int qtyCUs)
+	{
+		final LUTUProducerDestinationTestSupport data = testsBase.getData();
+		final LUTUProducerDestination producer = new LUTUProducerDestination();
+		producer.setLocatorId(data.defaultLocatorId);
+		producer.setLUItemPI(fixture.luItem);
+		producer.setLUPI(fixture.piLU);
+		producer.setTUPI(fixture.piTU);
+		producer.setMaxTUsPerLU(Integer.MAX_VALUE);
+		producer.addCUPerTU(productId, BigDecimal.TEN, data.helper.uomEach);
+		producer.setHUStatus(X_M_HU.HUSTATUS_Active);
+		data.helper.load(producer, productId, new BigDecimal(qtyCUs), data.helper.uomEach);
+		return CollectionUtils.singleElement(producer.getCreatedHUs());
+	}
+
+	private void addSeparateTU(@NonNull final PalletFixture fixture, @NonNull final I_M_HU lu, @NonNull final ProductId productId, final int qtyCUs)
+	{
+		final LUTUProducerDestinationTestSupport data = testsBase.getData();
+		final LUTUProducerDestination producer = new LUTUProducerDestination();
+		producer.setLocatorId(data.defaultLocatorId);
+		producer.setNoLU();
+		producer.setTUPI(fixture.piTU);
+		producer.addCUPerTU(productId, new BigDecimal(qtyCUs), data.helper.uomEach);
+		producer.setHUStatus(X_M_HU.HUSTATUS_Active);
+		data.helper.load(producer, productId, new BigDecimal(qtyCUs), data.helper.uomEach);
+		huTransformService.tuToExistingLU(CollectionUtils.singleElement(producer.getCreatedHUs()), QtyTU.ONE, lu);
+	}
+
+	private LUTUResult luExtractTUsToNewLU(@NonNull final PalletFixture fixture, @NonNull final I_M_HU sourceLU, final int qtyTUs, final boolean partFilledTUsLast)
+	{
+		return huTransformService.luExtractTUs(HUTransformService.LUExtractTUsRequest.builder()
+				.sourceLU(sourceLU)
+				.qtyTU(QtyTU.ofInt(qtyTUs))
+				.targetLU(HUTransformService.TargetLU.ofNewLU(fixture.piLU))
+				.partFilledTUsLast(partFilledTUsLast)
+				.build());
+	}
+
+	private BigDecimal getQtyCUs(@NonNull final I_M_HU hu, @NonNull final ProductId productId)
+	{
+		return handlingUnitsBL.getStorageFactory().getStorage(hu).getQty(productId, testsBase.getData().helper.uomEach);
+	}
+
+	/**
+	 * Pallet: 3 full TUs of 10 (aggregate) + 1 separate TU of 5. The part-filled TU is only taken when the full ones do not suffice.
+	 */
+	@ParameterizedTest
+	@CsvSource({
+			"1, 10, 25",
+			"2, 20, 15",
+			"3, 30, 5",
+			"4, 35, 35", // all TUs: the pallet is taken as it is
+	})
+	public void luExtractTUs_partFilledTUsLast(final int qtyTUs, final int expectedExtracted, final int expectedOnSourceLU)
+	{
+		final ProductId productId = testsBase.getData().helper.pSaladProductId;
+		final PalletFixture fixture = createPalletFixtureWith10PerTU(productId);
+		final I_M_HU sourceLU = createPalletWith10PerTU(fixture, productId, 35);
+		Assertions.assertThat(countTUs(sourceLU)).as("guard: TUs on source LU").isEqualTo(4);
+
+		final LUTUResult result = luExtractTUsToNewLU(fixture, sourceLU, qtyTUs, true);
+
+		Assertions.assertThat(result.getQtyTUs()).isEqualTo(QtyTU.ofInt(qtyTUs));
+		Assertions.assertThat(getQtyCUs(result.getSingleLURecord(), productId)).as("pieces taken").isEqualByComparingTo(String.valueOf(expectedExtracted));
+		Assertions.assertThat(getQtyCUs(sourceLU, productId)).as("pieces on source LU").isEqualByComparingTo(String.valueOf(expectedOnSourceLU));
+	}
+
+	/**
+	 * Pallet: 3 full TUs of 10 (aggregate) + separate TUs of 5 and 10. 5 TUs in all, 4 are taken: all but the part-filled one, whether they are separate or not.
+	 */
+	@Test
+	public void luExtractTUs_partFilledTUsLast_separateFullTUIsNotPartFilled()
+	{
+		final ProductId productId = testsBase.getData().helper.pSaladProductId;
+		final PalletFixture fixture = createPalletFixtureWith10PerTU(productId);
+		final I_M_HU sourceLU = createPalletWith10PerTU(fixture, productId, 35);
+		addSeparateTU(fixture, sourceLU, productId, 10);
+		Assertions.assertThat(countTUs(sourceLU)).as("guard: TUs on source LU").isEqualTo(5);
+
+		luExtractTUsToNewLU(fixture, sourceLU, 4, true);
+
+		Assertions.assertThat(countTUs(sourceLU)).as("TUs on source LU").isEqualTo(1);
+		Assertions.assertThat(getQtyCUs(sourceLU, productId)).as("only the part-filled TU is left").isEqualByComparingTo("5");
+	}
+
+	/**
+	 * All TUs are equally full: the separate TU still goes first, the aggregate TU is not touched.
+	 */
+	@Test
+	public void luExtractTUs_partFilledTUsLast_equallyFullTUsKeepTheirOrder()
+	{
+		final ProductId productId = testsBase.getData().helper.pSaladProductId;
+		final PalletFixture fixture = createPalletFixtureWith10PerTU(productId);
+		final I_M_HU sourceLU = createPalletWith10PerTU(fixture, productId, 30);
+		addSeparateTU(fixture, sourceLU, productId, 10);
+
+		luExtractTUsToNewLU(fixture, sourceLU, 1, true);
+
+		final I_M_HU remaining = CollectionUtils.singleElement(Services.get(IHandlingUnitsDAO.class).retrieveIncludedHUs(sourceLU));
+		Assertions.assertThat(handlingUnitsBL.isAggregateHU(remaining)).as("the aggregate TU is left").isTrue();
+		Assertions.assertThat(handlingUnitsBL.getTUsCount(remaining)).isEqualTo(QtyTU.ofInt(3));
+	}
+
+	/**
+	 * Pallet: 3 x 10 and 1 x 5 of one product, 1 separate TU of 4 of another one. The 4 are the fullest TU of their product,
+	 * and the sort must not move a TU of one product behind the TUs of the other one.
+	 */
+	@Test
+	public void luExtractTUs_partFilledTUsLast_isDecidedPerProduct()
+	{
+		final ProductId productId = testsBase.getData().helper.pSaladProductId;
+		final ProductId otherProductId = testsBase.getData().helper.pTomatoProductId;
+		final PalletFixture fixture = createPalletFixtureWith10PerTU(productId, otherProductId);
+		final I_M_HU sourceLU = createPalletWith10PerTU(fixture, productId, 35);
+		addSeparateTU(fixture, sourceLU, otherProductId, 4);
+		Assertions.assertThat(countTUs(sourceLU)).as("guard: TUs on source LU").isEqualTo(5);
+
+		luExtractTUsToNewLU(fixture, sourceLU, 4, true);
+
+		Assertions.assertThat(getQtyCUs(sourceLU, productId)).as("part-filled TU is left").isEqualByComparingTo("5");
+		Assertions.assertThat(getQtyCUs(sourceLU, otherProductId)).as("TU of the other product is taken").isEqualByComparingTo("0");
+	}
+
+	/**
+	 * Without the option, the separate TU goes first. Taking single pieces off a pallet relies on this, to not split the aggregate TU without need.
+	 */
+	@Test
+	public void luExtractTUs_withoutOption_separateTUFirst()
+	{
+		final ProductId productId = testsBase.getData().helper.pSaladProductId;
+		final PalletFixture fixture = createPalletFixtureWith10PerTU(productId);
+		final I_M_HU sourceLU = createPalletWith10PerTU(fixture, productId, 35);
+
+		luExtractTUsToNewLU(fixture, sourceLU, 1, false);
+
+		Assertions.assertThat(getQtyCUs(sourceLU, productId)).as("pieces on source LU").isEqualByComparingTo("30");
 	}
 
 	@SuppressWarnings("deprecation")

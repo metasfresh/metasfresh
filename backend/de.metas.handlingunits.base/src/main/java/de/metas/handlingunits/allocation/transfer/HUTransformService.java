@@ -23,8 +23,10 @@
 package de.metas.handlingunits.allocation.transfer;
 
 import com.google.common.base.Preconditions;
+import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ListMultimap;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.common.util.CoalesceUtil;
@@ -973,6 +975,13 @@ public class HUTransformService
 		@NonNull @Builder.Default TargetLU targetLU = TargetLU.NONE;
 		@Nullable HashSet<HuId> alreadyExtractedTUIds;
 		@Nullable ProductId expectedProductId;
+
+		/**
+		 * If {@code true}, a TU that holds fewer pieces than the fullest TU of the same product on the LU is only taken after the fuller ones.
+		 * By default the LU's own order applies (separate TUs before aggregated ones), which callers that take single pieces need
+		 * to not split an aggregated TU without need.
+		 */
+		boolean partFilledTUsLast;
 	}
 
 	/**
@@ -1008,7 +1017,8 @@ public class HUTransformService
 		}
 
 		// if keepSourceLuAsParent==true, then includedHUs probably contains TUs we already extracted; that's why we need alreadyExtractedTUIds.
-		for (final TU tu : sourceLU.getTus())
+		final List<TU> sourceTUs = request.isPartFilledTUsLast() ? movePartFilledTUsLast(sourceLU.getTus().toList()) : sourceLU.getTus().toList();
+		for (final TU tu : sourceTUs)
 		{
 			if (qtyTUsRemaining.isZero())
 			{
@@ -1075,6 +1085,65 @@ public class HUTransformService
 		alreadyExtractedTUIds.addAll(result.getAllTUIds());
 
 		return result;
+	}
+
+	/**
+	 * Moves the TUs that hold fewer pieces than the fullest TU of the same product behind the fuller ones.
+	 * The TUs of a product only change places among themselves, so a LU with several products still gives its products in the same order.
+	 */
+	private List<TU> movePartFilledTUsLast(@NonNull final List<TU> tus)
+	{
+		final ListMultimap<ProductId, Integer> positionsByProductId = ArrayListMultimap.create();
+		for (int position = 0; position < tus.size(); position++)
+		{
+			final ProductId productId = getSingleProductIdOfTUOrNull(tus.get(position));
+			if (productId != null)
+			{
+				positionsByProductId.put(productId, position);
+			}
+		}
+
+		final ArrayList<TU> result = new ArrayList<>(tus);
+		for (final ProductId productId : positionsByProductId.keySet())
+		{
+			final List<Integer> positions = positionsByProductId.get(productId);
+			final List<TU> sortedTUs = sortPartFilledTUsLast(positions.stream().map(tus::get).collect(ImmutableList.toImmutableList()), productId);
+			for (int i = 0; i < positions.size(); i++)
+			{
+				result.set(positions.get(i), sortedTUs.get(i));
+			}
+		}
+		return result;
+	}
+
+	@Nullable
+	private ProductId getSingleProductIdOfTUOrNull(@NonNull final TU tu)
+	{
+		return tu.isTransportUnitOrAggregate()
+				? huContext.getHUStorageFactory().getStorage(tu.toHU()).getSingleProductIdOrNull()
+				: null;
+	}
+
+	private List<TU> sortPartFilledTUsLast(@NonNull final List<TU> tus, @NonNull final ProductId productId)
+	{
+		final BigDecimal maxQtyCUsPerTU = tus.stream()
+				.map(tu -> getQtyCUsPerTU(tu, productId))
+				.max(Comparator.naturalOrder())
+				.orElse(BigDecimal.ZERO);
+
+		return tus.stream()
+				.sorted(Comparator.comparing(tu -> getQtyCUsPerTU(tu, productId).compareTo(maxQtyCUsPerTU) < 0)) // stable sort; false (=full) first
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	private BigDecimal getQtyCUsPerTU(@NonNull final TU tu, @NonNull final ProductId productId)
+	{
+		return huContext.getHUStorageFactory()
+				.getStorage(tu.toHU())
+				.getProductStorage(productId)
+				.getQtyInStockingUOM()
+				.toBigDecimal()
+				.divide(tu.getQtyTU().toBigDecimal(), 12, RoundingMode.HALF_UP);
 	}
 
 	private boolean isSourceLUMatching_TargetLU(
