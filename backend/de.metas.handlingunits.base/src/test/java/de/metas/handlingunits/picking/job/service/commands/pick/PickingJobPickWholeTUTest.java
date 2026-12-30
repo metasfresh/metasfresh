@@ -15,6 +15,7 @@ import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.I_M_HU_PI_Item;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule_QtyPicked;
+import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.LUPickingTarget;
@@ -26,6 +27,7 @@ import de.metas.handlingunits.picking.job.model.PickingUnit;
 import de.metas.handlingunits.picking.job.service.commands.LUPackingInstructions;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobCreateRequest;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobTestHelper;
+import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.order.OrderAndLineId;
 import de.metas.picking.api.PickingSlotIdAndCaption;
 import de.metas.product.ProductId;
@@ -116,6 +118,12 @@ class PickingJobPickWholeTUTest
 
 	private PickingJob createPickingJob(@NonNull final String qtyToDeliver)
 	{
+		final LUPickingTarget newLU = LUPickingTarget.ofPackingInstructions(packingInstructions.getLuPackingInstructionsId(), "LU");
+		return helper.pickingJobService.setLUPickingTarget(createPickingJobWithoutTarget(qtyToDeliver), null, newLU);
+	}
+
+	private PickingJob createPickingJobWithoutTarget(@NonNull final String qtyToDeliver)
+	{
 		final OrderAndLineId orderAndLineId = helper.createOrderAndLineId("salesOrder");
 		helper.packageable()
 				.orderAndLineId(orderAndLineId)
@@ -135,7 +143,7 @@ class PickingJobPickWholeTUTest
 				.withPickingSlot(PickingSlotIdAndCaption.of(helper.pickingSlotId, "TEST"));
 		assertThat(getLine(pickingJob).getPickingUnit()).as("guard: TU pick").isEqualTo(PickingUnit.TU);
 
-		return helper.pickingJobService.setLUPickingTarget(pickingJob, null, LUPickingTarget.ofPackingInstructions(packingInstructions.getLuPackingInstructionsId(), "LU"));
+		return pickingJob;
 	}
 
 	private PickingJob pick(@NonNull final PickingJob pickingJob, @NonNull final HuId pickFromHUId, final int qtyTUs)
@@ -215,8 +223,7 @@ class PickingJobPickWholeTUTest
 	@Test
 	void scanPartFilledTU()
 	{
-		final HuId partFilledTUId = getPartFilledTUId();
-		helper.createQRCode(partFilledTUId, "QR-PART-FILLED-TU");
+		final HuId partFilledTUId = createPartFilledTUWithQRCode();
 
 		final PickingJob pickingJob = pick(createPickingJob("10"), partFilledTUId, 1);
 
@@ -225,6 +232,58 @@ class PickingJobPickWholeTUTest
 		assertPieces(palletId, "30");
 		assertThat(getLine(pickingJob).getQtyRemainingToPick().toBigDecimal()).as("remaining").isEqualByComparingTo("5");
 		assertThat(pickingJob.getProgress().isDone()).as("done").isFalse();
+	}
+
+	private HuId createPartFilledTUWithQRCode()
+	{
+		final HuId partFilledTUId = getPartFilledTUId();
+		helper.createQRCode(partFilledTUId, "QR-PART-FILLED-TU");
+		return partFilledTUId;
+	}
+
+	@Test
+	void scanPartFilledTU_ontoExistingPallet()
+	{
+		final HuId targetPalletId = helper.createLU(packingInstructions, "20");
+		final HUQRCode targetPalletQRCode = helper.createQRCode(targetPalletId, "QR-TARGET-PALLET");
+		final PickingJob pickingJob = helper.pickingJobService.setLUPickingTarget(
+				createPickingJobWithoutTarget("10"),
+				null,
+				LUPickingTarget.ofExistingHU(targetPalletId, targetPalletQRCode));
+
+		assertBooked(pick(pickingJob, createPartFilledTUWithQRCode(), 1), "5");
+		assertPieces(targetPalletId, "25");
+		assertPieces(palletId, "30");
+	}
+
+	@Test
+	void scanPartFilledTU_withoutTarget()
+	{
+		final PickingJob pickingJob = pick(createPickingJobWithoutTarget("10"), createPartFilledTUWithQRCode(), 1);
+
+		assertBooked(pickingJob, "5");
+		assertPieces(CollectionUtils.singleElement(getLine(pickingJob).getPickedHUIds()), "5");
+		assertPieces(palletId, "30");
+	}
+
+	@Test
+	void scanPartFilledTU_thenUnpack()
+	{
+		final HuId partFilledTUId = createPartFilledTUWithQRCode();
+		final PickingJob pickingJob = pick(createPickingJob("10"), partFilledTUId, 1);
+		assertBooked(pickingJob, "5");
+
+		final PickingJob unpickedJob = helper.pickingJobService.processStepEvent(pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(getLine(pickingJob).getId())
+				.eventType(PickingJobStepEventType.UNPICK)
+				.qrCode(helper.getQRCode(partFilledTUId).toScannedCode())
+				.unpickProductId(productId)
+				.qtyToUnpick(new BigDecimal("5"))
+				.build());
+
+		assertBooked(unpickedJob, "0");
+		assertPieces(partFilledTUId, "5");
+		assertThat(handlingUnitsBL.getById(partFilledTUId).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Active);
 	}
 
 	/**
@@ -314,8 +373,7 @@ class PickingJobPickWholeTUTest
 	void capTUContentToRemainingQty_partFilledTU()
 	{
 		setCapTUContentToRemainingQty();
-		final HuId partFilledTUId = getPartFilledTUId();
-		helper.createQRCode(partFilledTUId, "QR-PART-FILLED-TU");
+		final HuId partFilledTUId = createPartFilledTUWithQRCode();
 
 		assertBooked(pick(createPickingJob("7"), partFilledTUId, 1), "5");
 	}

@@ -961,18 +961,18 @@ public class PickingJobPickCommand
 		}
 	}
 
-	private Quantity computeQtyPickedOfSingleTU(@NonNull final TU tu, @NonNull final ProductId productId, final boolean isWholeTUTaken)
+	private Quantity computeQtyPickedOfSingleTU(@NonNull final TU tu, @NonNull final ProductId productId, final boolean isWholeTUsTaken)
 	{
 		if (isPickWholeTU)
 		{
 			return getStorageQty(tu, productId);
 		}
-		if (!isWholeTUTaken)
+		if (!isWholeTUsTaken)
 		{
 			return qtyToPickCUs;
 		}
 
-		final Quantity qtyInTU = getStorageQty(tu, productId, qtyToPickCUs.getUOM());
+		final Quantity qtyInTU = getStorageQtyNotZero(tu, productId, qtyToPickCUs.getUOM());
 		return maxQtyOfSingleTU != null ? qtyInTU.min(maxQtyOfSingleTU) : qtyInTU;
 	}
 
@@ -1354,7 +1354,7 @@ public class PickingJobPickCommand
 	/**
 	 * @return quantity of the product in the TU, in the given UOM; fails if the TU does not hold the product
 	 */
-	private Quantity getStorageQty(@NonNull final TU tu, @NonNull final ProductId productId, @NonNull final I_C_UOM uom)
+	private Quantity getStorageQtyNotZero(@NonNull final TU tu, @NonNull final ProductId productId, @NonNull final I_C_UOM uom)
 	{
 		final Quantity qty = HUContextHolder.getCurrent().getHUStorageFactory().getStorage(tu.toHU()).getQuantity(productId, uom);
 		if (qty.signum() <= 0)
