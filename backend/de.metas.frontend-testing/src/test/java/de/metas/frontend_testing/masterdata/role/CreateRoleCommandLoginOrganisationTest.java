@@ -112,9 +112,9 @@ public class CreateRoleCommandLoginOrganisationTest
 	{
 		return CreateRoleCommand.builder()
 				.context(new MasterdataContext())
-				.mobileApplicationInfoRepository(new MobileApplicationInfoRepository())
 				.request(request)
 				.identifier(Identifier.ofString("role1"))
+				.mobileApplicationInfoRepository(new MobileApplicationInfoRepository())
 				.build()
 				.execute()
 				.getRoleId();
