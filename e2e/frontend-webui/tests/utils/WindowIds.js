@@ -338,3 +338,21 @@ export const POS_INVOICE_CARD_SETTLEMENT_WINDOW_ID = 542201;
  * Window ID: 168
  */
 export const INVENTORY_WINDOW_ID = 168;
+
+// ============================================================================
+// CONNECT-TRANSPORT WINDOWS
+// ============================================================================
+
+/**
+ * Connect-Transport tour window (Connect-Transport Tour), with its tab "Stopps" over M_Delivery_Planning
+ * Table: CT_Tour
+ * Window ID: 542205
+ */
+export const CT_TOUR_WINDOW_ID = 542205;
+
+/**
+ * Connect-Transport waiting results window (Connect-Transport wartende Ergebnisse)
+ * Table: CT_PendingResult
+ * Window ID: 542206
+ */
+export const CT_PENDING_RESULT_WINDOW_ID = 542206;

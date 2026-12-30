@@ -18,6 +18,9 @@ import de.metas.frontend_testing.masterdata.compensation_group.JsonCalibrationRu
 import de.metas.frontend_testing.masterdata.compensation_group.JsonCalibrationRuleResponse;
 import de.metas.frontend_testing.masterdata.compensation_group.JsonCompensationGroupSchemaRequest;
 import de.metas.frontend_testing.masterdata.compensation_group.JsonCompensationGroupSchemaResponse;
+import de.metas.frontend_testing.masterdata.ct_tour.CreateCTTourCommand;
+import de.metas.frontend_testing.masterdata.ct_tour.JsonCTTourRequest;
+import de.metas.frontend_testing.masterdata.ct_tour.JsonCTTourResponse;
 import de.metas.frontend_testing.masterdata.custom_qrcode_format.CustomQRCodeFormatCommand;
 import de.metas.frontend_testing.masterdata.dd_order.DDOrderCommand;
 import de.metas.frontend_testing.masterdata.dd_order.DDOrderFromCandidatesCommand;
@@ -210,6 +213,7 @@ public class CreateMasterdataCommand
 		final ImmutableMap<String, JsonPurchaseOrderCreateResponse> purchaseOrders = createPurchaseOrders();
 		registerOrderIdsInContext(purchaseOrders);
 		final ImmutableMap<String, JsonShipmentCreateResponse> shipments = createShipments();
+		final ImmutableMap<String, JsonCTTourResponse> ctTours = createCTTours();
 		final ImmutableMap<String, JsonReceiptCreateResponse> receipts = createReceipts();
 		final ImmutableMap<String, JsonInvoiceCreateResponse> invoices = createInvoices();
 		// POS invoice card settlements reference a POS terminal, an invoice and a login user: all exist by now.
@@ -260,6 +264,7 @@ public class CreateMasterdataCommand
 				.distributionOrdersFromCandidates(distributionOrdersFromCandidates)
 				.manufacturingOrders(manufacturingOrders)
 				.inventories(inventories)
+				.ctTours(ctTours.isEmpty() ? null : ctTours)
 				.build();
 	}
 
@@ -800,6 +805,21 @@ public class CreateMasterdataCommand
 		return ShipmentCreateCommand.builder()
 				.context(context)
 				.request(request)
+				.build()
+				.execute();
+	}
+
+	private ImmutableMap<String, JsonCTTourResponse> createCTTours()
+	{
+		return process(request.getCtTours(), this::createCTTour);
+	}
+
+	private JsonCTTourResponse createCTTour(final String identifier, final JsonCTTourRequest request)
+	{
+		return CreateCTTourCommand.builder()
+				.context(context)
+				.request(request)
+				.identifier(Identifier.ofString(identifier))
 				.build()
 				.execute();
 	}

@@ -131,6 +131,12 @@
             <artifactId>camel-ftp-starter</artifactId>
             <version>${camel.version}</version>
         </dependency>
+        <!-- used directly by the Connect-Transport feedback poller (one SFTP session for several folders); keep the version camel-ftp brings -->
+        <dependency>
+            <groupId>com.github.mwiede</groupId>
+            <artifactId>jsch</artifactId>
+            <version>0.2.23</version>
+        </dependency>
 
         <!-- Embedded SFTP server for tests -->
         <dependency>

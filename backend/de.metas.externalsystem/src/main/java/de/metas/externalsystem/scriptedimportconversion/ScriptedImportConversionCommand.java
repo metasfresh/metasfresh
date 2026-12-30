@@ -22,6 +22,7 @@
 
 package de.metas.externalsystem.scriptedimportconversion;
 
+import de.metas.common.externalsystem.ExternalSystemConstants;
 import de.metas.externalsystem.endpoint.TransportType;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -41,7 +42,9 @@ public enum ScriptedImportConversionCommand
 	EnableSftpPolling("enableSftpPolling"),
 	DisableSftpPolling("disableSftpPolling"),
 	EnableLocalFilePolling("enableLocalFilePolling"),
-	DisableLocalFilePolling("disableLocalFilePolling");
+	DisableLocalFilePolling("disableLocalFilePolling"),
+	EnableConnectTransportFeedbackPolling("enableConnectTransportFeedbackPolling"),
+	DisableConnectTransportFeedbackPolling("disableConnectTransportFeedbackPolling");
 
 	@Getter
 	private final String value;
@@ -80,10 +83,12 @@ public enum ScriptedImportConversionCommand
 			case EnableRestAPI:
 			case EnableSftpPolling:
 			case EnableLocalFilePolling:
+			case EnableConnectTransportFeedbackPolling:
 				return ScriptedImportConversionIntent.Start;
 			case DisableRestAPI:
 			case DisableSftpPolling:
 			case DisableLocalFilePolling:
+			case DisableConnectTransportFeedbackPolling:
 				return ScriptedImportConversionIntent.Stop;
 			default:
 				throw new AdempiereException("Unhandled ScriptedImportConversionCommand")
@@ -135,6 +140,24 @@ public enum ScriptedImportConversionCommand
 			default:
 				throw unhandled(intent, transportType);
 		}
+	}
+
+	/**
+	 * Like {@link #ofIntentAndTransport(ScriptedImportConversionIntent, TransportType)}, except for an SFTP child with the Connect-Transport
+	 * feedback script ({@link ExternalSystemConstants#SCRIPTEDADAPTER_CONNECT_TRANSPORT_FEEDBACK_SCRIPT_IDENTIFIER}): its files are fetched by
+	 * the Connect-Transport feedback poller, which logs in once for several subfolders and asks metasfresh per file whether to delete it.
+	 */
+	@NonNull
+	public static ScriptedImportConversionCommand ofIntentTransportAndScript(
+			@NonNull final ScriptedImportConversionIntent intent,
+			@NonNull final TransportType transportType,
+			@NonNull final String scriptIdentifier)
+	{
+		if (transportType.isSftp() && ExternalSystemConstants.SCRIPTEDADAPTER_CONNECT_TRANSPORT_FEEDBACK_SCRIPT_IDENTIFIER.equals(scriptIdentifier))
+		{
+			return intent == ScriptedImportConversionIntent.Start ? EnableConnectTransportFeedbackPolling : DisableConnectTransportFeedbackPolling;
+		}
+		return ofIntentAndTransport(intent, transportType);
 	}
 
 	@NonNull

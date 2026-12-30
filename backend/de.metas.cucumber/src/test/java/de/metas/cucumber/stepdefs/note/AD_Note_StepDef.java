@@ -32,6 +32,7 @@ import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.message.AD_Message_StepDefData;
 import de.metas.cucumber.stepdefs.util.IdentifiersResolver;
 import de.metas.util.Check;
+import de.metas.user.UserId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -39,6 +40,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_AD_Message;
@@ -191,6 +193,25 @@ public class AD_Note_StepDef
 			Thread.sleep(1000);
 		}
 		while (System.currentTimeMillis() < deadline);
+	}
+
+	/** @return the highest {@code AD_Note_ID}; with {@link #countNotices} it restricts a count to the notes created afterwards */
+	public int getMaxNoteId()
+	{
+		return queryBL.createQueryBuilder(I_AD_Note.class).create().maxInt(I_AD_Note.COLUMNNAME_AD_Note_ID);
+	}
+
+	/** @return the number of the user's notes with the message, newer than {@code afterNoteId}, whose message parameters contain the text */
+	public long countNotices(@NonNull final UserId userId, @NonNull final String adMessageValue, @NonNull final String paramsContain, final int afterNoteId)
+	{
+		return queryBL.createQueryBuilder(I_AD_Note.class)
+				.addCompareFilter(I_AD_Note.COLUMNNAME_AD_Note_ID, CompareQueryFilter.Operator.GREATER, afterNoteId)
+				.addEqualsFilter(I_AD_Note.COLUMNNAME_AD_User_ID, userId)
+				.create()
+				.stream(I_AD_Note.class)
+				.filter(note -> adMessageValue.equals(note.getAD_Message().getValue()))
+				.filter(note -> note.getAD_Message_ParamsJSON() != null && note.getAD_Message_ParamsJSON().contains(paramsContain))
+				.count();
 	}
 
 	private boolean rememberFirstNoteIfFound(@NonNull final DataTableRow row)

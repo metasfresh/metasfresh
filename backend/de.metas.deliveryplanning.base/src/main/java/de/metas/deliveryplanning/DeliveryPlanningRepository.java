@@ -594,6 +594,14 @@ public class DeliveryPlanningRepository
 				.delete();
 	}
 
+	/**
+	 * Saves a planning record that was changed in columns {@link DeliveryPlanning} does not carry. A change of planning state goes through {@link #updateById}.
+	 */
+	public void save(@NonNull final I_M_Delivery_Planning record)
+	{
+		saveRecord(record);
+	}
+
 	public Stream<I_M_Delivery_Planning> retrieveForOrderLine(@NonNull final OrderLineId orderLineId)
 	{
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)

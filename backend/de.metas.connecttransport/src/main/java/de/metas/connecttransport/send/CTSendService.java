@@ -9,9 +9,9 @@ import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
+import de.metas.connecttransport.tour.CTTourId;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.inout.ShipmentScheduleId;
@@ -44,6 +44,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -51,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Executes one due Connect-Transport send: creates the {@code CT_Send}, writes the stop lifecycle onto the delivery
@@ -92,10 +94,11 @@ public class CTSendService
 	@NonNull private final CTMasterDataLoader masterDataLoader;
 	@NonNull private final CTSendRepository sendRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
-	@NonNull private final PickingJobRepository pickingJobRepository;
+	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTStopBuilder stopBuilder;
 	@NonNull private final CTUploadLock uploadLock;
 	@NonNull private final CTUploadResultService uploadResults;
+	@NonNull private final CTRunTours runTours;
 
 	/** Sends the given run in an upload file of its own (send final now, tests). */
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
@@ -259,11 +262,10 @@ public class CTSendService
 				.filter(planning -> scheduleIds.contains(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())))
 				.collect(ImmutableList.toImmutableList());
 		sendRepository.deleteSnapshotLines(send, leftOut.stream().map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())).collect(ImmutableList.toImmutableList()));
-		leftOut.stream()
+		clearStops(leftOut.stream()
 				// not if a later send of the run keyed it meanwhile; never a delivered or finally sent planning
 				.filter(planning -> planning.getCT_Send_ID() == send.getCT_Send_ID())
-				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()) && !planning.isCT_FinalSent())
-				.forEach(this::clearStop);
+				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()) && !planning.isCT_FinalSent()));
 		send.setCT_StopCount(stopCountInFile);
 		sendRepository.save(send);
 
@@ -407,7 +409,7 @@ public class CTSendService
 	private void assertNoPickingStarted(final CTDueSend dueSend)
 	{
 		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
-		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingJobRepository.retrieveScheduleIdsWithPickingJobLine(finallySentScheduleIds));
+		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingStartedChecker.getScheduleIdsInPicking(finallySentScheduleIds));
 		if (!scheduleIdsInPicking.isEmpty())
 		{
 			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadPickingStarted, String.join(", ", getOrderDocumentNos(scheduleIdsInPicking)));
@@ -508,11 +510,12 @@ public class CTSendService
 			notifyOrdersRemainingInCT(send, dueSend);
 		}
 
-		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);
+		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = writeStops(stops, dueSend, sendId);
+		final Set<DeliveryPlanningId> keyedPlanningIds = stopKeysByPlanningId.keySet();
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
-		sendRepository.saveSnapshot(send, keyedPlanningIds);
+		sendRepository.saveSnapshot(send, stopKeysByPlanningId);
 
 		if (fileSendId == null)
 		{
@@ -662,16 +665,17 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ stop lifecycle
 
-	/** @return the ids of the plannings that carry a stop key after this send */
-	private Set<DeliveryPlanningId> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
+	/** @return the stop key the send issued, per planning that carries it after this send */
+	private Map<DeliveryPlanningId, CTStopKey> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
-		final Set<DeliveryPlanningId> keyedPlanningIds = new LinkedHashSet<>();
+		final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId = new LinkedHashMap<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
 		final ImmutableList<ShipmentScheduleId> scheduleIds = getScheduleIds(stops);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(scheduleIds);
 
+		final Set<CTTourId> leftTourIds = new HashSet<>();
 		for (final CTStop stop : stops)
 		{
 			for (final CTStopItem item : stop.getItems())
@@ -684,10 +688,11 @@ public class CTSendService
 				final boolean sameStop = sentBefore
 						&& stop.getKey().getAsString().equals(planning.getCT_StopKey())
 						&& runDate.equals(planning.getCT_RunDate());
-				// a delivered planning is never reset (same guard as clearDroppedStops)
+				// a delivered planning is never reset (same guard as clearDroppedStops); the others leave the tour of their old stop
 				if (sentBefore && !sameStop && !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()))
 				{
 					planning.setCT_Status(null);
+					CTRunTours.leaveTour(planning, leftTourIds);
 				}
 
 				planning.setCT_StopKey(stop.getKey().getAsString());
@@ -701,10 +706,11 @@ public class CTSendService
 					planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 				}
 				planningRepository.save(planning);
-				keyedPlanningIds.add(planningId);
+				stopKeysByPlanningId.put(planningId, stop.getKey());
 			}
 		}
-		return keyedPlanningIds;
+		runTours.deactivateToursWithoutStopInRun(leftTourIds);
+		return stopKeysByPlanningId;
 	}
 
 	/**
@@ -713,22 +719,26 @@ public class CTSendService
 	 */
 	private void clearDroppedStops(final CTDueSend dueSend, final Set<DeliveryPlanningId> keyedPlanningIds)
 	{
-		planningRepository.streamKeyedNotFinallySent(dueSend.getRunDate(), dueSend.getTourType())
+		clearStops(planningRepository.streamKeyedNotFinallySent(dueSend.getRunDate(), dueSend.getTourType())
 				.filter(planning -> !keyedPlanningIds.contains(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
-				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()))
-				.forEach(this::clearStop);
+				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status())));
 	}
 
-	/** The planning leaves the run: it loses all its CT stop fields. */
-	private void clearStop(@NonNull final I_M_Delivery_Planning planning)
+	/** The plannings leave the run: they lose all their CT stop fields and their tour; a tour left without a stop is deactivated. */
+	private void clearStops(@NonNull final Stream<I_M_Delivery_Planning> plannings)
 	{
-		planning.setCT_StopKey(null);
-		planning.setCT_RunDate(null);
-		planning.setCT_DeliveryDate(null);
-		planning.setCT_TourType(null);
-		planning.setCT_Send_ID(CTSendId.toRepoId(null));
-		planning.setCT_Status(null);
-		planningRepository.save(planning);
+		final Set<CTTourId> leftTourIds = new HashSet<>();
+		plannings.forEach(planning -> {
+			planning.setCT_StopKey(null);
+			planning.setCT_RunDate(null);
+			planning.setCT_DeliveryDate(null);
+			planning.setCT_TourType(null);
+			planning.setCT_Send_ID(CTSendId.toRepoId(null));
+			planning.setCT_Status(null);
+			CTRunTours.leaveTour(planning, leftTourIds);
+			planningRepository.save(planning);
+		});
+		runTours.deactivateToursWithoutStopInRun(leftTourIds);
 	}
 
 	// ------------------------------------------------------------------ outbound JSON

@@ -3,6 +3,8 @@ package de.metas.connecttransport.reentry;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTRunTours;
+import de.metas.connecttransport.tour.CTTourId;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
@@ -14,7 +16,9 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -29,6 +33,7 @@ public class CTReEntryService
 
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final CTRunTours runTours;
 
 	/**
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
@@ -49,14 +54,23 @@ public class CTReEntryService
 		final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(
 				() -> planningRepository.getByIds(deliveryPlanningIds),
 				Function.identity());
+		final Set<CTTourId> leftTourIds = new HashSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			resetPlanning(planning, reason);
+			resetPlanning(planning, reason, leftTourIds);
 			releaseScheduleLock(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
+		deactivateToursWithoutStopInRun(leftTourIds);
 	}
 
-	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)
+	/** See {@link CTRunTours#deactivateToursWithoutStopInRun} */
+	public void deactivateToursWithoutStopInRun(@NonNull final Set<CTTourId> ctTourIds)
+	{
+		runTours.deactivateToursWithoutStopInRun(ctTourIds);
+	}
+
+	/** @param leftTourIds gets the tour the planning left, if it was on one */
+	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason, final Set<CTTourId> leftTourIds)
 	{
 		if (reason.isLeavingRun())
 		{
@@ -68,6 +82,7 @@ public class CTReEntryService
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
+		CTRunTours.leaveTour(planning, leftTourIds); // the tour belongs to the run the planning leaves
 		planningRepository.save(planning);
 	}
 

@@ -8,6 +8,8 @@ import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.result.CTEventApplier;
+import de.metas.connecttransport.result.CTWaitingFinishesResult;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTPlanningStatus;
@@ -56,7 +58,8 @@ import java.util.Set;
  * <li>not delivered: the planning re-enters ({@link CTReEntryReason#BACKOFFICE_RELEASE}).</li>
  * </ol>
  * The release takes the locks of the runs its plannings are keyed for ({@link CTRunLock}) before it reads the state it decides on, so it is
- * serialised with the sends of those runs and their success handling.
+ * serialised with the sends of those runs and their success handling. A stop whose finish waits for its PDF counts as delivered: the finish is applied
+ * first ({@link CTEventApplier#applyWaitingFinishesOfStops}).
  * A refusal of one schedule refuses the whole release before anything is changed. A release that changed something writes one comment on the sales order; a no-op release (everything delivered, nothing open) writes none.
  */
 @Service
@@ -80,6 +83,7 @@ public class CTLockService
 	@NonNull private final CommentsRepository commentsRepository;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final CTEventApplier eventApplier;
 	@NonNull private final DeadlockRetryPolicy deadlockRetryPolicy;
 
 	@Autowired
@@ -89,9 +93,10 @@ public class CTLockService
 			@NonNull final CTReEntryService reEntryService,
 			@NonNull final CommentsRepository commentsRepository,
 			@NonNull final CTRunLock runLock,
-			@NonNull final CTDeliveryPlanningRepository planningRepository)
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final CTEventApplier eventApplier)
 	{
-		this(planningEnsurer, deliveryPlanningService, reEntryService, commentsRepository, runLock, planningRepository, DeadlockRetryPolicy.DEFAULT);
+		this(planningEnsurer, deliveryPlanningService, reEntryService, commentsRepository, runLock, planningRepository, eventApplier, DeadlockRetryPolicy.DEFAULT);
 	}
 
 	@VisibleForTesting
@@ -102,6 +107,7 @@ public class CTLockService
 			@NonNull final CommentsRepository commentsRepository,
 			@NonNull final CTRunLock runLock,
 			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final CTEventApplier eventApplier,
 			@NonNull final DeadlockRetryPolicy deadlockRetryPolicy)
 	{
 		this.planningEnsurer = planningEnsurer;
@@ -110,6 +116,7 @@ public class CTLockService
 		this.commentsRepository = commentsRepository;
 		this.runLock = runLock;
 		this.planningRepository = planningRepository;
+		this.eventApplier = eventApplier;
 		this.deadlockRetryPolicy = deadlockRetryPolicy;
 	}
 
@@ -138,9 +145,7 @@ public class CTLockService
 		final String orderDocumentNo = orderDAO.getById(orderId).getDocumentNo();
 		// decided on what is read under the locks of the plannings' runs: a send or its success that committed meanwhile is seen, and none
 		// of those runs can send or lock the order again before this release committed
-		final List<ScheduleAndPlanning> candidates = runLock.readUnderRunLocks(
-				() -> retrieveSchedulesWithPlanning(orderId),
-				CTLockService::toPlannings);
+		final List<ScheduleAndPlanning> candidates = retrieveCandidatesWithoutWaitingFinishes(orderId, orderDocumentNo);
 
 		assertNoDraftShipment(candidates, orderDocumentNo); // checked first: a draft shipment refuses even if something was shipped
 		assertShippedPartOfOpenDelivered(candidates, orderDocumentNo);
@@ -166,6 +171,28 @@ public class CTLockService
 			return; // nothing was released, so nothing to note
 		}
 		commentsRepository.createCommentEntry(buildComment(reason), TableRecordReference.of(I_C_Order.Table_Name, orderId));
+	}
+
+	/**
+	 * A stop whose finish waits for its PDF is delivered for Connect-Transport: its finish is applied first, under the locks of the runs, and the
+	 * schedules are read again, so the release handles it as a delivered one.
+	 *
+	 * @throws AdempiereException if a waiting finish of the order's stops cannot be read (reported): the stop may be delivered, so nothing is released
+	 */
+	private List<ScheduleAndPlanning> retrieveCandidatesWithoutWaitingFinishes(final OrderId orderId, final String orderDocumentNo)
+	{
+		final List<ScheduleAndPlanning> candidates = runLock.readUnderRunLocks(() -> retrieveSchedulesWithPlanning(orderId), CTLockService::toPlannings);
+		final CTWaitingFinishesResult waitingFinishes = eventApplier.applyWaitingFinishesOfStops(toPlannings(candidates));
+		if (!waitingFinishes.getUnreadablePlanningIds().isEmpty())
+		{
+			throw new AdempiereException("Order " + orderDocumentNo + " not released: a Connect-Transport result of its stop that waits for its proof of delivery "
+					+ "cannot be read, so the stop may be delivered (see AD_Issue)");
+		}
+		if (!waitingFinishes.isAnyWaiting())
+		{
+			return candidates;
+		}
+		return runLock.readUnderRunLocks(() -> retrieveSchedulesWithPlanning(orderId), CTLockService::toPlannings);
 	}
 
 	/**

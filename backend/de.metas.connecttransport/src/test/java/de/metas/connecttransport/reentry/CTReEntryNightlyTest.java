@@ -1,8 +1,13 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.send.CTRunTours;
+import de.metas.connecttransport.tour.CTTourRepository;
+import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.result.CTResultTestServices;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTPlanningStatus;
@@ -52,6 +57,9 @@ import static org.mockito.ArgumentMatchers.any;
 public class CTReEntryNightlyTest
 {
 	private static final LocalDate X = LocalDate.of(2026, 12, 7);
+	/** a key in the format metasfresh sends, of the day run of {@link #X} */
+	private static final String OWN_KEY = "20261207-T-1000101-D-0-1";
+	private static final long T_FINISHED = 1796152215069L;
 
 	private CTNotifier notifier;
 	private CTReEntryNightlyService service;
@@ -66,8 +74,15 @@ public class CTReEntryNightlyTest
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
-		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository(), new CTDeliveryPlanningRepository()));
+		service = new CTReEntryNightlyService(
+				planningEnsurer,
+				new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTRunTours(new CTDeliveryPlanningRepository(), new CTTourRepository())),
+				notifier,
+				runLock,
+				new CTDeliveryPlanningRepository(),
+				CTResultTestServices.newApplier(runLock, new CTDeliveryPlanningRepository(), Mockito.mock(CTNotifier.class)),
+				DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -296,6 +311,66 @@ public class CTReEntryNightlyTest
 		Mockito.verifyZeroInteractions(notifier);
 	}
 
+	// ---------------------------------------------------------------- a finish that waits for its PDF
+
+	/**
+	 * Connect-Transport reported the stop delivered, its PDF has not arrived: the stop is delivered and never re-enters. The waiting finish is
+	 * applied under the run's lock, so the order is not sent a second time; its open quantity is a waiting remainder.
+	 */
+	@Test
+	public void aStopWhoseFinishWaitsForItsPdf_isDelivered_notReset()
+	{
+		final Fixture f = sentWithOwnKey(CTTourType.DAY, X);
+		final I_CT_PendingResult waiting = CTResultTestServices.waitingFinish(OWN_KEY, T_FINISHED);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		refresh(f.planning);
+		assertThat(f.planning.isCT_FinalSent()).isTrue();
+		assertThat(f.planning.getCT_StopKey()).isEqualTo(OWN_KEY);
+		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.DELIVERED.getCode());
+		assertThat(f.planning.getCT_ResultCode()).isEqualTo(29999);
+		refresh(waiting);
+		assertThat(waiting.isProcessed()).isTrue();
+		Mockito.verify(notifier).notifyReEntered(ImmutableList.of(), ImmutableList.of("SO-1"));
+	}
+
+	/** A waiting finish that cannot be read may be a delivered stop: the stop is not reset, the finish stays open and is reported. */
+	@Test
+	public void aStopWhoseWaitingFinishCannotBeRead_notReset_reported()
+	{
+		final Fixture f = sentWithOwnKey(CTTourType.DAY, X);
+		final I_CT_PendingResult broken = CTResultTestServices.unreadableWaitingFinish(OWN_KEY, T_FINISHED);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		refresh(f.planning);
+		assertThat(f.planning.isCT_FinalSent()).isTrue();
+		assertThat(f.planning.getCT_StopKey()).isEqualTo(OWN_KEY);
+		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.PLANNED.getCode());
+		refresh(broken);
+		assertThat(broken.isProcessed()).isFalse();
+		assertThat(CTResultTestServices.issues()).hasSize(1);
+		assertThat(CTResultTestServices.issues().get(0).getIssueSummary()).contains(OWN_KEY);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	/** Only the stop with the waiting finish is spared: another stop of the run whose delivery is over is reset as before. */
+	@Test
+	public void aWaitingFinishSparesOnlyItsStop()
+	{
+		final Fixture delivered = sentWithOwnKey(CTTourType.DAY, X); // SO-1
+		CTResultTestServices.waitingFinish(OWN_KEY, T_FINISHED);
+		final Fixture notDelivered = sent(CTTourType.DAY, X); // SO-2
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		refresh(delivered.planning);
+		assertThat(delivered.planning.getCT_StopKey()).isEqualTo(OWN_KEY);
+		assertReset(notDelivered);
+		Mockito.verify(notifier).notifyReEntered(ImmutableList.of("SO-2"), ImmutableList.of("SO-1"));
+	}
+
 	// ---------------------------------------------------------------- lock stays, flag N
 
 	@Test
@@ -389,6 +464,11 @@ public class CTReEntryNightlyTest
 		assertThat(f.planning.isCT_FinalSent()).isFalse();
 		assertThat(f.planning.getCT_StopKey()).isNull();
 		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
+		assertThat(f.planning.getCT_Tour_ID()).as("the tour of the run it left").isLessThanOrEqualTo(0);
+		assertThat(f.planning.getCT_StopSeqNo()).isZero();
+		assertThat(f.planning.getCT_ETA_Arrived()).isNull();
+		assertThat(f.planning.getCT_ETA_Done()).isNull();
+		assertThat(f.planning.getCT_AssignedReceivedAt()).isNull();
 	}
 
 	private static void assertNotReset(final Fixture f)
@@ -421,6 +501,16 @@ public class CTReEntryNightlyTest
 		return new Fixture(schedule, newPlanning(schedule, tourType, deliveryDate, "KEY-1", true));
 	}
 
+	/** As {@link #sent(CTTourType, LocalDate)}, keyed as metasfresh keys a stop ({@link #OWN_KEY}, run date {@link #X}) */
+	private Fixture sentWithOwnKey(final CTTourType tourType, final LocalDate deliveryDate)
+	{
+		final Fixture f = sent(tourType, deliveryDate);
+		f.planning.setCT_StopKey(OWN_KEY);
+		f.planning.setCT_RunDate(TimeUtil.asTimestamp(X));
+		saveRecord(f.planning);
+		return f;
+	}
+
 	private static I_M_Delivery_Planning newPlanning(
 			final I_M_ShipmentSchedule schedule,
 			final CTTourType tourType,
@@ -436,6 +526,13 @@ public class CTReEntryNightlyTest
 		planning.setCT_DeliveryDate(deliveryDate != null ? TimeUtil.asTimestamp(deliveryDate) : null);
 		planning.setIsCT_FinalSent(finalSent);
 		planning.setCT_Status(CTPlanningStatus.PLANNED.getCode());
+		final I_CT_Tour tour = newInstance(I_CT_Tour.class);
+		saveRecord(tour);
+		planning.setCT_Tour_ID(tour.getCT_Tour_ID());
+		planning.setCT_StopSeqNo(5);
+		planning.setCT_ETA_Arrived(TimeUtil.asTimestamp(X));
+		planning.setCT_ETA_Done(TimeUtil.asTimestamp(X));
+		planning.setCT_AssignedReceivedAt(TimeUtil.asTimestamp(X));
 		saveRecord(planning);
 		return planning;
 	}

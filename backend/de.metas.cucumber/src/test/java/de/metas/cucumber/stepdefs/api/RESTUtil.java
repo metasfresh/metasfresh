@@ -60,6 +60,7 @@ import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpPut;
 import org.apache.http.client.methods.HttpRequestBase;
+import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -377,7 +378,8 @@ public class RESTUtil
 
 		if (payload != null)
 		{
-			final StringEntity entity = new StringEntity(payload);
+			// UTF-8 like the real clients: the default charset of StringEntity (ISO-8859-1) makes the server reject non-ASCII text
+			final StringEntity entity = new StringEntity(payload, ContentType.create(ContentType.TEXT_PLAIN.getMimeType(), StandardCharsets.UTF_8));
 			request.setEntity(entity);
 		}
 

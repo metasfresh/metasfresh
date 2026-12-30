@@ -114,7 +114,7 @@ public class ExternalSystemScriptedImportConversionService
 					{
 						throw new AdempiereException("No Endpoint found for " + endpointId);
 					}
-					final ScriptedImportConversionCommand command = ScriptedImportConversionCommand.ofIntentAndTransport(intent, endpoint.getTransportType());
+					final ScriptedImportConversionCommand command = ScriptedImportConversionCommand.ofIntentTransportAndScript(intent, endpoint.getTransportType(), child.getScriptIdentifier());
 					return new ResolvedChildCommand(child, command);
 				})
 				.collect(ImmutableList.toImmutableList());

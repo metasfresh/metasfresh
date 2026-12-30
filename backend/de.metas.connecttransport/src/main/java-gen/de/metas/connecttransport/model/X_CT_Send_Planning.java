@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_CT_Send_Planning extends org.compiere.model.PO implements I_CT_Send_Planning, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1144226981L;
+	private static final long serialVersionUID = -1162549228L;
 
     /** Standard Constructor */
     public X_CT_Send_Planning (final Properties ctx, final int CT_Send_Planning_ID, @Nullable final String trxName)
@@ -62,6 +62,18 @@ public class X_CT_Send_Planning extends org.compiere.model.PO implements I_CT_Se
 	public int getCT_Send_Planning_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_CT_Send_Planning_ID);
+	}
+
+	@Override
+	public void setCT_StopKey (final @Nullable java.lang.String CT_StopKey)
+	{
+		set_ValueNoCheck (COLUMNNAME_CT_StopKey, CT_StopKey);
+	}
+
+	@Override
+	public java.lang.String getCT_StopKey() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_StopKey);
 	}
 
 	@Override

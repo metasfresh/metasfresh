@@ -33,12 +33,14 @@ import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_API_Request_Audit;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -68,6 +70,58 @@ public class API_Request_Audit_StepDef
 	public void directly_validate_API_Request_Audit(@NonNull final DataTable table) throws InterruptedException
 	{
 		validateApiRequestAudit(table, null);
+	}
+
+	private int rememberedLastApiRequestAuditId = 0;
+
+	/**
+	 * Remembers the newest API_Request_Audit record, so that "no API_Request_Audit record stores the text" looks at the records of this scenario only.
+	 *
+	 * <p><b>Gherkin usage example</b>:
+	 * <pre>{@code
+	 * Given the newest API_Request_Audit record is remembered
+	 * }</pre>
+	 */
+	@And("the newest API_Request_Audit record is remembered")
+	public void remember_newest_API_Request_Audit()
+	{
+		rememberedLastApiRequestAuditId = queryBL.createQueryBuilder(I_API_Request_Audit.class)
+				.create()
+				.maxInt(I_API_Request_Audit.COLUMNNAME_API_Request_Audit_ID);
+	}
+
+	/**
+	 * Asserts that no API request stored after the remembered one contains the text in its body: the proof that the audit did not keep the request.
+	 *
+	 * <p><b>Gherkin usage example</b>:
+	 * <pre>{@code
+	 * And no API_Request_Audit record stores the text 'my-unique-marker'
+	 * }</pre>
+	 */
+	@And("no API_Request_Audit record stores the text {string}")
+	public void no_API_Request_Audit_stores_text(@NonNull final String text)
+	{
+		final List<I_API_Request_Audit> storing = queryBL.createQueryBuilder(I_API_Request_Audit.class)
+				.addCompareFilter(I_API_Request_Audit.COLUMNNAME_API_Request_Audit_ID, CompareQueryFilter.Operator.GREATER, rememberedLastApiRequestAuditId)
+				.addStringLikeFilter(I_API_Request_Audit.COLUMNNAME_Body, "%" + text + "%", false)
+				.create()
+				.list();
+		assertThat(storing).as("API_Request_Audit records whose body contains '%s'", text).isEmpty();
+	}
+
+	/**
+	 * Asserts that the LAST response was neither audited nor wrapped: an audited request gets an API_Request_Audit_ID (wrapped into the body of the response, or in
+	 * a header), and the REST helper reads it from there into the context, so a request that matched no bypass config has one.
+	 *
+	 * <p><b>Gherkin usage example</b>:
+	 * <pre>{@code
+	 * And the last REST-API response carries no API_Request_Audit_ID
+	 * }</pre>
+	 */
+	@And("the last REST-API response carries no API_Request_Audit_ID")
+	public void last_response_has_no_API_Request_Audit_ID()
+	{
+		assertThat(testContext.getApiResponse().getRequestId()).as("API_Request_Audit_ID of the last response").isNull();
 	}
 
 	@And("on API_Request_Audit record we update the statusCode value from path")

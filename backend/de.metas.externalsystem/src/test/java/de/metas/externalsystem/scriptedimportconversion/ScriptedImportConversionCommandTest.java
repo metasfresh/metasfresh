@@ -29,11 +29,14 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
+import static de.metas.common.externalsystem.ExternalSystemConstants.SCRIPTEDADAPTER_CONNECT_TRANSPORT_FEEDBACK_SCRIPT_IDENTIFIER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ScriptedImportConversionCommandTest
 {
+	private static final String CONNECT_TRANSPORT_FEEDBACK_SCRIPT = SCRIPTEDADAPTER_CONNECT_TRANSPORT_FEEDBACK_SCRIPT_IDENTIFIER;
+
 	@Test
 	void ofCode_matchesByWireValue()
 	{
@@ -85,6 +88,39 @@ class ScriptedImportConversionCommandTest
 				.isEqualTo("enableLocalFilePolling");
 		assertThat(ScriptedImportConversionCommand.ofIntentAndTransport(ScriptedImportConversionIntent.Stop, TransportType.LOCAL_FILE).getValue())
 				.isEqualTo("disableLocalFilePolling");
+	}
+
+	@Test
+	void ofIntentTransportAndScript_sftpWithTheConnectTransportFeedbackScript_resolvesToTheConnectTransportFeedbackCommands()
+	{
+		// asserted on the wire value: it must match ExternalSystem_Service.EnableCommand/DisableCommand and the camel route id
+		assertThat(ScriptedImportConversionCommand.ofIntentTransportAndScript(ScriptedImportConversionIntent.Start, TransportType.SFTP, CONNECT_TRANSPORT_FEEDBACK_SCRIPT).getValue())
+				.isEqualTo("enableConnectTransportFeedbackPolling");
+		assertThat(ScriptedImportConversionCommand.ofIntentTransportAndScript(ScriptedImportConversionIntent.Stop, TransportType.SFTP, CONNECT_TRANSPORT_FEEDBACK_SCRIPT).getValue())
+				.isEqualTo("disableConnectTransportFeedbackPolling");
+	}
+
+	@Test
+	void ofIntentTransportAndScript_otherScriptOrTransport_resolvesLikeOfIntentAndTransport()
+	{
+		for (final ScriptedImportConversionIntent intent : ScriptedImportConversionIntent.values())
+		{
+			for (final TransportType transportType : TransportType.values())
+			{
+				assertThat(ScriptedImportConversionCommand.ofIntentTransportAndScript(intent, transportType, "orders_import"))
+						.isEqualTo(ScriptedImportConversionCommand.ofIntentAndTransport(intent, transportType));
+			}
+		}
+		// the feedback poller is an SFTP poller: on another transport the script runs on that transport's route
+		assertThat(ScriptedImportConversionCommand.ofIntentTransportAndScript(ScriptedImportConversionIntent.Start, TransportType.LOCAL_FILE, CONNECT_TRANSPORT_FEEDBACK_SCRIPT))
+				.isEqualTo(ScriptedImportConversionCommand.EnableLocalFilePolling);
+	}
+
+	@Test
+	void getIntent_connectTransportFeedbackCommands()
+	{
+		assertThat(ScriptedImportConversionCommand.EnableConnectTransportFeedbackPolling.getIntent()).isEqualTo(ScriptedImportConversionIntent.Start);
+		assertThat(ScriptedImportConversionCommand.DisableConnectTransportFeedbackPolling.getIntent()).isEqualTo(ScriptedImportConversionIntent.Stop);
 	}
 
 	@Test

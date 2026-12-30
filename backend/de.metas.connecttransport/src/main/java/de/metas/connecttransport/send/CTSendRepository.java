@@ -8,6 +8,7 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
 import lombok.NonNull;
 import com.google.common.collect.ImmutableList;
+import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.impl.CompareQueryFilter;
@@ -21,6 +22,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -104,15 +106,30 @@ public class CTSendRepository
 				.listIds(CTSendId::ofRepoId);
 	}
 
-	/** Writes the snapshot of the send: one {@code CT_Send_Planning} per given planning. */
-	public void saveSnapshot(@NonNull final I_CT_Send send, @NonNull final Collection<DeliveryPlanningId> planningIds)
+	/**
+	 * Did metasfresh issue the stop key? Yes if the snapshot of a send holds it, case-insensitive like the lookup of the planning by its key.
+	 * The snapshot keeps the key as issued after a re-entry or a re-keying cleared it from the planning, and whatever happened to the address since.
+	 */
+	public boolean existsInSnapshotByStopKey(@NonNull final String stopKey)
 	{
-		for (final DeliveryPlanningId planningId : planningIds)
+		return queryBL.createQueryBuilder(I_CT_Send_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
+				.create()
+				.anyMatch();
+	}
+
+	/** Writes the snapshot of the send: one {@code CT_Send_Planning} per given planning. */
+	public void saveSnapshot(@NonNull final I_CT_Send send, @NonNull final Map<DeliveryPlanningId, CTStopKey> stopKeysByPlanningId)
+	{
+		for (final Map.Entry<DeliveryPlanningId, CTStopKey> entry : stopKeysByPlanningId.entrySet())
 		{
+			final DeliveryPlanningId planningId = entry.getKey();
 			final I_CT_Send_Planning snapshotLine = InterfaceWrapperHelper.newInstance(I_CT_Send_Planning.class);
 			snapshotLine.setAD_Org_ID(send.getAD_Org_ID());
 			snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
 			snapshotLine.setM_Delivery_Planning_ID(planningId.getRepoId());
+			snapshotLine.setCT_StopKey(entry.getValue().getAsString());
 			InterfaceWrapperHelper.saveRecord(snapshotLine);
 		}
 	}

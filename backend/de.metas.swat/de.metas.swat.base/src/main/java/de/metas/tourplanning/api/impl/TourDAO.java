@@ -9,6 +9,7 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.cache.annotation.CacheCtx;
 import de.metas.cache.annotation.CacheTrx;
 import de.metas.calendar.ICalendarBL;
+import de.metas.organization.OrgId;
 import de.metas.tourplanning.api.ITourDAO;
 import de.metas.tourplanning.api.ITourVersionRange;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -34,6 +35,7 @@ import org.adempiere.ad.dao.impl.CompareQueryFilter.Operator;
 import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.proxy.Cached;
 import org.compiere.util.TimeUtil;
 
@@ -56,11 +58,24 @@ import static org.adempiere.model.InterfaceWrapperHelper.load;
 
 /**
  * @author cg
- *
+ * <p>
+ * Repository Tables: M_Tour (read, create), M_TourVersion (read), M_TourVersionLine (read)
+ * Repository Cluster: TourDAO, TourInstanceDAO, CTTourInstanceRepository
  */
 public class TourDAO implements ITourDAO
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+	@Override
+	@NonNull
+	public TourId createTour(@NonNull final String name, @NonNull final OrgId orgId)
+	{
+		final I_M_Tour tour = InterfaceWrapperHelper.newInstance(I_M_Tour.class);
+		tour.setAD_Org_ID(orgId.getRepoId());
+		tour.setName(name);
+		InterfaceWrapperHelper.saveRecord(tour);
+		return TourId.ofRepoId(tour.getM_Tour_ID());
+	}
 
 	@Override
 	public I_M_Tour getById(@NonNull final TourId tourId)
