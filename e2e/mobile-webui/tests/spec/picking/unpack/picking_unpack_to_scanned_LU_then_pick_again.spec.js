@@ -144,7 +144,7 @@ test('Unpack onto the pallet that was just packed: refused, nothing is moved, sc
         // The plain HU value of the packed pallet, as printed on its label (M_HU.Value = M_HU_ID)
         await PickingJobScreen.scanCodeAtTargetStageNoCommit({ scannedCode: `${context.lu1}` });
     }, ({ textContent }) => {
-        expect(textContent).toContain('Cannot unpack onto this HU, it is already picked. Please scan another HU.');
+        expect(textContent).toContain('Cannot unpack onto this HU, it is already picked or shipped. Please scan another HU.');
     });
     await PickingJobScreen.expectOnTargetScanStage();
     await expect2TUsPickedOnLU1({ title: 'after the refused scan: still 2 TUs picked, nothing moved' });

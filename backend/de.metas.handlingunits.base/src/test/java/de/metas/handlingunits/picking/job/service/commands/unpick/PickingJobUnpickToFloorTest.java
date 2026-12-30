@@ -329,4 +329,29 @@ class PickingJobUnpickToFloorTest
 		assertThat(children).as("the picked CU stays in the TU, nothing was split off").hasSize(1);
 		assertThat(children.get(0).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Picked);
 	}
+
+	/** The scanned target already left with another shipment: refuse before anything is changed. */
+	@Test
+	void unpickToShippedHU_isRefused_nothingChanged()
+	{
+		final PickedIntoTU ctx = pickCUsIntoNewTU(PickingJobAggregationType.SALES_ORDER, "SHIPPEDTARGET", new BigDecimal("2"));
+		final HUInfo shippedHU = helper.createVHUInfo(ctx.productId, "5", "QR-VHU-SHIPPED");
+		final I_M_HU shippedHURecord = handlingUnitsBL.getById(shippedHU.getId());
+		shippedHURecord.setHUStatus(X_M_HU.HUSTATUS_Shipped);
+		handlingUnitsDAO.saveHU(shippedHURecord);
+
+		assertThatThrownBy(() -> helper.pickingJobService.processStepEvent(ctx.pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(ctx.line.getId())
+				.eventType(PickingJobStepEventType.UNPICK)
+				.qrCode(ctx.pickFromVHU.getQrCode().toScannedCode())
+				.unpickProductId(ctx.productId)
+				.qtyToUnpick(BigDecimal.ONE)
+				.unpickToTargetQRCode(shippedHU.getQrCode())
+				.build()))
+				.hasMessageContaining("UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG");
+
+		final List<I_M_HU> children = handlingUnitsDAO.retrieveIncludedHUs(handlingUnitsBL.getById(ctx.tuId));
+		assertThat(children).as("the picked CU stays in the TU, nothing was split off").hasSize(1);
+		assertThat(children.get(0).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Picked);
+	}
 }

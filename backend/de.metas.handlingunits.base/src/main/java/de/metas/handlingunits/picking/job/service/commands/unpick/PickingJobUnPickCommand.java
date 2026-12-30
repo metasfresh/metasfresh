@@ -274,7 +274,7 @@ public class PickingJobUnPickCommand
 
 	private PickingJob executeInTrx()
 	{
-		assertTargetHUNotPicked();
+		assertTargetHUNotPickedOrShipped();
 
 		PickingJob pickingJob = initialPickingJob.withChangedSteps(unpickInstructionsMap.keySet(), this::unpickStep);
 		pickingJob = reinitializePickingTargetIfDestroyed(pickingJob);
@@ -287,9 +287,9 @@ public class PickingJobUnPickCommand
 
 	/**
 	 * A picked target is already packed for shipping (usually it's the HU from which we are just unpacking):
-	 * goods put there would be shipped without being booked.
+	 * goods put there would be shipped without being booked. The same goes for a target which is already shipped.
 	 */
-	private void assertTargetHUNotPicked()
+	private void assertTargetHUNotPickedOrShipped()
 	{
 		if (unpickToHU == null)
 		{
@@ -297,7 +297,8 @@ public class PickingJobUnPickCommand
 		}
 
 		final I_M_HU targetHU = huService.getById(huService.getHuIdByQRCode(unpickToHU));
-		if (X_M_HU.HUSTATUS_Picked.equals(targetHU.getHUStatus()))
+		final String targetHUStatus = targetHU.getHUStatus();
+		if (X_M_HU.HUSTATUS_Picked.equals(targetHUStatus) || X_M_HU.HUSTATUS_Shipped.equals(targetHUStatus))
 		{
 			throw new AdempiereException(UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG)
 					.markAsUserValidationError();
