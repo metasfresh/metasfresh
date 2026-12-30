@@ -5,6 +5,7 @@ import { LoginScreen } from '../../utils/screens/LoginScreen';
 import { ApplicationsListScreen } from '../../utils/screens/ApplicationsListScreen';
 import { PickingJobsListScreen } from '../../utils/screens/picking/PickingJobsListScreen';
 import { PickingJobScreen } from '../../utils/screens/picking/PickingJobScreen';
+import { PickingJobLineScreen } from '../../utils/screens/picking/PickingJobLineScreen';
 import { GetQuantityDialog } from '../../utils/screens/picking/GetQuantityDialog';
 import { HUManagerScreen } from '../../utils/screens/huManager/HUManagerScreen';
 import { ErrorToast } from '../../utils/dialogs/ErrorToast';
@@ -116,10 +117,7 @@ const askAndReload = async (page) => {
     return { masterdata, pickingJobId };
 };
 
-test('Shelf-life question, reload before the answer: reopen the job, scan again, confirm Yes → picked', async ({ page }) => {
-    annotate('Shelf-life question does not survive a reload: scan again and confirm');
-
-    const { masterdata, pickingJobId } = await askAndReload(page);
+const reopenJobAndScanAgainUntilQuestion = async (masterdata) => {
     await GetQuantityDialog.clickCancel();
     await PickingJobScreen.waitForScreen();
     await PickingJobScreen.goBack();
@@ -128,6 +126,26 @@ test('Shelf-life question, reload before the answer: reopen the job, scan again,
 
     await BarcodeScannerComponent.type(masterdata.handlingUnits.HU1.huId);
     await confirmQtyUntilQuestion();
+};
+
+const declineAndExpectNothingPicked = async ({ pickingJobId }) => {
+    await YesNoDialog.clickNoButton();
+
+    await ErrorToast.expectOneSuccessToast({ text: 'Pick skipped' });
+    await PickingJobScreen.waitForScreen();
+    await YesNoDialog.expectNotVisible();
+    await expectPicked({ pickingJobId, qtyPicked: [] });
+
+    // the job is still usable: its line opens
+    await PickingJobScreen.clickLineButton({ index: 1 });
+    await PickingJobLineScreen.waitForScreen();
+};
+
+test('Shelf-life question, reload before the answer: reopen the job, scan again, confirm Yes → picked', async ({ page }) => {
+    annotate('Shelf-life question does not survive a reload: scan again and confirm');
+
+    const { masterdata, pickingJobId } = await askAndReload(page);
+    await reopenJobAndScanAgainUntilQuestion(masterdata);
     await YesNoDialog.clickYesButton();
 
     await GetQuantityDialog.waitToClose();
@@ -139,20 +157,20 @@ test('Shelf-life question, reload before the answer: reopen the job, scan again,
     });
 });
 
+test('Shelf-life question, reload before the answer: reopen the job, scan again, decline No → nothing picked', async ({ page }) => {
+    annotate('Shelf-life question does not survive a reload: scan again and decline');
+
+    const { masterdata, pickingJobId } = await askAndReload(page);
+    await reopenJobAndScanAgainUntilQuestion(masterdata);
+    await declineAndExpectNothingPicked({ pickingJobId });
+});
+
 test('Shelf-life question, reload before the answer: confirm the reopened quantity, decline No → nothing picked', async ({ page }) => {
     annotate('Shelf-life question does not survive a reload: confirm the quantity again and decline');
 
     const { pickingJobId } = await askAndReload(page);
     await confirmQtyUntilQuestion();
-    await YesNoDialog.clickNoButton();
-
-    await ErrorToast.expectSuccessToastCount(1); // "Pick skipped"
-    await PickingJobScreen.waitForScreen();
-    await YesNoDialog.expectNotVisible();
-    await expectPicked({ pickingJobId, qtyPicked: [] });
-
-    // the job is still usable: its line opens
-    await PickingJobScreen.clickLineButton({ index: 1 });
+    await declineAndExpectNothingPicked({ pickingJobId });
 });
 
 test('A device with a question saved by an older version recovers on start', async ({ page }) => {

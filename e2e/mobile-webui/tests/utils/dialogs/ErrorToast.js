@@ -65,6 +65,12 @@ export const ErrorToast = {
         await expect(successToasts).toHaveCount(expectedCount, { timeout: SLOW_ACTION_TIMEOUT });
     },
 
+    // Assert exactly one non-blocking success/info toast is shown, and that it contains the given text.
+    expectOneSuccessToast: async ({ text }) => {
+        await ErrorToast.expectSuccessToastCount(1);
+        await expect(page.locator('.Toastify__toast--success')).toContainText(text);
+    },
+
     // Assert no blocking (red) error toast is shown.
     expectNoErrorToast: async () => {
         await expect(page.locator('.Toastify__toast--error')).toHaveCount(0, { timeout: FAST_ACTION_TIMEOUT });
