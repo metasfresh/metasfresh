@@ -39,6 +39,7 @@ import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.allocation.transfer.HUTransformService;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
+import de.metas.handlingunits.attribute.weightable.IWeightable;
 import de.metas.handlingunits.attribute.weightable.Weightables;
 import de.metas.handlingunits.grai.HUGraiService;
 import de.metas.handlingunits.grai.HUPIGraiRepository;
@@ -59,6 +60,7 @@ import de.metas.handlingunits.qrcodes.model.HUQRCodeUnitType;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.report.labels.HULabelService;
 import de.metas.inventory.InventoryCandidateService;
+import de.metas.material.planning.ddorder.DistributionNetworkRepository;
 import de.metas.product.ProductId;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.util.Services;
@@ -69,11 +71,14 @@ import org.adempiere.test.AdempiereTestWatcher;
 import org.adempiere.warehouse.LocatorId;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Product;
+import org.compiere.model.I_M_Warehouse;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -87,7 +92,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * {@link HandlingUnitsService#updateQty(JsonHUQtyChangeRequest, boolean)} as the mobile HU Manager calls it: the label of one TU is scanned and its qty is changed.
  * <p>
- * A TU holds 10 kg. The product weighs 1 kg net per kg.
+ * A TU holds 10 kg. The product weighs 1 kg net per kg, the packing material of a TU 0.5 kg and the one of a pallet 25 kg.
  */
 @ExtendWith(AdempiereTestWatcher.class)
 class HandlingUnitsServiceUpdateQtyTest
@@ -112,6 +117,7 @@ class HandlingUnitsServiceUpdateQtyTest
 
 		huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
 		SpringContextHolder.registerJUnitBean(huQRCodesService);
+		SpringContextHolder.registerJUnitBean(new DistributionNetworkRepository());
 		final ADReferenceService adReferenceService = ADReferenceService.newMocked();
 		SpringContextHolder.registerJUnitBean(adReferenceService);
 		final InventoryService inventoryService = InventoryService.newInstanceForUnitTesting();
@@ -128,7 +134,9 @@ class HandlingUnitsServiceUpdateQtyTest
 		saveRecord(product);
 		productId = ProductId.ofRepoId(product.getM_Product_ID());
 
-		locatorId = LocatorId.ofRecord(BusinessTestHelper.createLocator("locator", BusinessTestHelper.createWarehouse("warehouse")));
+		final I_M_Warehouse warehouse = BusinessTestHelper.createWarehouse("warehouse");
+		helper.addEmptiesNetworkLine(warehouse);
+		locatorId = LocatorId.ofRecord(BusinessTestHelper.createLocator("locator", warehouse));
 
 		Services.get(IDocTypeDAO.class).createDocType(DocTypeCreateRequest.builder()
 				.ctx(Env.getCtx())
@@ -140,144 +148,187 @@ class HandlingUnitsServiceUpdateQtyTest
 
 		final I_M_HU_PI tuPI = helper.createHUDefinition("TU", X_M_HU_PI_Version.HU_UNITTYPE_TransportUnit);
 		tuPIItemProduct = helper.assignProduct(helper.createHU_PI_Item_Material(tuPI), productId, BigDecimal.TEN, helper.uomKg);
+		helper.createHU_PI_Item_PackingMaterial(tuPI, helper.pmBag);
 		final I_M_HU_PI luPI = helper.createHUDefinition("LU", X_M_HU_PI_Version.HU_UNITTYPE_LoadLogistiqueUnit);
 		luPIItem = helper.createHU_PI_Item_IncludedHU(luPI, tuPI, new BigDecimal("40"));
+		helper.createHU_PI_Item_PackingMaterial(luPI, helper.pmPalet);
 	}
 
-	@Test
-	void separateTU_staysOnItsPallet()
+	@Nested
+	class separateTU
 	{
-		final HuId palletId = createPallet("35");
-		final HuId tuId = getSeparateTUId(palletId);
-		final HUQRCode tuQRCode = assignQRCode(tuId);
+		@Test
+		void staysOnItsPallet()
+		{
+			final HuId palletId = createPallet("35");
+			final HuId tuId = getSeparateTUId(palletId);
+			final HUQRCode tuQRCode = assignQRCode(tuId);
 
-		assertThat(changeQty(tuId, tuQRCode, "4")).isEqualTo(tuId);
-		assertTUOnPallet(tuId, "4", palletId, "34");
+			assertThat(changeQty(tuId, tuQRCode, "4")).isEqualTo(tuId);
+			assertTUOnPallet(tuId, "4", palletId, "34", 4);
 
-		changeQty(tuId, tuQRCode, "7");
-		assertTUOnPallet(tuId, "7", palletId, "37");
+			changeQty(tuId, tuQRCode, "7");
+			assertTUOnPallet(tuId, "7", palletId, "37", 4);
+		}
+
+		@Test
+		void withoutQRCode()
+		{
+			final HuId palletId = createPallet("35");
+			final HuId tuId = getSeparateTUId(palletId);
+
+			changeQty(tuId, null, "4");
+
+			assertTUOnPallet(tuId, "4", palletId, "34", 4);
+		}
+
+		@Test
+		void unchangedQty_staysOnItsPallet()
+		{
+			final HuId palletId = createPallet("35");
+			final HuId tuId = getSeparateTUId(palletId);
+
+			changeQty(tuId, assignQRCode(tuId), "5");
+
+			assertTUOnPallet(tuId, "5", palletId, "35", 4);
+		}
+
+		@Test
+		void onlyTUOfThePallet_palletSurvives()
+		{
+			final HuId palletId = createPallet("5");
+			final HuId tuId = getSeparateTUId(palletId);
+
+			changeQty(tuId, assignQRCode(tuId), "4");
+
+			assertTUOnPallet(tuId, "4", palletId, "4", 1);
+		}
+
+		@Test
+		void lotNumberIsSetToo()
+		{
+			final HuId palletId = createPallet("35");
+			final HuId tuId = getSeparateTUId(palletId);
+
+			handlingUnitsService.updateQty(request(tuId, assignQRCode(tuId), "4").toBuilder().setLotNo(true).lotNo("L1").build(), true);
+
+			assertTUOnPallet(tuId, "4", palletId, "34", 4);
+			assertThat(getAttributeStorage(tuId).getValueAsString(helper.attr_LotNumber)).isEqualTo("L1");
+		}
+
+		/**
+		 * Taking the TU off and putting it back would fail here.
+		 */
+		@Test
+		void palletPackingInstructionsDoNotListTheTUAnymore()
+		{
+			final HuId palletId = createPallet("35");
+			final HuId tuId = getSeparateTUId(palletId);
+			luPIItem.setIsActive(false);
+			saveRecord(luPIItem);
+
+			changeQty(tuId, assignQRCode(tuId), "4");
+
+			assertTUOnPallet(tuId, "4", palletId, "34", 4);
+		}
+
+		@Test
+		void toZero()
+		{
+			final HuId palletId = createPallet("35");
+			final HuId tuId = getSeparateTUId(palletId);
+
+			changeQty(tuId, assignQRCode(tuId), "0");
+
+			assertThat(isDestroyed(tuId)).isTrue();
+			assertThat(isDestroyed(palletId)).isFalse();
+			assertPallet(palletId, "30", 3);
+		}
+
+		@Test
+		void onlyTUOfThePallet_toZero()
+		{
+			final HuId palletId = createPallet("5");
+			final HuId tuId = getSeparateTUId(palletId);
+
+			changeQty(tuId, assignQRCode(tuId), "0");
+
+			assertThat(isDestroyed(tuId)).isTrue();
+			assertThat(isDestroyed(palletId)).isTrue();
+		}
+
+		@Test
+		void reserved_isRefused()
+		{
+			final HuId palletId = createPallet("35");
+			final HuId tuId = getSeparateTUId(palletId);
+			final HUQRCode tuQRCode = assignQRCode(tuId);
+			final I_M_HU tu = load(tuId, I_M_HU.class);
+			tu.setIsReserved(true);
+			saveRecord(tu);
+
+			assertThatThrownBy(() -> changeQty(tuId, tuQRCode, "4"))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("CannotTransformReservedHU");
+
+			assertTUOnPallet(tuId, "5", palletId, "35", 4);
+		}
 	}
 
-	@Test
-	void separateTU_unchangedQty_staysOnItsPallet()
+	@Nested
+	class tuOfGroup
 	{
-		final HuId palletId = createPallet("35");
-		final HuId tuId = getSeparateTUId(palletId);
+		@Test
+		void staysOnItsPallet()
+		{
+			final HuId palletId = createPallet("30");
+			final HuId groupId = getSingleIncludedId(palletId);
+			final HUQRCode tuQRCode = assignQRCode(groupId);
 
-		changeQty(tuId, assignQRCode(tuId), "5");
+			final HuId tuId = changeQty(groupId, tuQRCode, "9");
+			assertThat(tuId).isNotEqualTo(groupId);
+			assertTUOnPallet(tuId, "9", palletId, "29", 3);
 
-		assertTUOnPallet(tuId, "5", palletId, "35");
-	}
+			assertThat(changeQty(tuId, tuQRCode, "8")).isEqualTo(tuId);
+			assertTUOnPallet(tuId, "8", palletId, "28", 3);
+		}
 
-	@Test
-	void separateTU_onlyTUOfThePallet_palletSurvives()
-	{
-		final HuId palletId = createPallet("5");
-		final HuId tuId = getSeparateTUId(palletId);
+		@Test
+		void severalTUsChanged()
+		{
+			final HuId palletId = createPallet("40");
+			final HuId groupId = getSingleIncludedId(palletId);
 
-		changeQty(tuId, assignQRCode(tuId), "4");
+			final HuId tu1Id = changeQty(groupId, assignQRCode(groupId), "9");
+			assertTUOnPallet(tu1Id, "9", palletId, "39", 4);
 
-		assertTUOnPallet(tuId, "4", palletId, "4");
-	}
+			final HuId tu2Id = changeQty(groupId, assignQRCode(groupId), "8");
+			assertTUOnPallet(tu2Id, "8", palletId, "37", 4);
+			assertTU(tu1Id, "9");
+		}
 
-	@Test
-	void separateTU_lotNumberIsSetToo()
-	{
-		final HuId palletId = createPallet("35");
-		final HuId tuId = getSeparateTUId(palletId);
+		@Test
+		void withoutQRCode()
+		{
+			final HuId palletId = createPallet("30");
 
-		handlingUnitsService.updateQty(request(tuId, assignQRCode(tuId), "4").toBuilder().setLotNo(true).lotNo("L1").build(), true);
+			final HuId tuId = changeQty(getSingleIncludedId(palletId), null, "9");
 
-		assertTUOnPallet(tuId, "4", palletId, "34");
-		assertThat(getAttributeStorage(tuId).getValueAsString(helper.attr_LotNumber)).isEqualTo("L1");
-	}
+			assertTUOnPallet(tuId, "9", palletId, "29", 3);
+		}
 
-	/**
-	 * Taking the TU off and putting it back would fail here.
-	 */
-	@Test
-	void separateTU_palletPackingInstructionsDoNotListTheTUAnymore()
-	{
-		final HuId palletId = createPallet("35");
-		final HuId tuId = getSeparateTUId(palletId);
-		luPIItem.setIsActive(false);
-		saveRecord(luPIItem);
+		@Test
+		void onlyTUOfThePallet_palletSurvives()
+		{
+			final HuId palletId = createPallet("10");
+			final HuId groupId = getSingleIncludedId(palletId);
+			assertThat(handlingUnitsBL.isAggregateHU(load(groupId, I_M_HU.class))).as("guard: group").isTrue();
 
-		changeQty(tuId, assignQRCode(tuId), "4");
+			final HuId tuId = changeQty(groupId, assignQRCode(groupId), "9");
 
-		assertTUOnPallet(tuId, "4", palletId, "34");
-	}
-
-	@Test
-	void separateTU_toZero()
-	{
-		final HuId palletId = createPallet("35");
-		final HuId tuId = getSeparateTUId(palletId);
-
-		changeQty(tuId, assignQRCode(tuId), "0");
-
-		assertThat(isDestroyed(tuId)).isTrue();
-		assertThat(isDestroyed(palletId)).isFalse();
-		assertQtyAndWeight(palletId, "30");
-	}
-
-	@Test
-	void separateTU_onlyTUOfThePallet_toZero()
-	{
-		final HuId palletId = createPallet("5");
-		final HuId tuId = getSeparateTUId(palletId);
-
-		changeQty(tuId, assignQRCode(tuId), "0");
-
-		assertThat(isDestroyed(tuId)).isTrue();
-		assertThat(isDestroyed(palletId)).isTrue();
-	}
-
-	@Test
-	void separateTU_reserved_isRefused()
-	{
-		final HuId palletId = createPallet("35");
-		final HuId tuId = getSeparateTUId(palletId);
-		final HUQRCode tuQRCode = assignQRCode(tuId);
-		final I_M_HU tu = load(tuId, I_M_HU.class);
-		tu.setIsReserved(true);
-		saveRecord(tu);
-
-		assertThatThrownBy(() -> changeQty(tuId, tuQRCode, "4"))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("CannotTransformReservedHU");
-
-		assertTUOnPallet(tuId, "5", palletId, "35");
-	}
-
-	@Test
-	void tuOfGroup_staysOnItsPallet()
-	{
-		final HuId palletId = createPallet("30");
-		final HuId groupId = getSingleIncludedId(palletId);
-		final HUQRCode tuQRCode = assignQRCode(groupId);
-
-		final HuId tuId = changeQty(groupId, tuQRCode, "9");
-		assertThat(tuId).isNotEqualTo(groupId);
-		assertOnPallet(tuId, palletId);
-		assertQtyAndWeight(tuId, "9");
-		assertQty(palletId, "29"); // not the weight: splitting a TU out of a group and putting it back does not update the weight of the pallet here
-
-		assertThat(changeQty(tuId, tuQRCode, "8")).isEqualTo(tuId);
-		assertTUOnPallet(tuId, "8", palletId, "28");
-	}
-
-	@Test
-	void tuOfGroup_onlyTUOfThePallet_palletSurvives()
-	{
-		final HuId palletId = createPallet("10");
-		final HuId groupId = getSingleIncludedId(palletId);
-		assertThat(handlingUnitsBL.isAggregateHU(load(groupId, I_M_HU.class))).as("guard: group").isTrue();
-
-		final HuId tuId = changeQty(groupId, assignQRCode(groupId), "9");
-
-		assertTUOnPallet(tuId, "9", palletId, "9");
-		assertThat(handlingUnitsBL.getTUsCount(load(tuId, I_M_HU.class)).toInt()).isEqualTo(1);
+			assertTUOnPallet(tuId, "9", palletId, "9", 1);
+			assertThat(handlingUnitsBL.getTUsCount(load(tuId, I_M_HU.class)).toInt()).isEqualTo(1);
+		}
 	}
 
 	@Test
@@ -290,7 +341,7 @@ class HandlingUnitsServiceUpdateQtyTest
 		changeQty(tuId, assignQRCode(tuId), "4");
 
 		assertOnPallet(tuId, tuId);
-		assertQtyAndWeight(tuId, "4");
+		assertTU(tuId, "4");
 		assertQty(palletId, "30");
 	}
 
@@ -335,26 +386,40 @@ class HandlingUnitsServiceUpdateQtyTest
 		return qrCode;
 	}
 
-	private HuId changeQty(final HuId huId, final HUQRCode qrCode, final String qty)
+	private HuId changeQty(final HuId huId, @Nullable final HUQRCode qrCode, final String qty)
 	{
 		return handlingUnitsService.updateQty(request(huId, qrCode, qty), true);
 	}
 
-	private JsonHUQtyChangeRequest request(final HuId huId, final HUQRCode qrCode, final String qty)
+	private JsonHUQtyChangeRequest request(final HuId huId, @Nullable final HUQRCode qrCode, final String qty)
 	{
 		return JsonHUQtyChangeRequest.builder()
 				.huId(huId)
-				.huQRCode(ScannedCode.ofString(qrCode.toGlobalQRCodeString()))
+				.huQRCode(qrCode != null ? ScannedCode.ofString(qrCode.toGlobalQRCodeString()) : null)
 				.qty(JsonQuantity.builder().qty(new BigDecimal(qty)).uomCode(helper.uomKg.getX12DE355()).build())
 				.splitOneIfAggregated(true)
 				.build();
 	}
 
-	private void assertTUOnPallet(final HuId tuId, final String expectedTUQty, final HuId palletId, final String expectedPalletQty)
+	private void assertTUOnPallet(final HuId tuId, final String expectedTUQty, final HuId palletId, final String expectedPalletQty, final int expectedQtyTUs)
 	{
 		assertOnPallet(tuId, palletId);
-		assertQtyAndWeight(tuId, expectedTUQty);
-		assertQtyAndWeight(palletId, expectedPalletQty);
+		assertTU(tuId, expectedTUQty);
+		assertPallet(palletId, expectedPalletQty, expectedQtyTUs);
+	}
+
+	private void assertTU(final HuId tuId, final String expectedQty)
+	{
+		assertQty(tuId, expectedQty);
+		assertWeights(tuId, new BigDecimal(expectedQty), helper.pBag_Weight_0_5Kg);
+	}
+
+	private void assertPallet(final HuId palletId, final String expectedQty, final int expectedQtyTUs)
+	{
+		assertQty(palletId, expectedQty);
+		assertWeights(palletId,
+				new BigDecimal(expectedQty),
+				helper.pPalet_Weight_25kg.add(helper.pBag_Weight_0_5Kg.multiply(BigDecimal.valueOf(expectedQtyTUs))));
 	}
 
 	private void assertOnPallet(final HuId tuId, final HuId topLevelHUId)
@@ -363,10 +428,12 @@ class HandlingUnitsServiceUpdateQtyTest
 		assertThat(handlingUnitsBL.getTopLevelParent(tuId).getM_HU_ID()).as("top level HU of the TU").isEqualTo(topLevelHUId.getRepoId());
 	}
 
-	private void assertQtyAndWeight(final HuId huId, final String expected)
+	private void assertWeights(final HuId huId, final BigDecimal expectedNet, final BigDecimal expectedTare)
 	{
-		assertQty(huId, expected);
-		assertThat(Weightables.wrap(getAttributeStorage(huId)).getWeightNet()).as("WeightNet of %s", huId).isEqualByComparingTo(expected);
+		final IWeightable weightable = Weightables.wrap(getAttributeStorage(huId));
+		assertThat(weightable.getWeightNet()).as("WeightNet of %s", huId).isEqualByComparingTo(expectedNet);
+		assertThat(weightable.getWeightTareTotal()).as("WeightTare of %s", huId).isEqualByComparingTo(expectedTare);
+		assertThat(weightable.getWeightGross()).as("WeightGross of %s", huId).isEqualByComparingTo(expectedNet.add(expectedTare));
 	}
 
 	private void assertQty(final HuId huId, final String expected)
