@@ -8,11 +8,14 @@ import lombok.Value;
 import javax.annotation.Nullable;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Value
 @Builder
 public class ValueAndName
 {
+	private static final AtomicLong lastUniqueMillis = new AtomicLong();
+
 	@NonNull String value;
 	@NonNull String name;
 
@@ -42,10 +45,16 @@ public class ValueAndName
 
 	public static ValueAndName unique() {return unique(null);}
 
+	/**
+	 * Never returns the same name twice within a test run, also if called several times in one millisecond: step definitions
+	 * look up existing records by name, so with the same name two rows would become one record.
+	 * The uniqueness comes from the timestamp and not from a suffix, because the name together with the prefix has to fit into columns of 40 characters.
+	 */
 	public static ValueAndName unique(@Nullable final String prefix)
 	{
 		final String prefixNorm = prefix != null ? prefix + "_" : "";
-		final String name = prefixNorm + Instant.now().toString();
+		final long uniqueMillis = lastUniqueMillis.updateAndGet(last -> Math.max(last + 1, System.currentTimeMillis()));
+		final String name = prefixNorm + Instant.ofEpochMilli(uniqueMillis);
 		return ofName(name);
 	}
 }
