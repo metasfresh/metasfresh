@@ -36,6 +36,7 @@ const createMasterdata = async () => await Backend.createMasterdata({
                 allowPickingAnyCustomer: true,
                 createShipmentPolicy: 'CL',
                 allowPickingAnyHU: true,
+                anonymousPickHUsOnTheFly: false, // otherwise a tap on the line opens the quantity window right away
                 pickTo: ['LU_TU', 'TU', 'LU_CU', 'CU'],
                 shipOnCloseLU: false,
                 allowCompletingPartialPickingJob: true,
