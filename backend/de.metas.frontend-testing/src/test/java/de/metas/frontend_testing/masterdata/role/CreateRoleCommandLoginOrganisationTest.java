@@ -5,6 +5,7 @@ import de.metas.adempiere.model.I_AD_Role;
 import de.metas.common.util.time.SystemTime;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
+import de.metas.mobile.application.repository.MobileApplicationInfoRepository;
 import de.metas.organization.OrgId;
 import de.metas.security.IRoleDAO;
 import de.metas.security.IUserRolePermissions;
@@ -111,6 +112,7 @@ public class CreateRoleCommandLoginOrganisationTest
 	{
 		return CreateRoleCommand.builder()
 				.context(new MasterdataContext())
+				.mobileApplicationInfoRepository(new MobileApplicationInfoRepository())
 				.request(request)
 				.identifier(Identifier.ofString("role1"))
 				.build()
