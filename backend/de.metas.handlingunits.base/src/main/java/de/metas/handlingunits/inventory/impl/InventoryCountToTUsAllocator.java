@@ -34,8 +34,6 @@ import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.IHUContext;
 import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
-import de.metas.handlingunits.IHandlingUnitsDAO;
-import de.metas.handlingunits.QtyTU;
 import de.metas.handlingunits.allocation.IAllocationDestination;
 import de.metas.handlingunits.allocation.IAllocationSource;
 import de.metas.handlingunits.allocation.impl.AllocationUtils;
@@ -57,6 +55,7 @@ import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_M_HU_PI_Version;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.X_M_HU_PI_Item;
+import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.storage.IHUStorage;
 import de.metas.handlingunits.storage.impl.PlainProductStorage;
 import de.metas.product.IProductBL;
@@ -67,9 +66,7 @@ import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.Builder;
-import lombok.Getter;
 import lombok.NonNull;
-import lombok.Value;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.api.AttributeConstants;
 import org.adempiere.mm.attributes.spi.impl.WeightTareAttributeValueCallout;
@@ -78,7 +75,6 @@ import org.compiere.model.I_M_Attribute;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -98,7 +94,7 @@ import java.util.stream.Stream;
  * <p>
  * No empties movements are created, because a count tells nothing about where the boxes went.
  * <p>
- * TUs which differ in packing instruction, lot or best-before date are never mixed. So the rule holds for each such {@link Kind} of TUs.
+ * TUs which differ in packing instruction, lot or best-before date are never mixed. So the rule holds for each such {@link CountedTUKind} of TUs.
  * <p>
  * It is not applied, and nothing is booked, if one of the following is true (see {@link #allocateIfApplicable()}):
  * <ul>
@@ -125,18 +121,12 @@ class InventoryCountToTUsAllocator
 			.add(HUAttributeConstants.ATTR_QRCode)
 			.build();
 
-	private static final Comparator<TUs> BY_HU_ID = Comparator.comparing(TUs::getHuId);
-	private static final Comparator<TUs> LEAST_QTY_FIRST = Comparator.comparing(TUs::getQty).thenComparing(BY_HU_ID);
-	private static final Comparator<TUs> MOST_QTY_FIRST = Comparator.comparing(TUs::getQty).reversed().thenComparing(BY_HU_ID);
-	private static final Comparator<TUs> GROUPS_FIRST = Comparator.comparing(TUs::isGroup).reversed();
-	private static final Comparator<TUs> FEWEST_TUS_FIRST = Comparator.comparing(TUs::getQtyTUs).thenComparing(BY_HU_ID);
-	private static final Comparator<TUs> MOST_TUS_FIRST = Comparator.comparing(TUs::getQtyTUs).reversed().thenComparing(BY_HU_ID);
-
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
-	@NonNull private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	@NonNull private final IHUPIItemProductDAO huPIItemProductDAO = Services.get(IHUPIItemProductDAO.class);
 	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
+
+	@NonNull private final HUQRCodesService huQRCodesService;
 
 	@NonNull private final IHUContext huContext;
 	@NonNull private final InventoryLineHU inventoryLineHU;
@@ -157,12 +147,15 @@ class InventoryCountToTUsAllocator
 	 */
 	@Builder
 	private InventoryCountToTUsAllocator(
+			@NonNull final HUQRCodesService huQRCodesService,
+			//
 			@NonNull final IHUContext huContext,
 			@NonNull final InventoryLineHU inventoryLineHU,
 			@NonNull final I_M_InventoryLine inventoryLineRecord,
 			@NonNull final ProductId productId,
 			@NonNull final ZonedDateTime date)
 	{
+		this.huQRCodesService = huQRCodesService;
 		this.huContext = huContext;
 		this.inventoryLineHU = inventoryLineHU;
 		this.inventoryLineRecord = inventoryLineRecord;
@@ -203,13 +196,13 @@ class InventoryCountToTUsAllocator
 			return false;
 		}
 
-		final ImmutableList<TUs> tusOnPallet = retrieveTUs(palletId);
+		final ImmutableList<CountedTUs> tusOnPallet = retrieveTUs(palletId);
 		if (!isCompletelyInTUs(qtyStored, tusOnPallet) || tusOnPallet.stream().anyMatch(this::hasOtherProducts))
 		{
 			return false;
 		}
 
-		final ImmutableList<Kind> kinds = createKinds(pallet, tusOnPallet);
+		final ImmutableList<CountedTUKind> kinds = createKinds(pallet, tusOnPallet);
 		if (kinds.isEmpty())
 		{
 			return false;
@@ -236,9 +229,9 @@ class InventoryCountToTUsAllocator
 	//
 	//
 
-	private ImmutableList<TUs> retrieveTUs(@NonNull final HuId palletId)
+	private ImmutableList<CountedTUs> retrieveTUs(@NonNull final HuId palletId)
 	{
-		final ImmutableList.Builder<TUs> result = ImmutableList.builder();
+		final ImmutableList.Builder<CountedTUs> result = ImmutableList.builder();
 		for (final I_M_HU includedHU : handlingUnitsBL.retrieveIncludedHUs(palletId))
 		{
 			final HuId huId = HuId.ofRepoId(includedHU.getM_HU_ID());
@@ -246,7 +239,7 @@ class InventoryCountToTUsAllocator
 
 			if (handlingUnitsBL.isTransportUnitOrAggregate(includedHU))
 			{
-				final TUs tus = retrieveTUsById(huId);
+				final CountedTUs tus = retrieveTUsById(huId);
 				if (!tus.isEmpty())
 				{
 					result.add(tus);
@@ -256,13 +249,13 @@ class InventoryCountToTUsAllocator
 		return result.build();
 	}
 
-	private TUs retrieveTUsById(@NonNull final HuId huId)
+	private CountedTUs retrieveTUsById(@NonNull final HuId huId)
 	{
 		final I_M_HU hu = handlingUnitsBL.getById(huId);
-		return TUs.builder()
+		return CountedTUs.builder()
 				.huId(huId)
 				.hu(hu)
-				.group(handlingUnitsBL.isAggregateHU(hu))
+				.isGroup(handlingUnitsBL.isAggregateHU(hu))
 				.qtyTUs(handlingUnitsBL.getTUsCount(hu))
 				.qty(getQty(hu))
 				.build();
@@ -273,22 +266,22 @@ class InventoryCountToTUsAllocator
 		return handlingUnitsBL.getStorageFactory().getStorage(hu).getQuantity(productId, stockUOM);
 	}
 
-	private boolean isCompletelyInTUs(@NonNull final Quantity qtyStored, @NonNull final ImmutableList<TUs> tusOnPallet)
+	private boolean isCompletelyInTUs(@NonNull final Quantity qtyStored, @NonNull final ImmutableList<CountedTUs> tusOnPallet)
 	{
 		return sumQty(tusOnPallet).compareTo(qtyStored) == 0;
 	}
 
-	private Quantity sumQty(@NonNull final Iterable<TUs> list)
+	private Quantity sumQty(@NonNull final Iterable<CountedTUs> list)
 	{
 		Quantity result = Quantity.zero(stockUOM);
-		for (final TUs tus : list)
+		for (final CountedTUs tus : list)
 		{
 			result = result.add(tus.getQty());
 		}
 		return result;
 	}
 
-	private boolean hasOtherProducts(@NonNull final TUs tus)
+	private boolean hasOtherProducts(@NonNull final CountedTUs tus)
 	{
 		final IHUStorage storage = handlingUnitsBL.getStorageFactory().getStorage(tus.getHu());
 		return storage.streamProductStorages()
@@ -305,16 +298,16 @@ class InventoryCountToTUsAllocator
 	/**
 	 * @return empty if the quantity per TU or the pallet's packing instruction item is missing for at least one kind
 	 */
-	private ImmutableList<Kind> createKinds(@NonNull final I_M_HU pallet, @NonNull final ImmutableList<TUs> tusOnPallet)
+	private ImmutableList<CountedTUKind> createKinds(@NonNull final I_M_HU pallet, @NonNull final ImmutableList<CountedTUs> tusOnPallet)
 	{
-		final Map<KindKey, List<TUs>> tusByKey = tusOnPallet.stream()
-				.sorted(MOST_QTY_FIRST)
+		final Map<CountedTUKindKey, List<CountedTUs>> tusByKey = tusOnPallet.stream()
+				.sorted(CountedTUs.MOST_QTY_FIRST)
 				.collect(Collectors.groupingBy(this::extractKindKey, LinkedHashMap::new, Collectors.toList()));
 
-		final ImmutableList.Builder<Kind> result = ImmutableList.builder();
-		for (final Map.Entry<KindKey, List<TUs>> entry : tusByKey.entrySet())
+		final ImmutableList.Builder<CountedTUKind> result = ImmutableList.builder();
+		for (final Map.Entry<CountedTUKindKey, List<CountedTUs>> entry : tusByKey.entrySet())
 		{
-			final Kind kind = createKindOrNull(pallet, entry.getKey().getTuPackingInstructionsId(), ImmutableList.copyOf(entry.getValue()));
+			final CountedTUKind kind = createKindOrNull(pallet, entry.getKey().getTuPackingInstructionsId(), ImmutableList.copyOf(entry.getValue()));
 			if (kind == null)
 			{
 				return ImmutableList.of();
@@ -324,13 +317,13 @@ class InventoryCountToTUsAllocator
 		return result.build();
 	}
 
-	private KindKey extractKindKey(@NonNull final TUs tus)
+	private CountedTUKindKey extractKindKey(@NonNull final CountedTUs tus)
 	{
 		final IAttributeStorage attributes = getAttributeStorage(tus.getHu());
 		final boolean hasLotNumber = attributes.hasAttribute(AttributeConstants.ATTR_LotNumber);
 		final boolean hasBestBeforeDate = attributes.hasAttribute(AttributeConstants.ATTR_BestBeforeDate);
 
-		return KindKey.builder()
+		return CountedTUKindKey.builder()
 				.tuPackingInstructionsId(handlingUnitsBL.getEffectivePackingInstructionsId(tus.getHu()))
 				.lotNumber(hasLotNumber ? StringUtils.trimBlankToNull(attributes.getValueAsString(AttributeConstants.ATTR_LotNumber)) : null)
 				.bestBeforeDate(hasBestBeforeDate ? attributes.getValueAsLocalDate(AttributeConstants.ATTR_BestBeforeDate) : null)
@@ -338,10 +331,10 @@ class InventoryCountToTUsAllocator
 	}
 
 	@Nullable
-	private Kind createKindOrNull(
+	private CountedTUKind createKindOrNull(
 			@NonNull final I_M_HU pallet,
 			@NonNull final HuPackingInstructionsId tuPackingInstructionsId,
-			@NonNull final ImmutableList<TUs> mostQtyFirst)
+			@NonNull final ImmutableList<CountedTUs> mostQtyFirst)
 	{
 		final I_M_HU mainTU = mostQtyFirst.get(0).getHu();
 		final BPartnerId bpartnerId = CoalesceUtil.coalesceSuppliers(
@@ -362,7 +355,7 @@ class InventoryCountToTUsAllocator
 			return null;
 		}
 
-		return new Kind(pallet, tuPackingInstructionsId, palletItem, qtyPerTU, extractAttributesForNewTUs(mainTU), mostQtyFirst);
+		return new CountedTUKind(pallet, tuPackingInstructionsId, palletItem, qtyPerTU, extractAttributesForNewTUs(mainTU), mostQtyFirst);
 	}
 
 	/**
@@ -390,10 +383,10 @@ class InventoryCountToTUsAllocator
 	private Quantity getStoredCapacityOrNull(
 			@NonNull final I_M_HU pallet,
 			@NonNull final HuPackingInstructionsId tuPackingInstructionsId,
-			@NonNull final ImmutableList<TUs> mostQtyFirst,
+			@NonNull final ImmutableList<CountedTUs> mostQtyFirst,
 			@Nullable final BPartnerId bpartnerId)
 	{
-		final HUPIItemProduct itemProduct = Stream.concat(mostQtyFirst.stream().map(TUs::getHu), Stream.of(pallet))
+		final HUPIItemProduct itemProduct = Stream.concat(mostQtyFirst.stream().map(CountedTUs::getHu), Stream.of(pallet))
 				.map(hu -> getLinkedItemProductOrNull(hu, tuPackingInstructionsId))
 				.filter(Objects::nonNull)
 				.findFirst()
@@ -458,10 +451,16 @@ class InventoryCountToTUsAllocator
 				: null;
 	}
 
+	/**
+	 * Groups with one TU are ignored, because their quantity can be the rest of an earlier count.
+	 */
 	@Nullable
-	private Quantity getWholeQtyPerTUOfLargestGroupOrNull(@NonNull final ImmutableList<TUs> mostQtyFirst)
+	private Quantity getWholeQtyPerTUOfLargestGroupOrNull(@NonNull final ImmutableList<CountedTUs> mostQtyFirst)
 	{
-		final TUs largestGroup = mostQtyFirst.stream().filter(TUs::isGroup).findFirst().orElse(null);
+		final CountedTUs largestGroup = mostQtyFirst.stream()
+				.filter(tus -> tus.isGroup() && !tus.getQtyTUs().isOne())
+				.findFirst()
+				.orElse(null);
 		if (largestGroup == null)
 		{
 			return null;
@@ -481,51 +480,51 @@ class InventoryCountToTUsAllocator
 	//
 	//
 
-	private void increase(@NonNull final ImmutableList<Kind> kinds, @NonNull final Quantity qtyToAdd)
+	private void increase(@NonNull final ImmutableList<CountedTUKind> kinds, @NonNull final Quantity qtyToAdd)
 	{
-		final Kind kind = kinds.stream()
-				.min(Comparator.comparing((Kind k) -> sumQty(k.getTus())).reversed())
+		final CountedTUKind kindWithMostQty = kinds.stream()
+				.min(Comparator.comparing((CountedTUKind kind) -> sumQty(kind.getTus())).reversed())
 				.orElseThrow(() -> new IllegalStateException("no TUs")); // shall not happen, checked by the caller
 
 		Quantity qtyRemaining = qtyToAdd;
 		while (qtyRemaining.signum() > 0)
 		{
-			final TUs partialTU = kind.streamPartialTUs().min(MOST_QTY_FIRST).orElse(null);
+			final CountedTUs partialTU = kindWithMostQty.streamPartialTUs().min(CountedTUs.MOST_QTY_FIRST).orElse(null);
 			if (partialTU == null)
 			{
 				break;
 			}
-			final Quantity qty = qtyRemaining.min(kind.getQtyFree(partialTU));
-			addFromInventory(kind, partialTU, qty);
+			final Quantity qty = qtyRemaining.min(kindWithMostQty.getQtyFree(partialTU));
+			addFromInventory(kindWithMostQty, partialTU, qty);
 			qtyRemaining = qtyRemaining.subtract(qty);
 		}
 
 		if (qtyRemaining.signum() > 0)
 		{
-			final TUs group = kind.streamFullGroups().min(MOST_TUS_FIRST).orElse(null);
+			final CountedTUs group = kindWithMostQty.streamFullGroups().min(CountedTUs.MOST_TUS_FIRST).orElse(null);
 			if (group != null)
 			{
-				addFromInventory(kind, group, qtyRemaining);
+				addFromInventory(kindWithMostQty, group, qtyRemaining);
 			}
 			else
 			{
-				addNewTUsFromInventory(kind, qtyRemaining);
+				addNewTUsFromInventory(kindWithMostQty, qtyRemaining);
 			}
 		}
 	}
 
-	private void decrease(@NonNull final ImmutableList<Kind> kinds, @NonNull final Quantity qtyToRemove)
+	private void decrease(@NonNull final ImmutableList<CountedTUKind> kinds, @NonNull final Quantity qtyToRemove)
 	{
-		final ImmutableList<Kind> leastQtyFirst = kinds.stream()
-				.sorted(Comparator.comparing((Kind kind) -> sumQty(kind.getTus())))
+		final ImmutableList<CountedTUKind> leastQtyFirst = kinds.stream()
+				.sorted(Comparator.comparing((CountedTUKind kind) -> sumQty(kind.getTus())))
 				.collect(ImmutableList.toImmutableList());
 
 		Quantity qtyRemaining = qtyToRemove;
-		for (final Kind kind : leastQtyFirst)
+		for (final CountedTUKind kind : leastQtyFirst)
 		{
 			while (qtyRemaining.signum() > 0 && !kind.getTus().isEmpty())
 			{
-				final TUs tus = getNextToDecrease(kind);
+				final CountedTUs tus = getNextToDecrease(kind);
 				final Quantity qty = qtyRemaining.min(kind.isOverfullTU(tus) ? kind.getQtySurplus(tus) : tus.getQty());
 				removeToInventory(kind, tus, qty);
 				qtyRemaining = qtyRemaining.subtract(qty);
@@ -533,13 +532,13 @@ class InventoryCountToTUsAllocator
 		}
 	}
 
-	private static TUs getNextToDecrease(@NonNull final Kind kind)
+	private static CountedTUs getNextToDecrease(@NonNull final CountedTUKind kind)
 	{
-		return Stream.<Stream<TUs>>of(
-						kind.streamOverfullTUs().sorted(BY_HU_ID),
-						kind.streamPartialTUs().sorted(LEAST_QTY_FIRST),
-						kind.streamFullGroups().sorted(FEWEST_TUS_FIRST),
-						kind.streamSeparateTUs().sorted(BY_HU_ID.reversed()))
+		return Stream.<Stream<CountedTUs>>of(
+						kind.streamOverfullTUs().sorted(CountedTUs.BY_HU_ID),
+						kind.streamPartialTUs().sorted(CountedTUs.LEAST_QTY_FIRST),
+						kind.streamFullGroups().sorted(CountedTUs.FEWEST_TUS_FIRST),
+						kind.streamSeparateTUs().sorted(CountedTUs.BY_HU_ID.reversed()))
 				.flatMap(tus -> tus)
 				.findFirst()
 				.orElseThrow(() -> new IllegalStateException("no TUs")); // shall not happen, checked by the caller
@@ -552,9 +551,9 @@ class InventoryCountToTUsAllocator
 	//
 	//
 
-	private void normalize(@NonNull final Kind kind)
+	private void normalize(@NonNull final CountedTUKind kind)
 	{
-		for (final TUs group : kind.getUnevenGroups())
+		for (final CountedTUs group : kind.getUnevenGroups())
 		{
 			if (kind.isPartialTU(group))
 			{
@@ -566,7 +565,7 @@ class InventoryCountToTUsAllocator
 			}
 		}
 
-		TUs overfullTU = kind.getFirstOverfullTUOrNull();
+		CountedTUs overfullTU = kind.getFirstOverfullTUOrNull();
 		while (overfullTU != null)
 		{
 			moveOut(kind, overfullTU, kind.getQtySurplus(overfullTU));
@@ -575,8 +574,8 @@ class InventoryCountToTUsAllocator
 
 		while (kind.streamPartialTUs().count() > 1)
 		{
-			final TUs source = kind.streamPartialTUs()
-					.min(GROUPS_FIRST.reversed().thenComparing(LEAST_QTY_FIRST))
+			final CountedTUs source = kind.streamPartialTUs()
+					.min(CountedTUs.GROUPS_FIRST.reversed().thenComparing(CountedTUs.LEAST_QTY_FIRST))
 					.orElseThrow(() -> new IllegalStateException("no partial TU")); // shall not happen, there are at least two
 			moveOut(kind, source, source.getQty());
 		}
@@ -585,11 +584,11 @@ class InventoryCountToTUsAllocator
 	/**
 	 * A group which was not booked, but has less than one full TU. There is nothing to move, so {@link AggregateHUTrxListener} can't correct the number of TUs.
 	 */
-	private void setToOneTU(@NonNull final Kind kind, @NonNull final TUs group)
+	private void setToOneTU(@NonNull final CountedTUKind kind, @NonNull final CountedTUs group)
 	{
 		final I_M_HU_Item groupItem = group.getHu().getM_HU_Item_Parent();
 		groupItem.setQty(BigDecimal.ONE);
-		handlingUnitsDAO.saveHUItem(groupItem);
+		handlingUnitsBL.saveHUItem(groupItem);
 		updateTare(group.getHu());
 
 		refresh(kind, group);
@@ -610,7 +609,7 @@ class InventoryCountToTUsAllocator
 	/**
 	 * Moving something out of a group makes {@link AggregateHUTrxListener} set the right number of TUs and split off a remaining rest. So one move is enough.
 	 */
-	private void moveOutRest(@NonNull final Kind kind, @NonNull final TUs group)
+	private void moveOutRest(@NonNull final CountedTUKind kind, @NonNull final CountedTUs group)
 	{
 		final Quantity qtyRest = kind.getQtyRest(group.getQty());
 		moveOut(kind, group, qtyRest.signum() > 0 ? qtyRest : kind.getQtyPerTU());
@@ -620,11 +619,11 @@ class InventoryCountToTUsAllocator
 	 * Moves the quantity, or the part of it that fits, to a partial TU: to a group if there is one, else to the fullest separate TU.
 	 * If there is no partial TU, then the quantity is moved to new TUs.
 	 */
-	private void moveOut(@NonNull final Kind kind, @NonNull final TUs source, @NonNull final Quantity qty)
+	private void moveOut(@NonNull final CountedTUKind kind, @NonNull final CountedTUs source, @NonNull final Quantity qty)
 	{
-		final TUs target = kind.streamPartialTUs()
+		final CountedTUs target = kind.streamPartialTUs()
 				.filter(tu -> !HuId.equals(tu.getHuId(), source.getHuId()))
-				.min(GROUPS_FIRST.thenComparing(MOST_QTY_FIRST))
+				.min(CountedTUs.GROUPS_FIRST.thenComparing(CountedTUs.MOST_QTY_FIRST))
 				.orElse(null);
 		if (target != null)
 		{
@@ -643,27 +642,27 @@ class InventoryCountToTUsAllocator
 	//
 	//
 
-	private void addFromInventory(@NonNull final Kind kind, @NonNull final TUs tus, @NonNull final Quantity qty)
+	private void addFromInventory(@NonNull final CountedTUKind kind, @NonNull final CountedTUs tus, @NonNull final Quantity qty)
 	{
 		prepareInventoryBooking(kind, tus, tus.getQty().add(qty));
 		load(inventoryAsSourceOrDestination(qty), tusAsSourceOrDestination(tus), qty, attributesNotTransferredWithInventory);
 		refresh(kind, tus);
 	}
 
-	private void addNewTUsFromInventory(@NonNull final Kind kind, @NonNull final Quantity qty)
+	private void addNewTUsFromInventory(@NonNull final CountedTUKind kind, @NonNull final Quantity qty)
 	{
 		load(inventoryAsSourceOrDestination(qty), newTUsAsDestination(kind), qty, attributesNotTransferredWithInventory);
 		refresh(kind);
 	}
 
-	private void removeToInventory(@NonNull final Kind kind, @NonNull final TUs tus, @NonNull final Quantity qty)
+	private void removeToInventory(@NonNull final CountedTUKind kind, @NonNull final CountedTUs tus, @NonNull final Quantity qty)
 	{
 		prepareInventoryBooking(kind, tus, tus.getQty().subtract(qty));
 		load(tusAsSourceOrDestination(tus).setDestroyEmptyHUs(true), inventoryAsSourceOrDestination(qty), qty, attributesNotTransferredWithInventory);
 		refresh(kind, tus);
 	}
 
-	private void moveToTU(@NonNull final Kind kind, @NonNull final TUs source, @NonNull final TUs target, @NonNull final Quantity qty)
+	private void moveToTU(@NonNull final CountedTUKind kind, @NonNull final CountedTUs source, @NonNull final CountedTUs target, @NonNull final Quantity qty)
 	{
 		prepareMove(kind, source, source.getQty().subtract(qty));
 		prepareMove(kind, target, target.getQty().add(qty));
@@ -671,25 +670,28 @@ class InventoryCountToTUsAllocator
 		refresh(kind, source, target);
 	}
 
-	private void moveToNewTUs(@NonNull final Kind kind, @NonNull final TUs source, @NonNull final Quantity qty)
+	private void moveToNewTUs(@NonNull final CountedTUKind kind, @NonNull final CountedTUs source, @NonNull final Quantity qty)
 	{
 		prepareMove(kind, source, source.getQty().subtract(qty));
 		load(tusAsSourceOrDestination(source).setDestroyEmptyHUs(true), newTUsAsDestination(kind), qty, IDENTIFYING_ATTRIBUTES);
-		refresh(kind, source);
+		final ImmutableList<I_M_HU> newTUs = refresh(kind, source);
+
+		// The HU producer does it only if the request refers to the source HU, but ours refers to the inventory line.
+		huQRCodesService.propagateQrForSplitHUs(source.getHu(), newTUs);
 	}
 
 	/**
 	 * If a rest will remain besides full TUs, then {@link AggregateHUTrxListener} shall do nothing,
 	 * because it would split off the rest without the rest's weight, if the weights are not transferred with this booking.
-	 * In that case {@link #moveOutRest(Kind, TUs)} is done later.
+	 * In that case {@link #moveOutRest(CountedTUKind, CountedTUs)} is done later.
 	 */
-	private void prepareInventoryBooking(@NonNull final Kind kind, @NonNull final TUs tus, @NonNull final Quantity qtyAfterBooking)
+	private void prepareInventoryBooking(@NonNull final CountedTUKind kind, @NonNull final CountedTUs tus, @NonNull final Quantity qtyAfterBooking)
 	{
 		final boolean restBesidesFullTUs = qtyAfterBooking.compareTo(kind.getQtyPerTU()) > 0 && kind.getQtyRest(qtyAfterBooking).signum() != 0;
 		setQtyPerTUForListener(tus, restBesidesFullTUs ? null : getQtyPerTUAfterBooking(kind, qtyAfterBooking));
 	}
 
-	private void prepareMove(@NonNull final Kind kind, @NonNull final TUs tus, @NonNull final Quantity qtyAfterBooking)
+	private void prepareMove(@NonNull final CountedTUKind kind, @NonNull final CountedTUs tus, @NonNull final Quantity qtyAfterBooking)
 	{
 		setQtyPerTUForListener(tus, getQtyPerTUAfterBooking(kind, qtyAfterBooking));
 	}
@@ -697,12 +699,12 @@ class InventoryCountToTUsAllocator
 	/**
 	 * @return the whole quantity if it's less than one full TU, so that {@link AggregateHUTrxListener} keeps the group with one TU
 	 */
-	private static Quantity getQtyPerTUAfterBooking(@NonNull final Kind kind, @NonNull final Quantity qtyAfterBooking)
+	private static Quantity getQtyPerTUAfterBooking(@NonNull final CountedTUKind kind, @NonNull final Quantity qtyAfterBooking)
 	{
 		return qtyAfterBooking.signum() > 0 ? qtyAfterBooking.min(kind.getQtyPerTU()) : kind.getQtyPerTU();
 	}
 
-	private void setQtyPerTUForListener(@NonNull final TUs tus, @Nullable final Quantity qtyPerTU)
+	private void setQtyPerTUForListener(@NonNull final CountedTUs tus, @Nullable final Quantity qtyPerTU)
 	{
 		if (tus.isGroup())
 		{
@@ -737,13 +739,13 @@ class InventoryCountToTUsAllocator
 		return new GenericAllocationSourceDestination(new PlainProductStorage(productId, qty), inventoryLineRecord);
 	}
 
-	private static HUListAllocationSourceDestination tusAsSourceOrDestination(@NonNull final TUs tus)
+	private static HUListAllocationSourceDestination tusAsSourceOrDestination(@NonNull final CountedTUs tus)
 	{
 		// UNIFORM, because the default strategy would overwrite what setQtyPerTUForListener did with the group's current quantity per TU
 		return HUListAllocationSourceDestination.of(tus.getHu(), AllocationStrategyType.UNIFORM);
 	}
 
-	private IAllocationDestination newTUsAsDestination(@NonNull final Kind kind)
+	private IAllocationDestination newTUsAsDestination(@NonNull final CountedTUKind kind)
 	{
 		final LUTUProducerDestination producer = new LUTUProducerDestination();
 		producer.setLU(kind.getPallet());
@@ -756,24 +758,29 @@ class InventoryCountToTUsAllocator
 
 	/**
 	 * Re-reads the booked TUs, and adds the TUs which were created by the booking.
+	 *
+	 * @return the created TUs
 	 */
-	private void refresh(@NonNull final Kind kind, @NonNull final TUs... booked)
+	private ImmutableList<I_M_HU> refresh(@NonNull final CountedTUKind kind, @NonNull final CountedTUs... booked)
 	{
-		for (final TUs tus : booked)
+		for (final CountedTUs tus : booked)
 		{
 			kind.update(retrieveTUsById(tus.getHuId()));
 		}
 
+		final ImmutableList.Builder<I_M_HU> createdHUs = ImmutableList.builder();
 		for (final I_M_HU includedHU : handlingUnitsBL.retrieveIncludedHUs(kind.getPalletId()))
 		{
 			final HuId huId = HuId.ofRepoId(includedHU.getM_HU_ID());
 			if (knownHuIds.add(huId))
 			{
-				final TUs newTUs = retrieveTUsById(huId);
+				final CountedTUs newTUs = retrieveTUsById(huId);
 				setMissingAttributes(newTUs.getHu(), kind.getAttributesForNewTUs());
 				kind.update(newTUs);
+				createdHUs.add(newTUs.getHu());
 			}
 		}
+		return createdHUs.build();
 	}
 
 	//
@@ -822,130 +829,5 @@ class InventoryCountToTUsAllocator
 	private static boolean isEmptyValue(@Nullable final Object value)
 	{
 		return value == null || Check.isBlank(value.toString());
-	}
-
-	//
-	//
-	// ------------------------------------------------------------------------------------------------------------
-	// Helper classes
-	//
-	//
-
-	/**
-	 * A group of TUs (aggregated HU), or one separate TU
-	 */
-	@Value
-	@Builder
-	private static class TUs
-	{
-		@NonNull HuId huId;
-		@NonNull I_M_HU hu;
-		boolean group;
-		@NonNull QtyTU qtyTUs;
-		@NonNull Quantity qty;
-
-		boolean isEmpty() {return qtyTUs.isZero() || qty.signum() <= 0;}
-	}
-
-	@Value
-	@Builder
-	private static class KindKey
-	{
-		@NonNull HuPackingInstructionsId tuPackingInstructionsId;
-		@Nullable String lotNumber;
-		@Nullable LocalDate bestBeforeDate;
-	}
-
-	/**
-	 * The TUs of a pallet which have the same packing instruction, lot and best-before date.
-	 * The TUs are assigned once, because a booking can transfer another lot or date from the inventory line to some of them.
-	 */
-	@Getter
-	private static class Kind
-	{
-		@NonNull private final I_M_HU pallet;
-		@NonNull private final HuPackingInstructionsId tuPackingInstructionsId;
-		@NonNull private final I_M_HU_PI_Item palletItem;
-		@NonNull private final Quantity qtyPerTU;
-		@NonNull private final ImmutableMap<AttributeCode, Object> attributesForNewTUs;
-
-		@NonNull private final Map<HuId, TUs> tusById = new LinkedHashMap<>();
-
-		private Kind(
-				@NonNull final I_M_HU pallet,
-				@NonNull final HuPackingInstructionsId tuPackingInstructionsId,
-				@NonNull final I_M_HU_PI_Item palletItem,
-				@NonNull final Quantity qtyPerTU,
-				@NonNull final ImmutableMap<AttributeCode, Object> attributesForNewTUs,
-				@NonNull final ImmutableList<TUs> tus)
-		{
-			this.pallet = pallet;
-			this.tuPackingInstructionsId = tuPackingInstructionsId;
-			this.palletItem = palletItem;
-			this.qtyPerTU = qtyPerTU;
-			this.attributesForNewTUs = attributesForNewTUs;
-			tus.forEach(this::update);
-		}
-
-		HuId getPalletId() {return HuId.ofRepoId(pallet.getM_HU_ID());}
-
-		ImmutableList<TUs> getTus() {return ImmutableList.copyOf(tusById.values());}
-
-		void update(@NonNull final TUs tus)
-		{
-			if (tus.isEmpty())
-			{
-				tusById.remove(tus.getHuId());
-			}
-			else
-			{
-				tusById.put(tus.getHuId(), tus);
-			}
-		}
-
-		Stream<TUs> streamFullGroups() {return getTus().stream().filter(tus -> tus.isGroup() && !isPartialTU(tus));}
-
-		ImmutableList<TUs> getUnevenGroups()
-		{
-			return getTus().stream()
-					.filter(tus -> tus.isGroup() && !isEvenGroup(tus))
-					.sorted(BY_HU_ID)
-					.collect(ImmutableList.toImmutableList());
-		}
-
-		Stream<TUs> streamSeparateTUs() {return getTus().stream().filter(tus -> !tus.isGroup());}
-
-		Stream<TUs> streamOverfullTUs() {return streamSeparateTUs().filter(this::isOverfullTU);}
-
-		Stream<TUs> streamPartialTUs() {return getTus().stream().filter(this::isPartialTU);}
-
-		@Nullable
-		TUs getFirstOverfullTUOrNull() {return streamOverfullTUs().min(BY_HU_ID).orElse(null);}
-
-		boolean isOverfullTU(@NonNull final TUs tus) {return !tus.isGroup() && getQtySurplus(tus).signum() > 0;}
-
-		Quantity getQtySurplus(@NonNull final TUs tu) {return tu.getQty().subtract(qtyPerTU);}
-
-		Quantity getQtyFree(@NonNull final TUs tu) {return qtyPerTU.subtract(tu.getQty());}
-
-		/**
-		 * @return true for a separate TU which is not full, and for a group with less than one full TU
-		 */
-		boolean isPartialTU(@NonNull final TUs tus) {return getQtyFree(tus).signum() > 0;}
-
-		private boolean isEvenGroup(@NonNull final TUs group)
-		{
-			return isPartialTU(group)
-					? group.getQtyTUs().isOne()
-					: group.getQty().compareTo(qtyPerTU.multiply(group.getQtyTUs().toInt())) == 0;
-		}
-
-		/**
-		 * @return what remains of the given quantity after filling as many TUs as possible
-		 */
-		Quantity getQtyRest(@NonNull final Quantity qty)
-		{
-			return Quantity.of(qty.toBigDecimal().remainder(qtyPerTU.toBigDecimal()), qtyPerTU.getUOM());
-		}
 	}
 }

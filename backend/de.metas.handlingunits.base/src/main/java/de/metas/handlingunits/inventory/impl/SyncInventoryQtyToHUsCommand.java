@@ -354,6 +354,7 @@ public class SyncInventoryQtyToHUsCommand
 		}
 
 		final boolean allocatedToTUs = InventoryCountToTUsAllocator.builder()
+				.huQRCodesService(huQRCodesService)
 				.huContext(huContext)
 				.inventoryLineHU(inventoryLineHU)
 				.inventoryLineRecord(inventoryLineRecord)

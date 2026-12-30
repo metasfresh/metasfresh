@@ -51,6 +51,7 @@ import de.metas.handlingunits.model.I_M_HU_Trx_Hdr;
 import de.metas.handlingunits.model.I_M_HU_Trx_Line;
 import de.metas.handlingunits.model.I_M_Inventory;
 import de.metas.handlingunits.model.I_M_InventoryLine;
+import de.metas.handlingunits.model.I_QRCode_Configuration;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_Item;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
@@ -460,6 +461,31 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 	}
 
 	/**
+	 * The product has one QR code for all aggregated TUs, so the TU which was split off gets it too
+	 */
+	@Test
+	void newTUSharesTheQRCodeOfTheGroup()
+	{
+		setupPieces("10");
+		final I_QRCode_Configuration qrCodeConfiguration = newInstance(I_QRCode_Configuration.class);
+		qrCodeConfiguration.setName("one QR code for aggregated TUs");
+		qrCodeConfiguration.setIsOneQRCodeForAggregatedHUs(true);
+		save(qrCodeConfiguration);
+		final I_M_Product product = load(productId, I_M_Product.class);
+		product.setQRCode_Configuration_ID(qrCodeConfiguration.getQRCode_Configuration_ID());
+		save(product);
+
+		final HUQRCodesService huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
+		final I_M_HU pallet = createPallet("[8x10]", Link.PALLET_AND_TUS);
+		final HUQRCode groupQRCode = huQRCodesService.getQRCodeByHuId(HuId.ofRepoId(getTUs(pallet).get(0).getM_HU_ID()));
+
+		count(pallet, "75");
+		assertPallet(pallet, "75", "[7x10] + 1x5");
+
+		assertThat(huQRCodesService.getFirstQRCodeByHuIdIfExists(HuId.ofRepoId(getSeparateTU(pallet).getM_HU_ID()))).contains(groupQRCode);
+	}
+
+	/**
 	 * A new TU which was filled from another TU of the pallet is linked to it in the HU trace.
 	 * NOTE: an instance writes the trace after the commit, so it's also written after the count here.
 	 */
@@ -588,6 +614,22 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 
 		count(pallet, qtyCount);
 		assertPallet(pallet, qtyCount, expected);
+	}
+
+	/**
+	 * A group with one TU tells nothing about the pieces per TU, so without a stored capacity it's kept as one TU
+	 */
+	@Test
+	void groupWithOneTUAndInfiniteCapacity()
+	{
+		setupPieces(INFINITE);
+		final I_M_HU pallet = createPallet("[6x10]", Link.NONE);
+
+		count(pallet, "7");
+		assertPallet(pallet, "7", "[1x7]");
+
+		count(pallet, "25");
+		assertPallet(pallet, "25", "[1x25]");
 	}
 
 	@Test
