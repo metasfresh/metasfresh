@@ -30,6 +30,7 @@ import de.metas.manufacturing.config.ReceiveUnitType;
 import de.metas.manufacturing.job.model.FinishedGoodsReceive;
 import de.metas.manufacturing.job.model.FinishedGoodsReceiveLine;
 import de.metas.manufacturing.job.model.ManufacturingJob;
+import de.metas.manufacturing.job.service.commands.receive.ReceiveGoodsCommand;
 import de.metas.manufacturing.workflows_api.ManufacturingMobileApplication;
 import de.metas.manufacturing.workflows_api.activity_handlers.issue.json.JsonAllergen;
 import de.metas.manufacturing.workflows_api.activity_handlers.issue.json.JsonHazardSymbol;
@@ -201,7 +202,7 @@ public class MaterialReceiptActivityHandler implements WFActivityHandler
 		final java.math.BigDecimal qtyReceived;
 
 		// With one piece per scan (weight captured at receipt) every receipt is one piece, also in TU mode, so the line counts pieces.
-		if (receiveUnitType.isTU() && line.getTuPIItemProductId() != null && !lineConfig.isReceiveOnePiecePerScan())
+		if (ReceiveGoodsCommand.isCountingTUs(receiveUnitType, line.getTuPIItemProductId(), lineConfig.isReceiveOnePiecePerScan()))
 		{
 			final HUPIItemProduct huPIItemProduct = huPIItemProductDAO.getById(line.getTuPIItemProductId());
 			final QtyTU qtyToReceiveTU = huPIItemProduct.computeQtyTUsOfTotalCUs(line.getQtyToReceive(), line.getProductId());

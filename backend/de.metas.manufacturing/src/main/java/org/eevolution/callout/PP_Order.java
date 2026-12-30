@@ -149,6 +149,15 @@ public class PP_Order extends CalloutEngine
 		updateQtyOrderedAndBatches(ppOrder);
 	}
 
+	/**
+	 * A packing belongs to its product; the one of the previous product makes the receipt fail.
+	 */
+	@CalloutMethod(columnNames = I_PP_Order.COLUMNNAME_M_Product_ID)
+	public void clearPackingOnProductChange(final I_PP_Order ppOrder)
+	{
+		ppOrder.setM_HU_PI_Item_Product_ID(-1);
+	}
+
 	@CalloutMethod(columnNames = I_PP_Order.COLUMNNAME_QtyEntered)
 	public void onQtyEnteredChanged(final I_PP_Order ppOrder)
 	{

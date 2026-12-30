@@ -409,6 +409,18 @@ export const GetQuantityDialog = {
             });
     }),
 
+    // Scan which receives right away, for where "qty-target" may stay the same after a receipt (e.g. while a TU is
+    // being filled): waits for the receipt's response instead.
+    scanCatchWeightQRCodeAndWaitForReceipt: async ({ qrCode }) => await test.step(`${NAME} - Scan and wait for the receipt: ${qrCode}`, async () => {
+        const responsePromise = page.waitForResponse(
+            (response) => response.url().includes('/manufacturing/event') && response.request().method() === 'POST',
+            { timeout: SLOW_ACTION_TIMEOUT }
+        );
+        await BarcodeScannerComponent.type(qrCode);
+        expect((await responsePromise).ok(), 'receipt event').toBeTruthy();
+        await page.locator('.loading').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
     // Mandatory catch-weight scan: the dialog opens on the scanner and offers neither the quantity form
     // (so nothing can be confirmed) nor the switch to manual input.
     expectOnlyCatchWeightScanOffered: async () => await test.step(`${NAME} - Expect only the catch weight scan to be offered`, async () => {

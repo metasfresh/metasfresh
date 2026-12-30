@@ -21,4 +21,9 @@ public class JsonSetWFNodeFlagsRequest
 	 * (JSON {@code null} is indistinguishable from "omitted" here), {@code null} leaves it unchanged.
 	 */
 	@Nullable String alwaysAvailableToUser;
+
+	/**
+	 * {@code AD_WF_Node.PP_Activity_Type}; an empty string clears it, {@code null} leaves it unchanged.
+	 */
+	@Nullable String activityType;
 }

@@ -4,22 +4,32 @@ import com.google.common.collect.ImmutableList;
 import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
+import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.HuPackingInstructionsItemId;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.qrcodes.model.HUQRCodePackingInfo;
+import de.metas.handlingunits.qrcodes.model.HUQRCodeUnitType;
 import de.metas.i18n.TranslatableStrings;
+import de.metas.manufacturing.config.ReceiveUnitType;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
+import de.metas.scannable_code.ScannedCode;
 import de.metas.uom.UomId;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_UOM;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -233,6 +243,256 @@ class ReceiveGoodsCommandTest
 				hu -> true);
 
 		assertThat(currentTU).containsSame(realTU);
+	}
+
+	@Nested
+	class GetPackingToConvertWith
+	{
+		@Test
+		void selectedFinite_selected()
+		{
+			final HUPIItemProduct selectedPacking = finiteHUPIItemProduct(10);
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(finiteHUPIItemProduct(15), selectedPacking))
+					.isSameAs(selectedPacking);
+		}
+
+		@Test
+		void selectedUnlimited_linePacking()
+		{
+			final HUPIItemProduct linePacking = finiteHUPIItemProduct(15);
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(linePacking, infiniteHUPIItemProduct()))
+					.isSameAs(linePacking);
+		}
+
+		@Test
+		void selectedVirtual_linePacking()
+		{
+			final HUPIItemProduct linePacking = finiteHUPIItemProduct(15);
+			final HUPIItemProduct virtualPacking = finiteHUPIItemProduct(1).toBuilder()
+					.id(HUPIItemProductId.VIRTUAL_HU)
+					.build();
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(linePacking, virtualPacking))
+					.isSameAs(linePacking);
+		}
+
+		@Test
+		void nothingSelected_linePacking()
+		{
+			final HUPIItemProduct linePacking = finiteHUPIItemProduct(15);
+
+			assertThat(ReceiveGoodsCommand.getPackingToConvertWith(linePacking, null))
+					.isSameAs(linePacking);
+		}
+	}
+
+	/**
+	 * The packing in which a receipt counted; a receipt in pieces has none.
+	 */
+	@Nested
+	class GetCountedTUPackingId
+	{
+		private final HUPIItemProductId packingId = HUPIItemProductId.ofRepoId(1);
+
+		@Test
+		void countingTUs_packing()
+		{
+			assertThat(countedTUPackingId(ReceiveUnitType.TU, false)).isEqualTo(packingId);
+		}
+
+		@Test
+		void pieces_none()
+		{
+			final boolean countingTUs = ReceiveGoodsCommand.isCountingTUs(ReceiveUnitType.CU, packingId, false);
+
+			assertThat(ReceiveGoodsCommand.getCountedTUPackingId(countingTUs, () -> {
+				throw new AssertionError("the packing is not asked for a receipt in pieces");
+			})).isNull();
+		}
+
+		@Test
+		void onePiecePerScan_TUMode_none()
+		{
+			assertThat(countedTUPackingId(ReceiveUnitType.TU, true)).isNull();
+		}
+
+		@Test
+		void lineWithoutPacking_TUMode_none()
+		{
+			assertThat(ReceiveGoodsCommand.isCountingTUs(ReceiveUnitType.TU, null, false)).isFalse();
+		}
+
+		@Nullable
+		private HUPIItemProductId countedTUPackingId(final ReceiveUnitType receiveUnitType, final boolean receiveOnePiecePerScan)
+		{
+			return ReceiveGoodsCommand.getCountedTUPackingId(
+					ReceiveGoodsCommand.isCountingTUs(receiveUnitType, packingId, receiveOnePiecePerScan),
+					() -> packingId);
+		}
+	}
+
+	/**
+	 * A scanned weight label stands for one piece, also on a line which counts TUs.
+	 */
+	@Nested
+	class ScannedWeightLabel
+	{
+		private final ScannedCode label = ScannedCode.ofString("weight-label");
+
+		@Test
+		void countingTUs_weightAndLabel_onePiece_packingStays()
+		{
+			final boolean countingTUs = ReceiveGoodsCommand.isCountingTUs(ReceiveUnitType.TU, HUPIItemProductId.ofRepoId(1), false);
+			final boolean onePiece = ReceiveGoodsCommand.isOnePieceReceipt(false, countingTUs, weight(), label);
+
+			assertThat(onePiece).isTrue();
+			assertThat(received(BigDecimal.ONE, onePiece).toBigDecimal()).isEqualByComparingTo("1");
+			assertThat(ReceiveGoodsCommand.getCountedTUPackingId(countingTUs, () -> HUPIItemProductId.ofRepoId(1)))
+					.isEqualTo(HUPIItemProductId.ofRepoId(1));
+		}
+
+		@Test
+		void countingTUs_typedQtyWithWeight_converted()
+		{
+			final boolean onePiece = ReceiveGoodsCommand.isOnePieceReceipt(false, true, weight(), null);
+
+			assertThat(onePiece).isFalse();
+			assertThat(received(BigDecimal.ONE, onePiece).toBigDecimal()).isEqualByComparingTo("2");
+		}
+
+		@Test
+		void countingTUs_typedQtyWithoutWeight_converted()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(false, true, null, null)).isFalse();
+		}
+
+		@Test
+		void countingTUs_labelWithoutWeight_converted()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(false, true, null, label)).isFalse();
+		}
+
+		@Test
+		void mandatoryOnePiecePerScan_onePiece()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(true, false, weight(), label)).isTrue();
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(true, false, null, null)).isTrue();
+		}
+
+		@Test
+		void receiveUnitPieces_qtyAsEntered()
+		{
+			assertThat(ReceiveGoodsCommand.isOnePieceReceipt(false, false, weight(), label)).isFalse();
+		}
+
+		@Test
+		void countingTUs_weightAndLabel_otherQtyThanOne_refused()
+		{
+			final boolean onePiece = ReceiveGoodsCommand.isOnePieceReceipt(false, true, weight(), label);
+
+			assertThatThrownBy(() -> received(BigDecimal.valueOf(2), onePiece))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(ReceiveGoodsCommand.MSG_CatchWeightReceiveOneAtATime.toAD_Message());
+		}
+
+		private Quantity weight()
+		{
+			return new Quantity(new BigDecimal("0.101"), uomKg);
+		}
+
+		private Quantity received(final BigDecimal qtyEntered, final boolean onePiece)
+		{
+			return ReceiveGoodsCommand.computeQtyToReceive(qtyEntered, uomKgId, finiteHUPIItemProduct(2), onePiece);
+		}
+	}
+
+	/**
+	 * The label of a new TU names the TU, not the number of pieces.
+	 */
+	@Nested
+	class GetPackingOfUnusedTULabel
+	{
+		private final HuPackingInstructionsId tuA = HuPackingInstructionsId.ofRepoId(1001);
+		private final HuPackingInstructionsId tuB = HuPackingInstructionsId.ofRepoId(1002);
+		private final HuPackingInstructionsId tuC = HuPackingInstructionsId.ofRepoId(1003);
+		private final Map<HuPackingInstructionsItemId, HuPackingInstructionsId> tuByItem = new HashMap<>();
+
+		private HUPIItemProduct linePacking;
+
+		@BeforeEach
+		void createLinePacking()
+		{
+			linePacking = packing(1, tuA, 15);
+		}
+
+		@Test
+		void labelOfTheLinesTU_linePacking_evenIfTheTUHasASecondOne()
+		{
+			assertThat(choose(Optional.empty(), tuA, Optional.of(packing(2, tuA, 12)), Optional.of(packing(3, tuA, 10))))
+					.isEqualTo(linePacking.getId());
+		}
+
+		@Test
+		void labelOfTheOrdersTU_whileTheLineCountsInAnother_orderPacking()
+		{
+			assertThat(choose(Optional.empty(), tuB, Optional.of(packing(2, tuB, 12)), Optional.of(packing(3, tuB, 10))))
+					.isEqualTo(HUPIItemProductId.ofRepoId(2));
+		}
+
+		@Test
+		void labelOfAnotherTU_itsOfferedPacking()
+		{
+			assertThat(choose(Optional.empty(), tuB, Optional.of(packing(2, tuC, 12)), Optional.of(packing(3, tuB, 10))))
+					.isEqualTo(HUPIItemProductId.ofRepoId(3));
+		}
+
+		@Test
+		void nothingFound_linePackingStays()
+		{
+			assertThat(choose(Optional.empty(), tuB, Optional.empty(), Optional.empty())).isNull();
+		}
+
+		@Test
+		void labelWithAnExistingHU_noSelection()
+		{
+			assertThat(choose(Optional.of(HuId.ofRepoId(5)), tuB, Optional.empty(), Optional.of(packing(3, tuB, 10)))).isNull();
+		}
+
+		@Nullable
+		private HUPIItemProductId choose(
+				final Optional<HuId> labelHUId,
+				final HuPackingInstructionsId labelTU,
+				final Optional<HUPIItemProduct> orderPacking,
+				final Optional<HUPIItemProduct> offeredPacking)
+		{
+			final HuPackingInstructionsId unusedLabelTU = ReceiveGoodsCommand.getPackingInstructionsIdOfUnusedTULabel(
+					labelHUId.orElse(null),
+					HUQRCodePackingInfo.builder().huUnitType(HUQRCodeUnitType.TU).packingInstructionsId(labelTU).caption("TU").build());
+			if (unusedLabelTU == null)
+			{
+				return null;
+			}
+
+			return ReceiveGoodsCommand.getPackingOfTULabel(
+					packing -> unusedLabelTU.equals(tuByItem.get(packing.getPiItemId())),
+					linePacking,
+					() -> orderPacking,
+					() -> offeredPacking);
+		}
+
+		private HUPIItemProduct packing(final int id, final HuPackingInstructionsId tu, final int qtyCUsPerTU)
+		{
+			final HUPIItemProduct packing = HUPIItemProduct.builder()
+					.id(HUPIItemProductId.ofRepoId(id))
+					.name(TranslatableStrings.anyLanguage("TU " + id))
+					.piItemId(HuPackingInstructionsItemId.ofRepoId(id))
+					.qtyCUsPerTU(new Quantity(BigDecimal.valueOf(qtyCUsPerTU), uomKg))
+					.build();
+			tuByItem.put(packing.getPiItemId(), tu);
+			return packing;
+		}
 	}
 
 	private static I_M_HU newHU()

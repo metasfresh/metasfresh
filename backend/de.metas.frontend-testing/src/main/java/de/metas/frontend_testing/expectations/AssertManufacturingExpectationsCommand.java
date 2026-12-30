@@ -13,11 +13,13 @@ import de.metas.costing.ICurrentCostsRepository;
 import de.metas.product.ProductId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_Fact_Acct;
 import org.compiere.model.I_M_CostElement;
 import org.compiere.model.I_M_Product_Acct;
+import org.compiere.util.Env;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
@@ -26,11 +28,14 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 import de.metas.frontend_testing.expectations.request.JsonManufacturingExpectation;
+import de.metas.frontend_testing.expectations.request.QtyAndUOMString;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.IHUAssignmentDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.model.I_M_HU_Assignment;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.logging.LogManager;
 import de.metas.organization.OrgId;
@@ -49,6 +54,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static de.metas.frontend_testing.expectations.assertions.Assertions.assertThat;
 import static de.metas.frontend_testing.expectations.assertions.Assertions.fail;
@@ -61,6 +69,7 @@ public class AssertManufacturingExpectationsCommand
 	@NonNull private static final Logger logger = LogManager.getLogger(AssertPickingExpectationsCommand.class);
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IPPOrderDAO ppOrderDAO = Services.get(IPPOrderDAO.class);
+	@NonNull private final IHUAssignmentDAO huAssignmentDAO = Services.get(IHUAssignmentDAO.class);
 	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 	@NonNull private final AssertExpectationsCommandServices services;
 	@NonNull private final MasterdataContext context;
@@ -93,13 +102,13 @@ public class AssertManufacturingExpectationsCommand
 		if (expectation.getReceivedHUs() != null)
 		{
 			final ArrayList<I_PP_Order_Qty> actuals = new ArrayList<>(services.getPPOrderQtyForFinishedGoodsReceive(ppOrderId));
-			assertReceivedHUs(expectation.getReceivedHUs(), actuals);
+			assertReceivedHUs(ppOrderId, expectation.getReceivedHUs(), actuals);
 		}
 
 		if (expectation.getReceivedCoProductHUs() != null)
 		{
 			final ArrayList<I_PP_Order_Qty> actuals = new ArrayList<>(services.getPPOrderQtyForCoProductReceive(ppOrderId));
-			assertReceivedHUs(expectation.getReceivedCoProductHUs(), actuals);
+			assertReceivedHUs(ppOrderId, expectation.getReceivedCoProductHUs(), actuals);
 		}
 
 		if (expectation.getIssuedHUs() != null)
@@ -364,7 +373,7 @@ public class AssertManufacturingExpectationsCommand
 				.orElseGet(() -> ppOrderIdentifier.toId(PPOrderId.class));
 	}
 
-	public void assertReceivedHUs(final List<JsonManufacturingExpectation.ReceivedHU> expectations, final ArrayList<I_PP_Order_Qty> actuals)
+	public void assertReceivedHUs(final PPOrderId ppOrderId, final List<JsonManufacturingExpectation.ReceivedHU> expectations, final ArrayList<I_PP_Order_Qty> actuals)
 	{
 		assertThat(actuals).hasSameSize(expectations);
 
@@ -382,12 +391,12 @@ public class AssertManufacturingExpectationsCommand
 
 				final JsonManufacturingExpectation.ReceivedHU expectation = expectations.get(i);
 				final I_PP_Order_Qty actual = actuals.get(i);
-				assertReceivedHU(expectation, actual);
+				assertReceivedHU(ppOrderId, expectation, actual);
 			}
 		});
 	}
 
-	private void assertReceivedHU(final JsonManufacturingExpectation.ReceivedHU expectation, final I_PP_Order_Qty actual)
+	private void assertReceivedHU(final PPOrderId ppOrderId, final JsonManufacturingExpectation.ReceivedHU expectation, final I_PP_Order_Qty actual)
 	{
 		softly(() -> {
 			softlyPutContext("expectation", expectation);
@@ -418,7 +427,42 @@ public class AssertManufacturingExpectationsCommand
 			{
 				assertThat(getQty(actual)).as("qty").isEqualTo(expectation.getQty().toQuantity());
 			}
+
+			if (expectation.getAssignedQty() != null)
+			{
+				assertAssignedQty(ppOrderId, HuId.ofRepoId(actual.getM_HU_ID()), expectation.getAssignedQty());
+			}
 		});
+	}
+
+	private void assertAssignedQty(final PPOrderId ppOrderId, final HuId huId, final QtyAndUOMString expectedQty)
+	{
+		final I_M_HU_Assignment assignment = Stream.<Supplier<HuId>>of(() -> huId, () -> getTuId(huId), () -> getLuId(huId))
+				.map(Supplier::get)
+				.filter(Objects::nonNull)
+				.map(assignedHuId -> retrieveHUAssignmentOrNull(ppOrderId, assignedHuId))
+				.filter(Objects::nonNull)
+				.findFirst()
+				.orElse(null);
+
+		if (assignment == null)
+		{
+			fail("assignedQty: no M_HU_Assignment of " + ppOrderId + " for " + huId + ", its TU or its LU");
+			return;
+		}
+
+		assertThat(assignment.getQty()).as("assignedQty").isEqualByComparingTo(expectedQty.getQty());
+	}
+
+	@Nullable
+	private I_M_HU_Assignment retrieveHUAssignmentOrNull(final PPOrderId ppOrderId, final HuId huId)
+	{
+		return huAssignmentDAO.retrieveHUAssignmentOrNull(
+				Env.getCtx(),
+				huId.getRepoId(),
+				InterfaceWrapperHelper.getTableId(I_PP_Order.class),
+				ppOrderId.getRepoId(),
+				ITrx.TRXNAME_ThreadInherited);
 	}
 
 	private HuId getLuId(final I_PP_Order_Qty record)
