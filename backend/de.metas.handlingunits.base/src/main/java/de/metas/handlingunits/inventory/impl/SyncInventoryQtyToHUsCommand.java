@@ -352,6 +352,20 @@ public class SyncInventoryQtyToHUsCommand
 		{
 			huContext.setProperty(IHUContext.PROPERTY_AttributesNotTransferred, Weightables.WEIGHT_ATTRIBUTES);
 		}
+
+		final boolean allocatedToTUs = InventoryCountToTUsAllocator.builder()
+				.huContext(huContext)
+				.inventoryLineHU(inventoryLineHU)
+				.inventoryLineRecord(inventoryLineRecord)
+				.productId(productId)
+				.date(inventory.getMovementDate())
+				.build()
+				.allocateIfApplicable();
+		if (allocatedToTUs)
+		{
+			return ImmutableList.of(inventoryLineHU);
+		}
+
 		HULoader.of(source, destination)
 				.load(AllocationUtils.builder()
 						.setHUContext(huContext)
