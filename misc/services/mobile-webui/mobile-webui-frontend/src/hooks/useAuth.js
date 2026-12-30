@@ -39,6 +39,8 @@ export function ProvideAuth({ children }) {
       // The UI trace keeps the user per browser tab, so a newly opened tab does not have it yet.
       if (userFromCookie) {
         uiTrace.restoreUser({ ...userFromCookie, language: languageFromCookie });
+      } else if (String(uiTrace.getUser()?.userFullname) !== userFullnameFromCookies) {
+        uiTrace.clearUser();
       }
       console.log('ProvideAuth: Logged in by token from cookie');
     } else {
@@ -65,8 +67,16 @@ export const useAuth = () => {
 // this cookie is left from the previous login, which shows in the full name.
 const getLoginUserFromCookie = () => {
   const json = Cookies.get('LoginUser');
-  const user = json ? JSON.parse(json) : null;
-  return user && String(user.userFullname) === Cookies.get('UserFullname') ? user : null;
+  if (!json) return null;
+
+  try {
+    const user = JSON.parse(json);
+    return String(user.userFullname) === Cookies.get('UserFullname') ? user : null;
+  } catch (error) {
+    // must not keep the app from starting, not even the login screen would be shown
+    console.warn('Ignoring unreadable LoginUser cookie', error);
+    return null;
+  }
 };
 
 // Provider hook that creates auth object and handles state

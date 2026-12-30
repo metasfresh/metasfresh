@@ -35,7 +35,7 @@ export const logout = () => {
   clearUser();
 };
 
-const getUser = () => {
+export const getUser = () => {
   let userStr = null;
   try {
     userStr = sessionStorage.getItem(PROP_User);

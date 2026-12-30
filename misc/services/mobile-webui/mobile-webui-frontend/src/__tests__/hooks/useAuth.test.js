@@ -24,6 +24,7 @@ const loginFromCookies = (cookies = COOKIES) => {
 };
 
 const getTraceUser = () => JSON.parse(window.sessionStorage.getItem('uiTraceUser'));
+const setTraceUser = (user) => window.sessionStorage.setItem('uiTraceUser', JSON.stringify(user));
 
 describe('login from cookies', () => {
   const originalLocation = window.location;
@@ -64,5 +65,25 @@ describe('login from cookies', () => {
 
     expect(getTraceUser()).toBeNull();
     expect(Cookies.remove).toHaveBeenCalledWith('LoginUser');
+  });
+
+  it('forgets the user the tab already has, if somebody else is logged in', () => {
+    setTraceUser(USER);
+    loginFromCookies({ ...COOKIES, Token: 'token2', UserFullname: 'User Two' });
+
+    expect(getTraceUser()).toBeNull();
+  });
+
+  it('keeps the user the tab already has, if the login was stored by an older version', () => {
+    setTraceUser(USER);
+    loginFromCookies({ ...COOKIES, LoginUser: undefined });
+
+    expect(getTraceUser()).toEqual(USER);
+  });
+
+  it('starts also with an unreadable user cookie', () => {
+    loginFromCookies({ ...COOKIES, LoginUser: '{bad' });
+
+    expect(getTraceUser()).toBeNull();
   });
 });
