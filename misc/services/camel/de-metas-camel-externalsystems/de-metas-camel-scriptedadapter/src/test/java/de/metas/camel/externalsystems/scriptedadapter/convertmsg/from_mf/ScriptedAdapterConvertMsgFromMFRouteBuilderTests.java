@@ -117,7 +117,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilderTests extends CamelTestS
 		Mockito.when(oauth2TokenManager.getAccessToken(Mockito.anyString(), Mockito.nullable(String.class), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
 				.thenReturn("dummy-oauth2-token");
 
-		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, sftpDeliveryProcessor);
+		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, sftpDeliveryProcessor, new FormTokenUploadProcessor());
 	}
 
 	@Test

@@ -99,6 +99,31 @@ public interface I_CT_Send
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
+	 * Set Exported at.
+	 * When the export of the send was invoked;
+ from then on it awaits the answer of Connect-Transport
+	 *
+	 * <br>Type: DateTime
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_ExportedAt (@Nullable java.sql.Timestamp CT_ExportedAt);
+
+	/**
+	 * Get Exported at.
+	 * When the export of the send was invoked;
+ from then on it awaits the answer of Connect-Transport
+	 *
+	 * <br>Type: DateTime
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getCT_ExportedAt();
+
+	ModelColumn<I_CT_Send, Object> COLUMN_CT_ExportedAt = new ModelColumn<>(I_CT_Send.class, "CT_ExportedAt", null);
+	String COLUMNNAME_CT_ExportedAt = "CT_ExportedAt";
+
+	/**
 	 * Set File send.
 	 * The Connect-Transport send whose export writes the upload file this send is part of.
 	 *

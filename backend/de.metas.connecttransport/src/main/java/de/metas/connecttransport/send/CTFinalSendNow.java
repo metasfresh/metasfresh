@@ -28,6 +28,8 @@ public class CTFinalSendNow
 	public static final AdMessageKey MSG_RunAlreadyFinallySent = AdMessageKey.of("de.metas.connecttransport.RunAlreadyFinallySent");
 	public static final AdMessageKey MSG_NotACTTourInstance = AdMessageKey.of("de.metas.connecttransport.NotACTTourInstance");
 	public static final AdMessageKey MSG_ReUploadNotAllowed = AdMessageKey.of("de.metas.connecttransport.ReUploadNotAllowed");
+	/** Connect-Transport takes no file that touches a tour after the start of its planning: the dispatcher confirms that it has not started */
+	public static final AdMessageKey MSG_ReUploadPlanningNotConfirmed = AdMessageKey.of("de.metas.connecttransport.ReUploadPlanningNotConfirmed");
 	/** {0} = the document numbers of the run's orders for which picking started */
 	public static final AdMessageKey MSG_ReUploadPickingStarted = AdMessageKey.of("de.metas.connecttransport.ReUploadPickingStarted");
 
@@ -93,9 +95,18 @@ public class CTFinalSendNow
 		return run != null && !runCalendar.isDeliveryOver(run, SystemTime.asInstant());
 	}
 
-	/** Re-checks {@link #isReUploadAllowed} and re-uploads the run (also re-checked by {@link CTSendService#reUpload} under the run's lock). */
-	public CTSendResult reUpload(@NonNull final I_M_Tour_Instance tourInstance)
+	/**
+	 * Re-checks {@link #isReUploadAllowed} and re-uploads the run (also re-checked by {@link CTSendService#reUpload} under the run's lock).
+	 *
+	 * @param reUploadConfirmed the dispatcher's confirmation that the planning of the run's tours in Connect-Transport has not started
+	 * @throws AdempiereException {@link #MSG_ReUploadPlanningNotConfirmed} without the confirmation, before anything else is checked
+	 */
+	public CTSendResult reUpload(@NonNull final I_M_Tour_Instance tourInstance, final boolean reUploadConfirmed)
 	{
+		if (!reUploadConfirmed)
+		{
+			throw new AdempiereException(MSG_ReUploadPlanningNotConfirmed);
+		}
 		if (!isReUploadAllowed(tourInstance))
 		{
 			throw new AdempiereException(MSG_ReUploadNotAllowed);

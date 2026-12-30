@@ -9,6 +9,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import com.google.common.collect.ImmutableList;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -157,7 +158,8 @@ public class CTSendRepository
 	{
 		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, send.getM_Tour_Instance_ID())
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT)
+				// U: the file was sent completely, Connect-Transport most probably has it
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.RESULT_UNKNOWN)
 				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, send.getCT_Send_ID())
 				.orderByDescending(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.create()
@@ -191,16 +193,33 @@ public class CTSendRepository
 				.map(CTRun::ofSend);
 	}
 
-	/** Reads committed data (out of transaction). @return {@code true} if the run has a final send that is pending or succeeded */
-	public boolean hasFinalSendPendingOrSucceeded(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	/**
+	 * Reads committed data (out of transaction). @return {@code true} if the run has a final send that ends it: pending, sent, result unknown, or
+	 * rejected for good (status {@code R}, see {@link de.metas.connecttransport.send.upload.CTUploadOutcome.Kind#REJECTED_FINAL}); an errored
+	 * final send ({@code E}) does not, it is retried
+	 */
+	public boolean hasFinalSendThatEndsTheRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.PENDING)
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.RESULT_UNKNOWN, CTSendStatus.PENDING, CTSendStatus.REJECTED)
 				.create()
 				.anyMatch();
+	}
+
+	/**
+	 * Reads committed data (out of transaction). @return the sends whose upload awaited its answer (see {@link #hasUploadAwaitingResponse}) but was
+	 * exported before {@code exportedBefore}: no answer is to be expected any more
+	 */
+	@NonNull
+	public ImmutableList<I_CT_Send> getUploadsWithoutResponseSince(@NonNull final Instant exportedBefore)
+	{
+		return pendingExportedSends(CompareQueryFilter.Operator.LESS, exportedBefore)
+				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.listImmutable(I_CT_Send.class);
 	}
 
 	/** Reads committed data (out of transaction). @return {@code true} if the run has a send (of any status) of the given slot and kind */
@@ -213,6 +232,28 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, isFinal)
 				.create()
 				.anyMatch();
+	}
+
+	/**
+	 * Reads committed data (out of transaction). The upload of a send is awaiting its answer while the send is pending ({@code P}) and its export was
+	 * invoked at {@code exportedAfter} or later ({@code CT_ExportedAt}, set with the outcome of the invocation).
+	 *
+	 * @return {@code true} if a send's upload awaits its answer
+	 */
+	public boolean hasUploadAwaitingResponse(@NonNull final Instant exportedAfter)
+	{
+		return pendingExportedSends(CompareQueryFilter.Operator.GREATER_OR_EQUAL, exportedAfter)
+				.create()
+				.anyMatch();
+	}
+
+	/** Out of transaction: the pending sends whose export was invoked ({@code CT_ExportedAt} set) and whose {@code CT_ExportedAt} compares as given */
+	private IQueryBuilder<I_CT_Send> pendingExportedSends(@NonNull final CompareQueryFilter.Operator exportedAtOperator, @NonNull final Instant exportedAt)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.PENDING)
+				.addNotNull(I_CT_Send.COLUMNNAME_CT_ExportedAt)
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, exportedAtOperator, Timestamp.from(exportedAt));
 	}
 
 	/** @return the send whose {@code AD_PInstance_ID} is the given one (the lowest {@code CT_Send_ID} if several) */
