@@ -20,6 +20,11 @@ export const login = (properties) => {
   trace({ eventName: 'login' });
 };
 
+/** Sets the user of this browser tab without tracing a login: the user logged in earlier, in another tab. */
+export const restoreUser = (user) => {
+  sessionStorage.setItem(PROP_User, JSON.stringify(user));
+};
+
 export const logout = () => {
   trace({ eventName: 'logout' });
   sessionStorage.removeItem(PROP_User);
@@ -86,6 +91,7 @@ const setCurrentEventId = (id) => {
 
 const createEvent = async (properties) => {
   const id = properties?.id ? properties.id : uuidv4();
+  const user = getUser(); // before the first await, so that the logout event still gets the user who logged out
 
   return {
     ...properties,
@@ -93,7 +99,7 @@ const createEvent = async (properties) => {
     id,
     timestamp: Date.now(),
     device: await getDeviceMetadata(),
-    user: getUser(),
+    user,
     page: {
       url: window?.location?.href,
       title: document.title,

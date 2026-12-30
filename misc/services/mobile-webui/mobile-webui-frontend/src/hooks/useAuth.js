@@ -27,12 +27,26 @@ export function ProvideAuth({ children }) {
     const tokenFromCookie = Cookies.get('Token');
     const languageFromCookie = Cookies.get('Language');
     const userFullnameFromCookies = Cookies.get('UserFullname');
+    const userIdFromCookie = Cookies.get('UserId');
+    const usernameFromCookie = Cookies.get('Username');
     if (tokenFromCookie) {
       auth.loginByToken({
         token: tokenFromCookie,
         language: languageFromCookie,
         userFullname: userFullnameFromCookies,
+        userId: userIdFromCookie,
+        username: usernameFromCookie,
       });
+      // The UI trace keeps the user per browser tab, so a newly opened tab does not have it yet.
+      // Without a username the login was stored by an older version of the app.
+      if (usernameFromCookie) {
+        uiTrace.restoreUser({
+          userId: Number(userIdFromCookie),
+          username: usernameFromCookie,
+          userFullname: userFullnameFromCookies,
+          language: languageFromCookie,
+        });
+      }
       console.log('ProvideAuth: Logged in by token from cookie');
     }
   }
@@ -56,7 +70,7 @@ function createAuthObject() {
   const store = useStore();
   const dispatch = useDispatch();
 
-  const loginByToken = async ({ token, language, userFullname }) => {
+  const loginByToken = async ({ token, language, userFullname, userId, username }) => {
     if (language) {
       setLanguage(language);
       Cookies.set('Language', language, { expires: COOKIE_EXPIRATION });
@@ -65,6 +79,10 @@ function createAuthObject() {
     dispatch(setToken({ token, userFullname }));
     Cookies.set('Token', token, { expires: COOKIE_EXPIRATION });
     Cookies.set('UserFullname', userFullname, { expires: COOKIE_EXPIRATION });
+    if (username) {
+      Cookies.set('UserId', userId, { expires: COOKIE_EXPIRATION });
+      Cookies.set('Username', username, { expires: COOKIE_EXPIRATION });
+    }
 
     axios.defaults.headers.common['Authorization'] = token;
     if (language) {
@@ -78,7 +96,7 @@ function createAuthObject() {
         if (error) {
           return Promise.reject(error);
         } else {
-          await loginByToken({ token, language, userFullname });
+          await loginByToken({ token, language, userFullname, userId, username });
           uiTrace.login({ userId, username, userFullname, language, method: 'password' });
           return Promise.resolve();
         }
@@ -95,7 +113,7 @@ function createAuthObject() {
         if (error) {
           return Promise.reject(error);
         } else {
-          await loginByToken({ token, language, userFullname });
+          await loginByToken({ token, language, userFullname, userId, username });
           uiTrace.login({ userId, username, userFullname, language, method: 'qrCode' });
           return Promise.resolve();
         }
@@ -117,6 +135,8 @@ function createAuthObject() {
 
     Cookies.remove('Token', { expires: COOKIE_EXPIRATION });
     Cookies.remove('UserFullname', { expires: COOKIE_EXPIRATION });
+    Cookies.remove('UserId', { expires: COOKIE_EXPIRATION });
+    Cookies.remove('Username', { expires: COOKIE_EXPIRATION });
 
     delete axios.defaults.headers.common['Authorization'];
 
