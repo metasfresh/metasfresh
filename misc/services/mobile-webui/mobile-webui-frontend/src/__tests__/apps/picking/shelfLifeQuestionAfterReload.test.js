@@ -1,8 +1,8 @@
 /* The shelf-life question belongs to the running pick: it must not come back after a page reload. */
 
 // UI tracing writes to IndexedDB, which jsdom lacks. Clicks must still reach the real handlers.
-jest.mock('../../utils/ui_trace', () => ({
-  ...jest.requireActual('../../utils/ui_trace'),
+jest.mock('../../../utils/ui_trace', () => ({
+  ...jest.requireActual('../../../utils/ui_trace'),
   trace: () => {},
   traceFunction: (func) => func,
 }));
@@ -14,10 +14,10 @@ const bootPage = () => {
   const ReactDOM = require('react-dom');
   const { act } = require('react-dom/test-utils');
   const { Provider } = require('react-redux');
-  const { store } = require('../../store/store');
-  const { loadPersistedState } = require('../../store/persistedState');
-  const ShelfLifeConfirmDialogHost = require('../../apps/picking/ShelfLifeConfirmDialogHost').default;
-  const slice = require('../../apps/picking/redux/pickingUiSlice');
+  const { store } = require('../../../store/store');
+  const { loadPersistedState } = require('../../../store/persistedState');
+  const ShelfLifeConfirmDialogHost = require('../../../apps/picking/ShelfLifeConfirmDialogHost').default;
+  const slice = require('../../../apps/picking/redux/pickingUiSlice');
 
   const reduxStore = store(loadPersistedState());
   const root = document.createElement('div');
@@ -75,5 +75,21 @@ it.each([
 
 it('after a reload the question is gone', () => {
   bootPage().ask();
+  expect(bootPage().isQuestionShown()).toBe(false);
+});
+
+const STORAGE_KEY = 'redux_localstorage_simple';
+const STATE_KEY = 'applications/picking';
+
+it('an open question is not saved', () => {
+  bootPage().ask();
+  expect(Object.keys(JSON.parse(localStorage.getItem(STORAGE_KEY)))).not.toContain(STATE_KEY);
+});
+
+it('a question saved by an older version is not restored', () => {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({ [STATE_KEY]: { pendingShelfLifeConfirmation: { message: 'RLZ?' } } })
+  );
   expect(bootPage().isQuestionShown()).toBe(false);
 });

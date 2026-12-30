@@ -1,13 +1,13 @@
-import { expect } from '@playwright/test';
 import { test } from '../../../playwright.config';
 import { allure } from 'allure-playwright';
-import { FAST_ACTION_TIMEOUT, SLOW_ACTION_TIMEOUT } from '../../utils/common';
 import { Backend } from '../../utils/screens/Backend';
 import { LoginScreen } from '../../utils/screens/LoginScreen';
 import { ApplicationsListScreen } from '../../utils/screens/ApplicationsListScreen';
 import { PickingJobsListScreen } from '../../utils/screens/picking/PickingJobsListScreen';
 import { PickingJobScreen } from '../../utils/screens/picking/PickingJobScreen';
 import { GetQuantityDialog } from '../../utils/screens/picking/GetQuantityDialog';
+import { HUManagerScreen } from '../../utils/screens/huManager/HUManagerScreen';
+import { ErrorToast } from '../../utils/dialogs/ErrorToast';
 import { YesNoDialog } from '../../utils/dialogs/YesNoDialog';
 import { BarcodeScannerComponent } from '../../utils/components/BarcodeScannerComponent';
 
@@ -65,36 +65,20 @@ const createMasterdata = async () => await Backend.createMasterdata({
     },
 });
 
-const openPickingJobFromList = async (page, masterdata) => {
+const openPickingJobFromList = async (masterdata) => {
     const documentNo = masterdata.salesOrders.SO1.documentNo;
     await PickingJobsListScreen.waitForScreen();
-    await expectNoQuestion(page);
+    await YesNoDialog.expectNotVisible();
     await PickingJobsListScreen.filterByDocumentNo(documentNo);
     return await PickingJobsListScreen.startJob({ documentNo });
 };
 
-const scanAndConfirmQtyUntilQuestion = async (masterdata) => {
-    await BarcodeScannerComponent.type(masterdata.handlingUnits.HU1.huId);
+const confirmQtyUntilQuestion = async () => {
     await GetQuantityDialog.waitForDialog();
     await GetQuantityDialog.expectQtyEntered(QTY_ORDERED);
     await GetQuantityDialog.clickDoneExpectingFollowupDialog();
     await YesNoDialog.waitForDialog();
 };
-
-const reloadAndWaitForApp = async (page) => await test.step('Reload the page', async () => {
-    await page.reload({ waitUntil: 'load' });
-    // without this wait, "no question is shown" would also hold on a page that is still blank
-    await page.locator('.app-container').first().waitFor({ timeout: SLOW_ACTION_TIMEOUT });
-});
-
-const expectNoQuestion = async (page) => await test.step('Expect no question to be shown', async () => {
-    await expect(page.locator('.yes-no-dialog')).toHaveCount(0);
-});
-
-// "Home" leads from a job to the job list, and from there to the applications
-const tapHome = async (page) => await test.step('Tap Home', async () => {
-    await page.locator('#Home-button').tap({ timeout: FAST_ACTION_TIMEOUT });
-});
 
 const expectPicked = async ({ pickingJobId, qtyPicked }) => await Backend.expect({
     pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked } } } },
@@ -108,41 +92,42 @@ const annotate = (story) => {
     allure.severity('critical');
 };
 
-// Asks the question, reloads the page without answering, and asks again by scanning the same goods.
-const askReloadAndAskAgain = async (page) => {
+// Asks the question and reloads the page without answering it.
+// The scanned HU is part of the page's address, so its quantity window opens again after the reload.
+const askAndReload = async (page) => {
     const masterdata = await createMasterdata();
     await LoginScreen.login(masterdata.login.user);
     await ApplicationsListScreen.expectVisible();
     await ApplicationsListScreen.startApplication('picking');
-    const { pickingJobId } = await openPickingJobFromList(page, masterdata);
+    const { pickingJobId } = await openPickingJobFromList(masterdata);
     await PickingJobScreen.scanPickingSlot({
         qrCode: masterdata.pickingSlots.slot1.qrCode,
         expectNextScreen: 'PickLineScanScreen',
         gotoPickingJobScreen: true,
     });
     await PickingJobScreen.setTargetLU({ lu: masterdata.packingInstructions.PI1.luName });
+    await BarcodeScannerComponent.type(masterdata.handlingUnits.HU1.huId);
+    await confirmQtyUntilQuestion();
 
-    await scanAndConfirmQtyUntilQuestion(masterdata);
-    await reloadAndWaitForApp(page);
-    // the scanned HU is part of the page's address, so its quantity window opens again
+    await page.reload({ waitUntil: 'load' });
     await GetQuantityDialog.waitForDialog();
-    await expectNoQuestion(page);
+    await YesNoDialog.expectNotVisible();
     await expectPicked({ pickingJobId, qtyPicked: [] });
-
-    await GetQuantityDialog.clickCancel();
-    await PickingJobScreen.waitForScreen();
-    await tapHome(page);
-    await openPickingJobFromList(page, masterdata);
-    await expectNoQuestion(page);
-
-    await scanAndConfirmQtyUntilQuestion(masterdata);
-    return { pickingJobId };
+    return { masterdata, pickingJobId };
 };
 
-test('Shelf-life question, reload before the answer: scan again, confirm Yes → picked', async ({ page }) => {
+test('Shelf-life question, reload before the answer: reopen the job, scan again, confirm Yes → picked', async ({ page }) => {
     annotate('Shelf-life question does not survive a reload: scan again and confirm');
 
-    const { pickingJobId } = await askReloadAndAskAgain(page);
+    const { masterdata, pickingJobId } = await askAndReload(page);
+    await GetQuantityDialog.clickCancel();
+    await PickingJobScreen.waitForScreen();
+    await PickingJobScreen.goBack();
+    await openPickingJobFromList(masterdata);
+    await YesNoDialog.expectNotVisible();
+
+    await BarcodeScannerComponent.type(masterdata.handlingUnits.HU1.huId);
+    await confirmQtyUntilQuestion();
     await YesNoDialog.clickYesButton();
 
     await GetQuantityDialog.waitToClose();
@@ -154,15 +139,16 @@ test('Shelf-life question, reload before the answer: scan again, confirm Yes →
     });
 });
 
-test('Shelf-life question, reload before the answer: scan again, decline No → nothing picked', async ({ page }) => {
-    annotate('Shelf-life question does not survive a reload: scan again and decline');
+test('Shelf-life question, reload before the answer: confirm the reopened quantity, decline No → nothing picked', async ({ page }) => {
+    annotate('Shelf-life question does not survive a reload: confirm the quantity again and decline');
 
-    const { pickingJobId } = await askReloadAndAskAgain(page);
+    const { pickingJobId } = await askAndReload(page);
+    await confirmQtyUntilQuestion();
     await YesNoDialog.clickNoButton();
 
-    await expect(page.locator('.Toastify__toast').filter({ hasText: 'Pick skipped' })).toBeVisible();
+    await ErrorToast.expectSuccessToastCount(1); // "Pick skipped"
     await PickingJobScreen.waitForScreen();
-    await expectNoQuestion(page);
+    await YesNoDialog.expectNotVisible();
     await expectPicked({ pickingJobId, qtyPicked: [] });
 
     // the job is still usable: its line opens
@@ -190,14 +176,12 @@ test('A device with a question saved by an older version recovers on start', asy
     await ApplicationsListScreen.waitForScreen();
 
     await ApplicationsListScreen.startApplication('picking');
-    await openPickingJobFromList(page, masterdata);
-    await expectNoQuestion(page);
+    await openPickingJobFromList(masterdata);
+    await YesNoDialog.expectNotVisible();
 
-    await tapHome(page);
-    await PickingJobsListScreen.waitForScreen();
-    await tapHome(page);
-    await ApplicationsListScreen.waitForScreen();
+    await PickingJobScreen.goBack();
+    await PickingJobsListScreen.goBack();
     await ApplicationsListScreen.startApplication('huManager');
-    await page.locator('.app-container').first().waitFor({ timeout: SLOW_ACTION_TIMEOUT });
-    await expectNoQuestion(page);
+    await HUManagerScreen.waitForScreen();
+    await YesNoDialog.expectNotVisible();
 });
