@@ -180,4 +180,5 @@ test("An unused label of the order's box type keeps the packing of the order", a
 
     // 100 pieces are 7 TUs of 15 (rounded up)
     await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '7 TU', qtyReceived: '1 TU' });
+    await reopenManufacturingJobAndExpect({ masterdata, qtyToReceive: '7 TU', qtyReceived: '1 TU' });
 });
