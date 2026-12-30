@@ -59,4 +59,12 @@ class EndpointAuthTypeTest
 					assertThat(json.name()).isEqualTo(authType.getCode());
 				});
 	}
+
+	@Test
+	void formToken_codeAndJsonAreTheConstantName()
+	{
+		assertThat(EndpointAuthType.ofCode("FormToken")).isEqualTo(EndpointAuthType.FormToken);
+		assertThat(EndpointAuthType.FormToken.getCode()).isEqualTo("FormToken");
+		assertThat(EndpointAuthType.FormToken.toJson()).isEqualTo(JsonEndpointAuthType.FormToken);
+	}
 }

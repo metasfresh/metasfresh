@@ -94,6 +94,7 @@ public class C_BPartner_Location_StepDef
 	 *   <b>C_Country_ID</b> — (optional) country code of the new address; defaults to the test default country<br>
 	 *   <b>Address1</b>..<b>Address4</b>, <b>City</b>, <b>Postal</b>, <b>Postal_Add</b> — (optional) fields of the new address<br>
 	 *   <b>C_Region_ID</b> — (optional) name of a region of the new address' country (e.g. {@code Nordrhein-Westfalen})<br>
+	 *   <b>Latitude, Longitude</b> — (optional) the geo coordinates of the new address<br>
 	 *   <b>VATaxID</b> — (optional) the VAT ID of the location itself, as opposed to the partner's<br>
 	 *   <b>EMail</b>, <b>Name</b>, <b>BPartnerName</b>, <b>Phone</b>, <b>Attention</b>, <b>IsPreAdviceRequired</b> — (optional) further location fields<br>
 	 *   <b>M_Shipper_ID</b> — (optional, identifier-ref) the location's shipper<br>
@@ -105,6 +106,11 @@ public class C_BPartner_Location_StepDef
 	 * And metasfresh contains C_BPartner_Locations:
 	 *   | Identifier   | C_BPartner_ID | ExternalId | C_Country_ID | Address1      | City | Postal | C_Region_ID         |
 	 *   | mainLocation | customer      | MAIN       | DE           | Hauptstr. 1   | Köln | 50667  | Nordrhein-Westfalen |
+	 * </pre>
+	 * <pre>
+	 * Given metasfresh contains C_BPartner_Locations:
+	 *   | Identifier | GLN           | C_BPartner_ID | IsShipTo | C_Country_ID | VATaxID        |
+	 *   | location   | 4077777000103 | partner       | true     | NL           | NL100000010B01 |
 	 * </pre>
 	 */
 	@Given("metasfresh contains C_BPartner_Locations:")
@@ -274,6 +280,8 @@ public class C_BPartner_Location_StepDef
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address2).ifPresent(locationRecord::setAddress2);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address3).ifPresent(locationRecord::setAddress3);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address4).ifPresent(locationRecord::setAddress4);
+			tableRow.getAsOptionalBigDecimal(I_C_Location.COLUMNNAME_Latitude).ifPresent(locationRecord::setLatitude);
+			tableRow.getAsOptionalBigDecimal(I_C_Location.COLUMNNAME_Longitude).ifPresent(locationRecord::setLongitude);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Postal_Add).ifPresent(locationRecord::setPostal_Add);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_C_Region_ID)
 					.map(regionName -> getRegionByName(countryId, regionName))

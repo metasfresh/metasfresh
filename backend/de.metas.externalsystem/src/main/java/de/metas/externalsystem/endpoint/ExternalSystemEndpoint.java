@@ -31,6 +31,7 @@ import lombok.Value;
 import org.springframework.http.MediaType;
 
 import javax.annotation.Nullable;
+import java.time.Duration;
 
 @Builder
 @Value
@@ -114,6 +115,24 @@ public class ExternalSystemEndpoint
 	/** If TRUE the payload is uploaded as multipart/form-data. */
 	@Default boolean isFileUpload = false;
 
+	/** The read timeout of a {@code FormToken} endpoint that has none of its own: 15 minutes */
+	public static final Duration DEFAULT_FORM_TOKEN_READ_TIMEOUT = Duration.ofSeconds(900);
+
+	/**
+	 * How long to wait for the response to a {@code FormToken} upload (only that authentication type uses it); {@link #DEFAULT_FORM_TOKEN_READ_TIMEOUT}
+	 * for a {@code FormToken} endpoint that has none of its own; null for any other endpoint without one.
+	 */
+	@Nullable Duration formTokenReadTimeout;
+
+	/**
+	 * Pattern for the name of the file a {@code FormToken} upload sends (only that authentication type uses it); null = the integration's
+	 * default. The content type of that file is {@link #contentType}.
+	 */
+	@Nullable String httpFilenamePattern;
+
+	/** Charset the file of a {@code FormToken} upload is written in (only that authentication type uses it); null = the integration's default. */
+	@Nullable String httpCharset;
+
 	/**
 	 * Converts this endpoint to a JSON DTO. The transport type (HTTP, SFTP, or LOCAL_FILE) is always
 	 * included; only the HTTP and SFTP outbound-dispatch fields are carried, as LOCAL_FILE endpoints
@@ -148,6 +167,9 @@ public class ExternalSystemEndpoint
 				.oauthTokenUrl(oauthTokenUrl)
 				.oauthScope(oauthScope)
 				.isFileUpload(isFileUpload ? Boolean.TRUE : null)
+				.formTokenReadTimeoutSec(formTokenReadTimeout != null ? Math.toIntExact(formTokenReadTimeout.getSeconds()) : null)
+				.httpFilenamePattern(httpFilenamePattern)
+				.httpCharset(httpCharset)
 				.build();
 	}
 }

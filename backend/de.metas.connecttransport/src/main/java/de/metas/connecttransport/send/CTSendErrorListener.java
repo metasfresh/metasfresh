@@ -1,7 +1,9 @@
 package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.process.PInstanceId;
 import lombok.NonNull;
@@ -12,10 +14,9 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Marks the {@code CT_Send}s of the upload file behind a failed external-system invocation as {@code E} and notifies once. Applies to every context and
- * dispatches by {@code PInstanceId}, like {@code ScriptedExportStatusErrorListener}; an unrelated invocation is a no-op.
- * <p>
- * The terminal-aware marking lives in {@link CTSendService#markFileError}.
+ * Hands a failed external-system invocation to the {@code CT_Send} of its upload file: {@link CTUploadResultService#markFileError} marks the sends of the file
+ * by the class of the upload outcome and notifies. Applies to every context and dispatches by {@code PInstanceId}, like
+ * {@code ScriptedExportStatusErrorListener}; an unrelated invocation is a no-op.
  */
 @Component
 @Slf4j
@@ -23,7 +24,7 @@ import java.util.Optional;
 public class CTSendErrorListener implements IExternalSystemInvocationErrorListener
 {
 	@NonNull private final CTSendLookup sendLookup;
-	@NonNull private final CTSendService sendService;
+	@NonNull private final CTUploadResultService uploadResults;
 
 	@Override
 	public boolean applies(@NonNull final ExternalSystemInvocationContext context)
@@ -35,7 +36,7 @@ public class CTSendErrorListener implements IExternalSystemInvocationErrorListen
 	public void onInvocationError(
 			@NonNull final PInstanceId pInstanceId,
 			@NonNull final ExternalSystemInvocationContext context,
-			@NonNull final String errorMessage)
+			@NonNull final ExternalSystemInvocationError error)
 	{
 		final Optional<I_CT_Send> sendOpt = sendLookup.findByPInstanceId(pInstanceId);
 		if (!sendOpt.isPresent())
@@ -44,6 +45,6 @@ public class CTSendErrorListener implements IExternalSystemInvocationErrorListen
 			return;
 		}
 
-		sendService.markFileError(sendOpt.get(), errorMessage);
+		uploadResults.markFileError(sendOpt.get(), error);
 	}
 }

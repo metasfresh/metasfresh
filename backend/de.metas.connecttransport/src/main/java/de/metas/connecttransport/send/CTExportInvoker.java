@@ -1,8 +1,11 @@
 package de.metas.connecttransport.send;
 
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
 import lombok.NonNull;
 
 import javax.annotation.Nullable;
+import java.time.Duration;
+import java.util.Optional;
 
 /**
  * Starts the scripted export (outbound process, script, SFTP delivery) of one {@code CT_Send}. Split in two steps because the
@@ -24,6 +27,17 @@ public interface CTExportInvoker
 	 * ({@code Invalid} with the reason), so its {@code Pending} row does not stay in flight; a no-op if no export is configured.
 	 */
 	void recordExportFailed(@NonNull CTSendId ctSendId, @Nullable String errorMsg);
+
+	/**
+	 * @return how long the client waits for the response of an upload (the read timeout of the endpoint the export sends to); empty if none is
+	 * configured or no export is configured
+	 */
+	@NonNull
+	Optional<Duration> getUploadResponseTimeout();
+
+	/** @return the endpoint the export uploads to; empty if no export is configured (then nothing is uploaded) */
+	@NonNull
+	Optional<ExternalSystemEndpointId> getUploadEndpointId();
 
 	/** Call after the send transaction committed. Never throws: a failure is reported in the outcome. */
 	@NonNull CTExportOutcome export(@NonNull CTSendId ctSendId);

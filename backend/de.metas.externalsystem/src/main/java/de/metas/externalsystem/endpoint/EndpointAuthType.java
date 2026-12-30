@@ -42,7 +42,9 @@ public enum EndpointAuthType implements ReferenceListAwareEnum
 	OAuth(X_ExternalSystem_Endpoint.AUTHTYPE_OAuth),
 	SAS(X_ExternalSystem_Endpoint.AUTHTYPE_SAS),
 	Basic(X_ExternalSystem_Endpoint.AUTHTYPE_Basic),
-	OAuth2(X_ExternalSystem_Endpoint.AUTHTYPE_OAuth2)
+	OAuth2(X_ExternalSystem_Endpoint.AUTHTYPE_OAuth2),
+	/** The token is sent as the multipart/form-data field {@code token}, never as a header. */
+	FormToken(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken)
 	;
 
 	private static final ReferenceListAwareEnums.ValuesIndex<EndpointAuthType> index = ReferenceListAwareEnums.index(values());
