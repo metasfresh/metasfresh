@@ -341,6 +341,10 @@ public class PickingJobUnPickCommand
 			shipmentScheduleService.deleteByTopLevelHUsAndShipmentScheduleId(extractedTopLevelHUs, shipmentScheduleId);
 		}
 
+		// Only now: the rows above are found by top-level HU. Once moved into the target, the HUs are not top-level anymore,
+		// their rows would stay and be shipped in addition to what is picked next.
+		moveToTargetHUIfNeeded(extractedTopLevelHUs);
+
 		return step.reduceWithUnpickEvent(pickFromKey, unpickInfoBuilder.build());
 	}
 
@@ -418,11 +422,6 @@ public class PickingJobUnPickCommand
 		final List<I_M_HU> topLevelHUs = extractToTopLevelHUs(huIdAndQRCodeList);
 		changeHUStatusFromPickedToActive(topLevelHUs);
 
-		// Move the EXTRACTED top-level HUs, not the original picked-CU references: extracting an aggregate
-		// CU splits out a new TU and relocates its QR assignment onto that TU, so the original (huId,QR)
-		// pairs are stale and the move's re-extraction would fail the QR-assignment assertion.
-		moveToTargetHUIfNeeded(toCurrentHuIdAndQRCodes(topLevelHUs));
-
 		return topLevelHUs;
 	}
 
@@ -464,7 +463,6 @@ public class PickingJobUnPickCommand
 				HUIdAndQRCode.builder().huId(carvedCUId).huQRCode(carvedQRCode).build());
 		final List<I_M_HU> carvedTopLevelHUs = extractToTopLevelHUs(carvedHuIdAndQRCode);
 		changeHUStatusFromPickedToActive(carvedTopLevelHUs);
-		moveToTargetHUIfNeeded(carvedHuIdAndQRCode);
 
 		unpickInfoBuilder
 				.huToReduce(boundaryHu)
@@ -473,15 +471,20 @@ public class PickingJobUnPickCommand
 		return carvedTopLevelHUs;
 	}
 
-	private void moveToTargetHUIfNeeded(final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)
+	/**
+	 * Moves the EXTRACTED top-level HUs, not the original picked-CU references: extracting an aggregate CU splits out
+	 * a new TU and relocates its QR assignment onto that TU, so the original (huId,QR) pairs are stale and the move's
+	 * re-extraction would fail the QR-assignment assertion.
+	 */
+	private void moveToTargetHUIfNeeded(@NonNull final Collection<I_M_HU> extractedTopLevelHUs)
 	{
-		if (unpickToHU == null)
+		if (unpickToHU == null || extractedTopLevelHUs.isEmpty())
 		{
 			return;
 		}
 
 		huService.newMoveHUCommandBuilder()
-				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
+				.requestItems(toCurrentHuIdAndQRCodes(extractedTopLevelHUs).stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
 				.targetQRCode(unpickToHU.toScannedCode())
 				.build()
 				.execute();
