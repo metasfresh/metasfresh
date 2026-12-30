@@ -416,7 +416,7 @@ export const GetQuantityDialog = {
             (response) => response.url().includes('/manufacturing/event') && response.request().method() === 'POST',
             { timeout: SLOW_ACTION_TIMEOUT }
         );
-        await BarcodeScannerComponent.type(qrCode);
+        await BarcodeScannerComponent.typeWhenScannerListens({ scannedCode: qrCode, testId: 'qrCode-input' });
         expect((await responsePromise).ok(), 'receipt event').toBeTruthy();
         await page.locator('.loading').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
     }),
