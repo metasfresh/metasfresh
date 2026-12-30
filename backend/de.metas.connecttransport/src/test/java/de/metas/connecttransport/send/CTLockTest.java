@@ -2,7 +2,6 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
@@ -10,10 +9,10 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.PInstanceId;
 import de.metas.shipping.ShipperId;
@@ -76,7 +75,7 @@ public class CTLockTest
 
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		listener = new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), newSendService());
+		listener = new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), newUploadResults());
 
 		tour = newInstance(I_M_Tour.class);
 		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
@@ -95,9 +94,19 @@ public class CTLockTest
 		TimeZone.setDefault(jvmTimeZoneBackup);
 	}
 
+	private CTUploadResultService newUploadResults()
+	{
+		return testServices().newUploadResultService();
+	}
+
 	private CTSendService newSendService()
 	{
-		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
+		return testServices().newSendService(newUploadResults());
+	}
+
+	private CTSendTestServices testServices()
+	{
+		return CTSendTestServices.builder().notifier(notifier).runLock(runLock).build();
 	}
 
 	// ---------------------------------------------------------------- success callback
@@ -312,7 +321,7 @@ public class CTLockTest
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 		Mockito.clearInvocations(runLock);
 
-		newSendService().markFileError(readByTheErrorPath, "late error");
+		newUploadResults().markFileError(readByTheErrorPath, "late error");
 
 		refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
@@ -325,7 +334,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 
-		newSendService().markFileError(send, "SFTP down");
+		newUploadResults().markFileError(send, "SFTP down");
 
 		refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);

@@ -33,7 +33,8 @@ public enum JsonEndpointAuthType
 	OAuth,
 	SAS,
 	Basic,
-	OAuth2
+	OAuth2,
+	FormToken
 }
 
 

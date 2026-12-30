@@ -29,6 +29,8 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
+import javax.annotation.Nullable;
+
 @RequiredArgsConstructor
 @Getter
 public enum TransportType implements ReferenceListAwareEnum
@@ -44,6 +46,12 @@ public enum TransportType implements ReferenceListAwareEnum
 	public static TransportType ofCode(@NonNull final String code)
 	{
 		return index.ofCode(code);
+	}
+
+	@Nullable
+	public static TransportType ofNullableCode(@Nullable final String code)
+	{
+		return index.ofNullableCode(code);
 	}
 
 	public boolean isHttp() {return HTTP.equals(this);}

@@ -169,6 +169,9 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 	@NonNull
 	private final SftpDeliveryProcessor sftpDeliveryProcessor;
 
+	@NonNull
+	private final FormTokenUploadProcessor formTokenUploadProcessor;
+
 	private final FileUploadProcessor fileUploadProcessor = new FileUploadProcessor();
 
 	private final ObjectMapper mapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
@@ -185,6 +188,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 		//@formatter:off
 		errorHandler(defaultErrorHandler());
 		onException(Exception.class)
+				.process(formTokenUploadProcessor::wrapFailure)
 				.to(direct(MF_ERROR_ROUTE_ID));
 
 		from(direct(ScriptedExportConversion_ConvertMsgFromMF_ROUTE_ID))
@@ -251,13 +255,17 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 									.process(this::prepareHttpRequestForSasAuth)
 								.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.Basic))
 									.process(this::prepareHttpRequestForBasicAuth)
+								.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.FormToken))
+									.process(formTokenUploadProcessor::prepareRequest)
 								.otherwise()
 									.throwException(new RuntimeCamelException("Unsupported authentication type"))
 							.end()
 
 							// Make the rest-call and handle the case of a stale OAuth/OAuth2 token
 							.process(fileUploadProcessor::applyFileUploadBodyIfRequested)
+							.process(formTokenUploadProcessor::markInFlight)
 							.toD("${header." + Exchange.HTTP_URI + "}").id(ScriptedExportConversion_ConvertMsgFromMF_OUTBOUND_HTTP_EP_ID)
+							.process(formTokenUploadProcessor::endInFlight)
 							.choice()
 								.when(simple("${header.CamelHttpResponseCode} == 401 && ${header." + HEADER_AUTH_TYPE + "} == 'OAuth'"))
 									.log(LoggingLevel.WARN, "Received 401, refreshing OAuth token and retrying once...")
@@ -324,6 +332,8 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 							.process(this::prepareHttpRequestForSasAuth)
 						.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.Basic))
 							.process(this::prepareHttpRequestForBasicAuth)
+						.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.FormToken))
+							.throwException(new RuntimeCamelException("IsArrayFanOut cannot be combined with authentication type FormToken: one FormToken upload is one file. Clear IsArrayFanOut on the endpoint"))
 						.otherwise()
 							.throwException(new RuntimeCamelException("Unsupported authentication type"))
 					.end()

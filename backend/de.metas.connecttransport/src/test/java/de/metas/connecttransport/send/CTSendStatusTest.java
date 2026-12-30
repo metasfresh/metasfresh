@@ -12,7 +12,7 @@ public class CTSendStatusTest
 	@Test
 	public void codesRoundTrip()
 	{
-		assertThat(Arrays.stream(CTSendStatus.values()).map(ReferenceListAwareEnum::getCode)).containsExactly("P", "S", "E");
+		assertThat(Arrays.stream(CTSendStatus.values()).map(ReferenceListAwareEnum::getCode)).containsExactly("P", "S", "E", "U", "R");
 		for (final CTSendStatus status : CTSendStatus.values())
 		{
 			assertThat(CTSendStatus.ofCode(status.getCode())).isEqualTo(status);
@@ -24,5 +24,13 @@ public class CTSendStatusTest
 	{
 		assertThat(CTSendStatus.PENDING.isPending()).isTrue();
 		assertThat(CTSendStatus.SENT.isPending()).isFalse();
+		assertThat(CTSendStatus.RESULT_UNKNOWN.isPending()).isFalse();
+	}
+
+	@Test
+	public void isResultUnknown()
+	{
+		assertThat(CTSendStatus.RESULT_UNKNOWN.isResultUnknown()).isTrue();
+		assertThat(CTSendStatus.REJECTED.isResultUnknown()).isFalse();
 	}
 }
