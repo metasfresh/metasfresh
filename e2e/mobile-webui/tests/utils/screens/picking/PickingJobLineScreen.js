@@ -83,6 +83,12 @@ export const PickingJobLineScreen = {
         await page.getByTestId('scanQRCode-button').tap();
     }),
 
+    // Closing the line takes the worker back to the job screen.
+    clickCloseButton: async () => await test.step(`${NAME} - Click Close line button`, async () => {
+        await page.getByTestId('closeText-button').tap({ timeout: SLOW_ACTION_TIMEOUT });
+        await PickingJobScreen.waitForScreen();
+    }),
+
     goBack: async () => await test.step(`${NAME} - Go back`, async () => {
         await PickingJobLineScreen.waitForScreen();
         await page.locator(ID_BACK_BUTTON).tap();
