@@ -1,6 +1,12 @@
 package de.metas.manufacturing.job.service.commands.receive;
 
 import com.google.common.collect.ImmutableList;
+import java.util.Map;
+import java.util.HashMap;
+import de.metas.handlingunits.qrcodes.model.HUQRCodeUnitType;
+import de.metas.handlingunits.qrcodes.model.HUQRCodePackingInfo;
+import de.metas.handlingunits.HuPackingInstructionsId;
+import de.metas.handlingunits.HuId;
 import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
@@ -399,6 +405,90 @@ class ReceiveGoodsCommandTest
 		private Quantity received(final BigDecimal qtyEntered, final boolean onePiece)
 		{
 			return ReceiveGoodsCommand.computeQtyToReceive(qtyEntered, uomKgId, finiteHUPIItemProduct(2), onePiece);
+		}
+	}
+
+	/**
+	 * The label of a new TU names the TU, not the number of pieces.
+	 */
+	@Nested
+	class GetPackingOfUnusedTULabel
+	{
+		private final HuPackingInstructionsId tuA = HuPackingInstructionsId.ofRepoId(1001);
+		private final HuPackingInstructionsId tuB = HuPackingInstructionsId.ofRepoId(1002);
+		private final HuPackingInstructionsId tuC = HuPackingInstructionsId.ofRepoId(1003);
+		private final Map<HuPackingInstructionsItemId, HuPackingInstructionsId> tuByItem = new HashMap<>();
+
+		private HUPIItemProduct linePacking;
+
+		@BeforeEach
+		void createLinePacking()
+		{
+			linePacking = packing(1, tuA, 15);
+		}
+
+		@Test
+		void labelOfTheLinesTU_linePacking_evenIfTheTUHasASecondOne()
+		{
+			assertThat(choose(Optional.empty(), tuA, Optional.of(packing(2, tuA, 12)), Optional.of(packing(3, tuA, 10))))
+					.isEqualTo(linePacking.getId());
+		}
+
+		@Test
+		void labelOfTheOrdersTU_whileTheLineCountsInAnother_orderPacking()
+		{
+			assertThat(choose(Optional.empty(), tuB, Optional.of(packing(2, tuB, 12)), Optional.of(packing(3, tuB, 10))))
+					.isEqualTo(HUPIItemProductId.ofRepoId(2));
+		}
+
+		@Test
+		void labelOfAnotherTU_itsOfferedPacking()
+		{
+			assertThat(choose(Optional.empty(), tuB, Optional.of(packing(2, tuC, 12)), Optional.of(packing(3, tuB, 10))))
+					.isEqualTo(HUPIItemProductId.ofRepoId(3));
+		}
+
+		@Test
+		void nothingFound_linePackingStays()
+		{
+			assertThat(choose(Optional.empty(), tuB, Optional.empty(), Optional.empty())).isNull();
+		}
+
+		@Test
+		void labelWithAnExistingHU_noSelection()
+		{
+			assertThat(choose(Optional.of(HuId.ofRepoId(5)), tuB, Optional.empty(), Optional.of(packing(3, tuB, 10)))).isNull();
+		}
+
+		@Nullable
+		private HUPIItemProductId choose(
+				final Optional<HuId> labelHUId,
+				final HuPackingInstructionsId labelTU,
+				final Optional<HUPIItemProduct> orderPacking,
+				final Optional<HUPIItemProduct> offeredPacking)
+		{
+			return ReceiveGoodsCommand.getPackingOfUnusedTULabel(
+					labelHUId,
+					HUQRCodePackingInfo.builder().huUnitType(HUQRCodeUnitType.TU).packingInstructionsId(labelTU).caption("TU").build(),
+					linePacking,
+					tuByItem::get,
+					() -> orderPacking,
+					tu -> {
+						assertThat(tu).isEqualTo(labelTU);
+						return offeredPacking;
+					});
+		}
+
+		private HUPIItemProduct packing(final int id, final HuPackingInstructionsId tu, final int qtyCUsPerTU)
+		{
+			final HUPIItemProduct packing = HUPIItemProduct.builder()
+					.id(HUPIItemProductId.ofRepoId(id))
+					.name(TranslatableStrings.anyLanguage("TU " + id))
+					.piItemId(HuPackingInstructionsItemId.ofRepoId(id))
+					.qtyCUsPerTU(new Quantity(BigDecimal.valueOf(qtyCUsPerTU), uomKg))
+					.build();
+			tuByItem.put(packing.getPiItemId(), tu);
+			return packing;
 		}
 	}
 

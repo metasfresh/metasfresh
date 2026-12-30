@@ -1,5 +1,7 @@
 package de.metas.manufacturing.job.service;
 
+import javax.annotation.Nullable;
+import de.metas.bpartner.BPartnerId;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableSet;
@@ -8,9 +10,14 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.handlingunits.HUItemType;
 import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
+import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
+import org.compiere.util.Env;
+import org.adempiere.ad.trx.api.ITrx;
+import de.metas.handlingunits.model.I_M_HU_PI_Version;
+import de.metas.handlingunits.IHUPIItemProductQuery;
 import de.metas.handlingunits.model.I_C_OrderLine;
 import de.metas.handlingunits.generichumodel.HUType;
 import de.metas.handlingunits.model.I_M_HU;
@@ -238,6 +245,35 @@ public class ManufacturingJobLoaderAndSaverSupportingServices
 				.stream()
 				.map(materialItem -> huPIItemProductDAO.retrievePIMaterialItemProduct(materialItem, productId, date))
 				.filter(Objects::nonNull)
+				.findFirst()
+				.map(record -> getTUPIItemProduct(HUPIItemProductId.ofRepoId(record.getM_HU_PI_Item_Product_ID())));
+	}
+
+	/**
+	 * @return the packing of the given TU which the app offers for that product, customer and date: only with a finite capacity,
+	 * the customer's own one first, then the default one, then the latest
+	 */
+	public Optional<HUPIItemProduct> getFiniteTUPacking(
+			@NonNull final HuPackingInstructionsId tuPackingInstructionsId,
+			@NonNull final ProductId productId,
+			@Nullable final BPartnerId customerId,
+			@NonNull final ZonedDateTime date)
+	{
+		final I_M_HU_PI_Version piVersion = handlingUnitsBL.retrievePICurrentVersion(tuPackingInstructionsId);
+		return handlingUnitsBL.retrievePIItems(piVersion, customerId)
+				.stream()
+				.filter(item -> HUItemType.Material.getCode().equals(item.getItemType()))
+				.map(item -> {
+					final IHUPIItemProductQuery query = huPIItemProductDAO.createHUPIItemProductQuery();
+					query.setM_HU_PI_Item_ID(item.getM_HU_PI_Item_ID());
+					query.setProductId(productId);
+					query.setBPartnerId(customerId);
+					query.setDate(date);
+					query.setAllowAnyProduct(false);
+					query.setAllowInfiniteCapacity(false);
+					return huPIItemProductDAO.retrieveHUItemProducts(Env.getCtx(), query, ITrx.TRXNAME_None);
+				})
+				.flatMap(List::stream)
 				.findFirst()
 				.map(record -> getTUPIItemProduct(HUPIItemProductId.ofRepoId(record.getM_HU_PI_Item_Product_ID())));
 	}
