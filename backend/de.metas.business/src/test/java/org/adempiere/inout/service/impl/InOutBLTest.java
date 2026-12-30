@@ -23,6 +23,7 @@ package org.adempiere.inout.service.impl;
  */
 
 import de.metas.common.util.time.SystemTime;
+import de.metas.inout.InOutId;
 import de.metas.inout.IInOutBL;
 import de.metas.inout.impl.InOutBL;
 import de.metas.interfaces.I_C_BPartner;
@@ -33,6 +34,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_User;
+import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_DocType;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_R_Request;
@@ -131,6 +133,65 @@ public class InOutBLTest
 
 		save(requestType);
 		return requestType;
+	}
+
+	// getLocationEmail - rule 3: only active locations and contacts
+	////////////////////////////////
+
+	private static I_C_BPartner_Location locationWithEMail(final I_C_BPartner partner, final String eMail, final boolean active)
+	{
+		final I_C_BPartner_Location location = newInstance(I_C_BPartner_Location.class);
+		location.setC_BPartner_ID(partner.getC_BPartner_ID());
+		location.setEMail(eMail);
+		location.setIsActive(active);
+		save(location);
+		return location;
+	}
+
+	private de.metas.inout.model.I_M_InOut inOutOf(final I_C_BPartner partner, final I_C_BPartner_Location location, final I_AD_User contactOrNull)
+	{
+		final de.metas.inout.model.I_M_InOut inout = newInstance(de.metas.inout.model.I_M_InOut.class);
+		inout.setC_BPartner_ID(partner.getC_BPartner_ID());
+		inout.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
+		inout.setAD_User_ID(contactOrNull != null ? contactOrNull.getAD_User_ID() : -1);
+		save(inout);
+		return inout;
+	}
+
+	@Test
+	public void getLocationEmail_activeLocation_returnsLocationEMail()
+	{
+		final I_C_BPartner partner = createPartner("partner");
+		final I_C_BPartner_Location location = locationWithEMail(partner, "location@location.test", true);
+		final de.metas.inout.model.I_M_InOut inout = inOutOf(partner, location, null);
+
+		assertThat(inoutBL.getLocationEmail(InOutId.ofRepoId(inout.getM_InOut_ID()))).isEqualTo("location@location.test");
+	}
+
+	@Test
+	public void getLocationEmail_inactiveDocumentLocation_returnsNullWithoutError()
+	{
+		final I_C_BPartner partner = createPartner("partner");
+		final I_C_BPartner_Location location = locationWithEMail(partner, "location@location.test", false);
+		final de.metas.inout.model.I_M_InOut inout = inOutOf(partner, location, null);
+
+		assertThat(inoutBL.getLocationEmail(InOutId.ofRepoId(inout.getM_InOut_ID()))).isNull();
+	}
+
+	@Test
+	public void getLocationEmail_inactiveStoredContactWithLocationEMail_null()
+	{
+		final I_C_BPartner partner = createPartner("partner");
+		final I_C_BPartner_Location documentLocation = locationWithEMail(partner, null, true);
+		final I_C_BPartner_Location contactLocation = locationWithEMail(partner, "contact-location@location.test", true);
+		final I_AD_User contactA_inactive = createUser("contactA_inactive");
+		contactA_inactive.setC_BPartner_ID(partner.getC_BPartner_ID());
+		contactA_inactive.setC_BPartner_Location_ID(contactLocation.getC_BPartner_Location_ID());
+		contactA_inactive.setIsActive(false);
+		save(contactA_inactive);
+		final de.metas.inout.model.I_M_InOut inout = inOutOf(partner, documentLocation, contactA_inactive);
+
+		assertThat(inoutBL.getLocationEmail(InOutId.ofRepoId(inout.getM_InOut_ID()))).isNull();
 	}
 
 	private de.metas.inout.model.I_M_InOut createInOut()
