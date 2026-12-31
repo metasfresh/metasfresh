@@ -12,7 +12,6 @@ Feature: Mediated commission
     And metasfresh has current date and time
     And set sys config boolean value true for sys config SKIP_WP_PROCESSOR_FOR_AUTOMATION
 
-  @ignore # https://github.com/metasfresh/metasfresh/issues/19699
   @from:cucumber
 @allure.label.epic:E0900_Commission
 @allure.label.feature:F09000
