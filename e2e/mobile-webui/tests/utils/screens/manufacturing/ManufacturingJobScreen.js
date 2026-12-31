@@ -13,9 +13,9 @@ const NAME = 'ManufacturingJobScreen';
 const containerElement = () => page.locator('#WFProcessScreen');
 
 export const ManufacturingJobScreen = {
-    waitForScreen: async () => await test.step(`${NAME} - Wait for screen`, async () => {
-        await containerElement().waitFor({ timeout: SLOW_ACTION_TIMEOUT });
-        await page.locator('.loading').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
+    waitForScreen: async ({ timeout = SLOW_ACTION_TIMEOUT } = {}) => await test.step(`${NAME} - Wait for screen`, async () => {
+        await containerElement().waitFor({ timeout });
+        await page.locator('.loading').waitFor({ state: 'detached', timeout });
     }),
 
     expectVisible: async () => await test.step(`${NAME} - Expect screen to be displayed`, async () => {
@@ -96,6 +96,23 @@ export const ManufacturingJobScreen = {
         if (isDisabled !== undefined) {
             await (isDisabled ? expect(lineButton).toBeDisabled() : expect(lineButton).toBeEnabled());
         }
+    }),
+
+    /** Confirms the label printing step; it has no id, so it is found by its caption. */
+    confirmPrintLabels: async ({ caption }) => await test.step(`${NAME} - Confirm print labels '${caption}'`, async () => {
+        await ManufacturingJobScreen.expectVisible();
+        const button = containerElement().locator('button', { hasText: caption });
+        await button.tap();
+        await YesNoDialog.waitForDialog();
+        const responsePromise = page.waitForResponse(
+            (response) => response.url().includes('/userConfirmation') && response.request().method() === 'POST',
+            { timeout: VERY_SLOW_ACTION_TIMEOUT }
+        );
+        await YesNoDialog.clickYesButton();
+        expect((await responsePromise).ok(), 'label step confirmation').toBeTruthy();
+        // the spinner shows while the confirmation is being posted; the job screen itself stays visible meanwhile
+        await expect(button.locator('.fa-spinner')).toHaveCount(0, { timeout: VERY_SLOW_ACTION_TIMEOUT });
+        await ManufacturingJobScreen.waitForScreen();
     }),
 
     complete: async () => await test.step(`${NAME} - Complete`, async () => {

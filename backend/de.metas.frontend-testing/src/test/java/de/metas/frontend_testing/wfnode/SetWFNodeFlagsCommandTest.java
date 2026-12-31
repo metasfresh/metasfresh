@@ -66,4 +66,45 @@ public class SetWFNodeFlagsCommandTest
 		assertThat(node.isActive()).isTrue();
 		assertThat(node.getPP_AlwaysAvailableToUser()).isNull();
 	}
+
+	@Test
+	public void setActivityType_returnsPrevious()
+	{
+		final I_AD_WF_Node node = createNode(true, "Y");
+		node.setPP_Activity_Type(X_AD_WF_Node.PP_ACTIVITY_TYPE_MaterialReceipt);
+		InterfaceWrapperHelper.saveRecord(node);
+
+		final JsonSetWFNodeFlagsResponse response = SetWFNodeFlagsCommand.builder()
+				.request(JsonSetWFNodeFlagsRequest.builder()
+						.adWfNodeId(node.getAD_WF_Node_ID())
+						.activityType(X_AD_WF_Node.PP_ACTIVITY_TYPE_PrintReceivedHUQRCodes)
+						.build())
+				.build()
+				.execute();
+
+		assertThat(response.getActivityType()).isEqualTo("MR");
+		InterfaceWrapperHelper.refresh(node);
+		assertThat(node.getPP_Activity_Type()).isEqualTo("PrintReceivedHUQRCodes");
+		assertThat(node.isActive()).isTrue();
+		assertThat(node.getPP_AlwaysAvailableToUser()).isEqualTo("Y");
+	}
+
+	@Test
+	public void emptyActivityType_clearsIt()
+	{
+		final I_AD_WF_Node node = createNode(true, "Y");
+		node.setPP_Activity_Type(X_AD_WF_Node.PP_ACTIVITY_TYPE_PrintReceivedHUQRCodes);
+		InterfaceWrapperHelper.saveRecord(node);
+
+		SetWFNodeFlagsCommand.builder()
+				.request(JsonSetWFNodeFlagsRequest.builder()
+						.adWfNodeId(node.getAD_WF_Node_ID())
+						.activityType("")
+						.build())
+				.build()
+				.execute();
+
+		InterfaceWrapperHelper.refresh(node);
+		assertThat(node.getPP_Activity_Type()).isNull();
+	}
 }

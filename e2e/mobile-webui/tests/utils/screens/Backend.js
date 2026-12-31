@@ -71,22 +71,27 @@ export const Backend = {
     }),
 
     /**
-     * Set AD_WF_Node.IsActive / PP_AlwaysAvailableToUser (omit = unchanged; alwaysAvailableToUser '' clears it).
+     * Set AD_WF_Node.IsActive / PP_AlwaysAvailableToUser / PP_Activity_Type
+     * (omit = unchanged; alwaysAvailableToUser '' and activityType '' clear it).
      * Returns the previous values, shaped so they can be passed back to restore the node.
      *
-     * @returns {Promise<{adWfNodeId: number, isActive: boolean, alwaysAvailableToUser: string}>}
+     * @returns {Promise<{adWfNodeId: number, isActive: boolean, alwaysAvailableToUser: string, activityType: string}>}
      */
-    setWFNodeFlags: async ({ adWfNodeId, isActive, alwaysAvailableToUser }) => await test.step(`Backend: set WF node ${adWfNodeId} flags`, async () => {
+    setWFNodeFlags: async ({ adWfNodeId, isActive, alwaysAvailableToUser, activityType }) => await test.step(`Backend: set WF node ${adWfNodeId} flags`, async () => {
         const backendBaseUrl = await getBackendBaseUrl();
         const response = await page.request.post(`${backendBaseUrl}/frontendTesting/wfNode/flags`, {
-            data: { adWfNodeId, isActive, alwaysAvailableToUser },
+            data: { adWfNodeId, isActive, alwaysAvailableToUser, activityType },
             headers: { 'Content-Type': 'application/json' },
         });
         const responseBody = await response.json();
         assertNoErrors({ responseBody });
 
-        // null (flag was empty) -> '' so that passing the result back clears the flag again
-        return { ...responseBody, alwaysAvailableToUser: responseBody.alwaysAvailableToUser ?? '' };
+        // null (value was empty) -> '' so that passing the result back clears it again
+        return {
+            ...responseBody,
+            alwaysAvailableToUser: responseBody.alwaysAvailableToUser ?? '',
+            activityType: responseBody.activityType ?? '',
+        };
     }),
 
     /**

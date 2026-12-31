@@ -38,6 +38,7 @@ import de.metas.material.planning.ProductPlanning;
 import de.metas.material.planning.pporder.IPPOrderBOMDAO;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantitys;
+import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
 import de.metas.util.collections.CollectionUtils;
@@ -58,6 +59,7 @@ import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.adempiere.warehouse.groups.WarehouseGroupAssignmentType;
 import org.apache.commons.lang3.StringUtils;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_UOM;
 import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.IPPOrderDAO;
 import org.eevolution.api.ManufacturingOrderQuery;
@@ -69,9 +71,12 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Order_Candidate;
 import org.eevolution.productioncandidate.model.dao.PPOrderCandidateDAO;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -82,6 +87,7 @@ public class HUPPOrderBL implements IHUPPOrderBL
 	private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 	private final IPPOrderDAO ppOrderDAO = Services.get(IPPOrderDAO.class);
 	private final IHUAssignmentBL huAssignmentBL = Services.get(IHUAssignmentBL.class);
+	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IPPOrderBOMDAO ppOrderBOMsRepo = Services.get(IPPOrderBOMDAO.class);
 	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
@@ -253,6 +259,25 @@ public class HUPPOrderBL implements IHUPPOrderBL
 	public void addAssignedHandlingUnits(@NonNull final I_PP_Order ppOrder, @NonNull final Collection<I_M_HU> hus)
 	{
 		huAssignmentBL.addAssignedHandlingUnits(ppOrder, hus);
+		setAssignmentQtyFromHUStorage(ppOrder, hus);
+	}
+
+	/**
+	 * The generic assignment takes its quantity from the document, i.e. the order's ordered quantity.
+	 * For a receipt, each assignment shall show what its HU holds, in the order's UOM.
+	 */
+	private void setAssignmentQtyFromHUStorage(@NonNull final I_PP_Order ppOrder, @NonNull final Collection<I_M_HU> hus)
+	{
+		final ProductId productId = ProductId.ofRepoId(ppOrder.getM_Product_ID());
+		final I_C_UOM uom = uomDAO.getById(UomId.ofRepoId(ppOrder.getC_UOM_ID()));
+
+		final Map<HuId, BigDecimal> qtyByHuId = new HashMap<>();
+		for (final I_M_HU hu : hus)
+		{
+			qtyByHuId.put(HuId.ofRepoId(hu.getM_HU_ID()), handlingUnitsBL.getStorageFactory().getStorage(hu).getQty(productId, uom));
+		}
+
+		huAssignmentBL.setAssignedQtys(ppOrder, qtyByHuId);
 	}
 
 	@Override

@@ -63,6 +63,9 @@ public class JsonPackingInstructionsRequest
 	/**
 	 * Sets {@code M_HU_PI_Item_Product.IsDefaultForProduct} on the created CU-TU allocation — the
 	 * "Standard-Packvorschrift" that gets auto-defaulted onto document lines for this product.
+	 * Leaving it out means {@code false}.
+	 * <p>
+	 * A second {@code createMasterdata} request with the same {@code tu} and {@code product} updates this flag on the existing allocation.
 	 * <p>
 	 * TU requests only — a {@code cu} request creates no CU-TU allocation, so this has no effect there.
 	 */

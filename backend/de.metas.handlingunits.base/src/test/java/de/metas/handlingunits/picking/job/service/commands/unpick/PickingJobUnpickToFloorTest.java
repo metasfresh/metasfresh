@@ -27,6 +27,8 @@ import de.metas.handlingunits.picking.job.model.PickingUnit;
 import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobCreateRequest;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobTestHelper;
+import de.metas.handlingunits.qrcodes.model.HUQRCode;
+import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.order.OrderAndLineId;
 import de.metas.picking.api.PickingSlotIdAndCaption;
 import de.metas.product.ProductId;
@@ -47,6 +49,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Partial "Unpack item" that <b>skips the target-HU scan (drops to floor)</b> must physically detach the
@@ -302,5 +305,53 @@ class PickingJobUnpickToFloorTest
 		assertThat(tuTargetAfter).isNotNull();
 		assertThat(tuTargetAfter.isExistingTU()).as("TU still holds a CU -> must remain the same existing TU").isTrue();
 		assertThat(tuTargetAfter.getTuIdNotNull()).isEqualTo(ctx.tuId);
+	}
+
+	/** The scanned target is the TU which was just packed: refuse before anything is changed. */
+	@Test
+	void unpickToPickedTU_isRefused_nothingChanged()
+	{
+		final PickedIntoTU ctx = pickCUsIntoNewTU(PickingJobAggregationType.SALES_ORDER, "PICKEDTARGET", new BigDecimal("2"));
+		assertThat(handlingUnitsBL.getById(ctx.tuId).getHUStatus()).as("precondition: pick-to TU is Picked").isEqualTo(X_M_HU.HUSTATUS_Picked);
+		final HUQRCode tuQRCode = HUQRCodesService.newInstanceForUnitTesting().getQRCodeByHuId(ctx.tuId);
+
+		assertThatThrownBy(() -> helper.pickingJobService.processStepEvent(ctx.pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(ctx.line.getId())
+				.eventType(PickingJobStepEventType.UNPICK)
+				.qrCode(ctx.pickFromVHU.getQrCode().toScannedCode())
+				.unpickProductId(ctx.productId)
+				.qtyToUnpick(BigDecimal.ONE)
+				.unpickToTargetQRCode(tuQRCode)
+				.build()))
+				.hasMessageContaining("UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG");
+
+		final List<I_M_HU> children = handlingUnitsDAO.retrieveIncludedHUs(handlingUnitsBL.getById(ctx.tuId));
+		assertThat(children).as("the picked CU stays in the TU, nothing was split off").hasSize(1);
+		assertThat(children.get(0).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Picked);
+	}
+
+	/** The scanned target already left with another shipment: refuse before anything is changed. */
+	@Test
+	void unpickToShippedHU_isRefused_nothingChanged()
+	{
+		final PickedIntoTU ctx = pickCUsIntoNewTU(PickingJobAggregationType.SALES_ORDER, "SHIPPEDTARGET", new BigDecimal("2"));
+		final HUInfo shippedHU = helper.createVHUInfo(ctx.productId, "5", "QR-VHU-SHIPPED");
+		final I_M_HU shippedHURecord = handlingUnitsBL.getById(shippedHU.getId());
+		shippedHURecord.setHUStatus(X_M_HU.HUSTATUS_Shipped);
+		handlingUnitsDAO.saveHU(shippedHURecord);
+
+		assertThatThrownBy(() -> helper.pickingJobService.processStepEvent(ctx.pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(ctx.line.getId())
+				.eventType(PickingJobStepEventType.UNPICK)
+				.qrCode(ctx.pickFromVHU.getQrCode().toScannedCode())
+				.unpickProductId(ctx.productId)
+				.qtyToUnpick(BigDecimal.ONE)
+				.unpickToTargetQRCode(shippedHU.getQrCode())
+				.build()))
+				.hasMessageContaining("UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG");
+
+		final List<I_M_HU> children = handlingUnitsDAO.retrieveIncludedHUs(handlingUnitsBL.getById(ctx.tuId));
+		assertThat(children).as("the picked CU stays in the TU, nothing was split off").hasSize(1);
+		assertThat(children.get(0).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Picked);
 	}
 }

@@ -9,6 +9,7 @@ import com.google.common.collect.Multimaps;
 import de.metas.bpartner.BPartnerId;
 import de.metas.device.accessor.DeviceId;
 import de.metas.document.engine.DocStatus;
+import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueSchedule;
@@ -55,6 +56,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class ManufacturingJobLoaderAndSaver
@@ -315,9 +317,40 @@ public class ManufacturingJobLoaderAndSaver
 				.allowManualReceipt(true)
 				.receivingTarget(extractReceivingTarget(ppOrder))
 				.catchWeightUOMId(supportingServices.getCatchWeightUOMId(productId).orElse(null))
-				.tuPIItemProductId(HUPIItemProductId.ofRepoIdOrNull(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID()))
+				.tuPIItemProductId(getPackingToCountWith(ppOrder))
 				.build();
 
+	}
+
+	@Nullable
+	private HUPIItemProductId getPackingToCountWith(@NonNull final I_PP_Order ppOrder)
+	{
+		final HUPIItemProductId storedPackingId = HUPIItemProductId.ofRepoIdOrNull(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID());
+		return getPackingToCountWith(
+				storedPackingId != null ? supportingServices.getTUPIItemProduct(storedPackingId) : null,
+				() -> supportingServices.getOrderTUPacking(ppOrder));
+	}
+
+	/**
+	 * The packing stored on the order also comes along with a receiving target chosen later,
+	 * so it alone must not turn a line which counts pieces into one which counts TUs.
+	 *
+	 * @return the stored packing if the line may count TUs, i.e. both the stored packing and the order's own one have a finite capacity; else {@code null}
+	 */
+	@VisibleForTesting
+	@Nullable
+	static HUPIItemProductId getPackingToCountWith(
+			@Nullable final HUPIItemProduct storedPacking,
+			@NonNull final Supplier<Optional<HUPIItemProduct>> orderPacking)
+	{
+		if (storedPacking == null || !storedPacking.isFiniteTU())
+		{
+			return null;
+		}
+
+		return orderPacking.get().filter(HUPIItemProduct::isFiniteTU).isPresent()
+				? storedPacking.getId()
+				: null;
 	}
 
 	@Nullable
@@ -336,10 +369,20 @@ public class ManufacturingJobLoaderAndSaver
 				.build();
 	}
 
-	public static void updateRecordFromReceivingTarget(@NonNull final I_PP_Order record, @Nullable final ReceivingTarget from)
+	/**
+	 * Writes the receiving target onto the order. Without a target or LU the stored LU is cleared.
+	 *
+	 * @param countedTUPackingId the packing of a receipt which counted TUs; it is stored, whatever the target's one.
+	 *                           {@code null} for a receipt in pieces: then the stored packing is the target's one, resp. cleared.
+	 */
+	public static void updateRecordFromReceivingTarget(
+			@NonNull final I_PP_Order record,
+			@Nullable final ReceivingTarget from,
+			@Nullable final HUPIItemProductId countedTUPackingId)
 	{
 		final HuId luId = from != null ? from.getLuId() : null;
-		final HUPIItemProductId tuPIItemProductId = from != null ? from.getTuPIItemProductId() : null;
+		final HUPIItemProductId targetTUPackingId = from != null ? from.getTuPIItemProductId() : null;
+		final HUPIItemProductId tuPIItemProductId = countedTUPackingId != null ? countedTUPackingId : targetTUPackingId;
 
 		record.setCurrent_Receiving_LU_HU_ID(HuId.toRepoId(luId));
 		// TODO record.setCurrent_Receiving_TU_HU_ID(HuId.toRepoId(from.getTuId()));

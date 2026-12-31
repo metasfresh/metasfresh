@@ -188,6 +188,8 @@ public interface IHUAssignmentDAO extends ISingletonService
 	 */
 	List<I_M_HU_Assignment> retrieveIncludedHUAssignments(I_M_HU_Assignment assignment);
 
+	void save(@NonNull I_M_HU_Assignment assignment);
+
 	void deleteHUAssignments(@NonNull Properties ctx, @NonNull TableRecordReference modelRef, @NonNull Collection<HuId> huIds, String trxName);
 
 	/**
