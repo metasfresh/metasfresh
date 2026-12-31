@@ -34,6 +34,7 @@ import de.metas.handlingunits.hutransaction.IHUTrxListener;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_HU_Item;
 import de.metas.handlingunits.model.I_M_HU_Trx_Line;
+import de.metas.logging.LogManager;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -44,6 +45,7 @@ import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
+import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
@@ -57,6 +59,7 @@ import java.math.BigDecimal;
 public class WeightGenerateHUTrxListener implements IHUTrxListener
 {
 	public static final WeightGenerateHUTrxListener instance = new WeightGenerateHUTrxListener();
+	private static final Logger logger = LogManager.getLogger(WeightGenerateHUTrxListener.class);
 
 	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
@@ -99,6 +102,17 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
 		final BigDecimal weightNetOld = weightable.getWeightNet();
 		final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
+		final HuId vhuId = HuId.ofRepoId(trxLine.getVHU_Item().getM_HU_ID());
+		if (weightNetOld.signum() >= 0 && weightNetNew.signum() < 0
+				&& !huContext.getHUStorageFactory().getStorage(handlingUnitsBL.getById(vhuId)).isEmpty()) // the weight of an emptied HU does not matter
+		{
+			final I_M_HU_Trx_Line documentTrxLine = huTrxBL.retrieveCounterpartTrxLine(trxLine);
+			// error and not warn: only errors are saved as AD_Issue (MetasfreshIssueAppender)
+			logger.error("WeightNet of M_HU_ID={}, M_Product_ID={} falls from {} to {}, because of AD_Table_ID={}, Record_ID={}",
+					vhuId.getRepoId(), trxLine.getM_Product_ID(), weightNetOld, weightNetNew,
+					documentTrxLine.getAD_Table_ID(), documentTrxLine.getRecord_ID(),
+					new AdempiereException("WeightNet of an HU falls below 0"));
+		}
 		weightable.setWeightNet(weightNetNew);
 
 		// Update WeightTare by adding the converted tareDelta. Skipped when the storage does not

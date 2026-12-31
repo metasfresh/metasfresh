@@ -79,6 +79,7 @@ import org.eevolution.api.PPOrderId;
 import org.eevolution.api.PPOrderRoutingActivityId;
 import org.eevolution.model.I_PP_Order;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -98,6 +99,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * The product has a weight: 1 kg net and 1.02 kg gross per kg. The HUs have a lot number, so the inventory line has an attribute set,
  * and that attribute set also carries the weights.
+ * <p>
+ * Test level: JUnit, in memory. Higher-level tests run parts of these flows but do not check the HU weight after them.
+ * Not proven here: behaviour that differs only on PostgreSQL or through the mobile UI.
+ * The user-entered count is covered on the database by {@code inventoryHUWeight.feature}.
  */
 @ExtendWith(AdempiereTestWatcher.class)
 class HUWeightAfterIndirectInventoryTest
@@ -153,63 +158,71 @@ class HUWeightAfterIndirectInventoryTest
 		setUseInASI(helper.attr_WeightGross);
 	}
 
-	@ParameterizedTest(name = "400 to {0} kg")
-	@CsvSource({
-			// weight, tare
-			"390, 7.8",
-			"410, 8.2",
-	})
-	void weighing_CU(final String weight, final String expectedTare)
+	@Nested
+	class Weighing
 	{
-		final HuId huId = createCU("400");
-		assertHU(huId, "400", "400", "8");
+		@ParameterizedTest(name = "400 to {0} kg")
+		@CsvSource({
+				// weight, tare
+				"390, 7.8",
+				"410, 8.2",
+		})
+		void cu(final String weight, final String expectedTare)
+		{
+			final HuId huId = createCU("400");
+			assertHU(huId, "400", "400", "8");
 
-		weigh(huId, weight);
-		assertHU(huId, weight, weight, expectedTare);
+			weigh(huId, weight);
+			assertHU(huId, weight, weight, expectedTare);
+		}
+
+		@ParameterizedTest(name = "400 to {0} kg")
+		@CsvSource({
+				// weight, tare
+				"390, 7.8",
+				"410, 8.2",
+		})
+		void lu(final String weight, final String expectedTare)
+		{
+			final HuId huId = createLU("400");
+			assertHU(huId, "400", "400", "8");
+
+			weigh(huId, weight);
+			assertHU(huId, weight, weight, expectedTare);
+		}
 	}
 
-	@ParameterizedTest(name = "400 to {0} kg")
-	@CsvSource({
-			// weight, tare
-			"390, 7.8",
-			"410, 8.2",
-	})
-	void weighing_LU(final String weight, final String expectedTare)
+	@Nested
+	class ManufacturingIssue
 	{
-		final HuId huId = createLU("400");
-		assertHU(huId, "400", "400", "8");
+		@Test
+		void restOfTheHUIsWrittenOff()
+		{
+			final HuId huId = createCU("100");
+			final HuId issuedHUId = splitCU(huId, "70");
+			assertHU(huId, "30", "30", "0.6");
 
-		weigh(huId, weight);
-		assertHU(huId, weight, weight, expectedTare);
-	}
+			issueNothing(huId, null, QtyRejectedReasonCode.EMPTIED);
 
-	@Test
-	void manufacturingIssue_restOfTheHUIsWrittenOff()
-	{
-		final HuId huId = createCU("100");
-		final HuId issuedHUId = splitCU(huId, "70");
-		assertHU(huId, "30", "30", "0.6");
+			assertHU(huId, "0", "0", "0");
+			assertHU(issuedHUId, "70", "70", "1.4");
+		}
 
-		issueNothing(huId, null, QtyRejectedReasonCode.EMPTIED);
+		@ParameterizedTest(name = "102 to {0} kg gross")
+		@CsvSource({
+				// weightGross, qty = weightGross - tare before, tare
+				"95,  93,  1.86",
+				"120, 118, 2.36",
+		})
+		void huIsWeighedBefore(final String weightGross, final String expectedQty, final String expectedTare)
+		{
+			final HuId huId = createCU("100");
+			assertHU(huId, "100", "100", "2");
 
-		assertHU(huId, "0", "0", "0");
-		assertHU(issuedHUId, "70", "70", "1.4");
-	}
+			issueNothing(huId, weightGross, null);
 
-	@ParameterizedTest(name = "102 to {0} kg gross")
-	@CsvSource({
-			// weightGross, qty = weightGross - tare before, tare
-			"95,  93,  1.86",
-			"120, 118, 2.36",
-	})
-	void manufacturingIssue_HUIsWeighedBefore(final String weightGross, final String expectedQty, final String expectedTare)
-	{
-		final HuId huId = createCU("100");
-		assertHU(huId, "100", "100", "2");
-
-		issueNothing(huId, weightGross, null);
-
-		assertHU(huId, expectedQty, expectedQty, expectedTare);
+			assertHU(huId, expectedQty, expectedQty, expectedTare);
+		}
 	}
 
 	@ParameterizedTest(name = "WeightNet already on the line: {0}")

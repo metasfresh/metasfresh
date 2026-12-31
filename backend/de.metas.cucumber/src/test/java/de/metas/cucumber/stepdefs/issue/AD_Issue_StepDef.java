@@ -22,6 +22,8 @@
 
 package de.metas.cucumber.stepdefs.issue;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.common.rest_api.v1.JsonError;
 import de.metas.common.rest_api.v1.JsonErrorItem;
@@ -33,22 +35,26 @@ import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.rabbitMQ.RabbitMQ_StepDef;
 import de.metas.error.AdIssueId;
+import de.metas.logging.MetasfreshIssueAppender;
 import de.metas.organization.OrgId;
 import de.metas.process.PInstanceId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
+import io.cucumber.java.After;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_AD_Issue;
 import org.compiere.model.I_AD_Org;
 import org.compiere.model.I_AD_PInstance;
 import org.compiere.model.X_AD_Issue;
+import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -58,6 +64,9 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Steps around {@code AD_Issue}: creation through the REST API, and counting the issues that the code under test raises.
+ */
 @RequiredArgsConstructor
 public class AD_Issue_StepDef
 {
@@ -71,6 +80,7 @@ public class AD_Issue_StepDef
 	/** {@code null} if the AD_Issue table was empty when remembered */
 	@Nullable private AdIssueId rememberedMaxIssueId;
 	private boolean isExistingIssuesRemembered = false;
+	@Nullable private MetasfreshIssueAppender issueAppenderAddedByScenario;
 
 	/** Highest {@code AD_Issue_ID} before the error callback of this scenario: issues of earlier scenarios or runs never satisfy {@link #an_AD_Issue_with_summary_exists}. */
 	private int maxAdIssueIdBeforeErrorCallback;
@@ -181,9 +191,52 @@ public class AD_Issue_StepDef
 	}
 
 	/**
+	 * The cucumber infrastructure has no AD_ISSUE appender ("MetasfreshIssueAppender is NOT configured"), so error logs create no AD_Issue.
+	 * This step adds it to the root logger and enables it, as the app server and the webapi do
+	 * ({@code de/metas/logging/defaults.xml}, {@code ApplicationReadyListener#enableIssueReporting}). It is removed again after the scenario.
+	 * <p>
+	 * Example:
+	 * <pre>{@code
+	 * And the AD_Issue log appender is active like on the servers
+	 * }</pre>
+	 */
+	@Given("the AD_Issue log appender is active like on the servers")
+	public void activate_issue_log_appender()
+	{
+		assertThat(MetasfreshIssueAppender.get()).as("MetasfreshIssueAppender already configured").isNull();
+
+		final LoggerContext loggerContext = (LoggerContext)LoggerFactory.getILoggerFactory();
+		final MetasfreshIssueAppender appender = new MetasfreshIssueAppender();
+		appender.setName("AD_ISSUE");
+		appender.setContext(loggerContext);
+		appender.start();
+		loggerContext.getLogger(Logger.ROOT_LOGGER_NAME).addAppender(appender);
+		appender.enableIssueReporting();
+		issueAppenderAddedByScenario = appender;
+	}
+
+	@After
+	public void removeIssueLogAppender()
+	{
+		if (issueAppenderAddedByScenario == null)
+		{
+			return;
+		}
+		final LoggerContext loggerContext = (LoggerContext)LoggerFactory.getILoggerFactory();
+		loggerContext.getLogger(Logger.ROOT_LOGGER_NAME).detachAppender(issueAppenderAddedByScenario);
+		issueAppenderAddedByScenario.stop();
+		issueAppenderAddedByScenario = null;
+	}
+
+	/**
 	 * Remembers the highest existing AD_Issue_ID. A snapshot is used instead of a timestamp because scenarios run on a
 	 * fixed {@code SystemTime}, which freezes {@code AD_Issue.Created}, so "created since" cannot be told by time.
 	 * New AD_Issue records get higher ids.
+	 * <p>
+	 * Example, before the step that raises the issue:
+	 * <pre>{@code
+	 * And the existing AD_Issue records are remembered
+	 * }</pre>
 	 */
 	@And("the existing AD_Issue records are remembered")
 	public void remember_existing_AD_Issues()
@@ -197,26 +250,83 @@ public class AD_Issue_StepDef
 	 * Waits for the material and async queues to drain first, because issues are raised by asynchronous event handlers.
 	 * Accounting (posting) issues are ignored: they stem from the asynchronous posting of documents created in the scenario's background
 	 * (e.g. a completed PP_Product_BOM has no accountable document) and are unrelated to what the scenario verifies.
+	 * <p>
+	 * Example:
+	 * <pre>{@code
+	 * Then no AD_Issue was created since the existing AD_Issue records were remembered
+	 * }</pre>
 	 */
 	@Then("no AD_Issue was created since the existing AD_Issue records were remembered")
 	public void no_AD_Issue_created_since_remembered() throws InterruptedException
 	{
-		// issues are raised by asynchronous event handlers, so let them finish before looking
+		assertNoIssueCreatedSinceRemembered(null);
+	}
+
+	/**
+	 * Asserts that no AD_Issue whose {@code IssueSummary} contains the given text was created since {@code the existing AD_Issue records are remembered}.
+	 * Other new issues are not looked at. Same waiting and same exclusion of accounting issues as the step without text.
+	 * <p>
+	 * Example:
+	 * <pre>{@code
+	 * Then no AD_Issue with IssueSummary containing "falls from" was created since the existing AD_Issue records were remembered
+	 * }</pre>
+	 */
+	@Then("no AD_Issue with IssueSummary containing {string} was created since the existing AD_Issue records were remembered")
+	public void no_AD_Issue_with_summary_created_since_remembered(@NonNull final String issueSummaryPart) throws InterruptedException
+	{
+		assertNoIssueCreatedSinceRemembered(issueSummaryPart);
+	}
+
+	/**
+	 * Asserts that exactly one AD_Issue whose {@code IssueSummary} contains the given text was created since
+	 * {@code the existing AD_Issue records are remembered}, and that it has a stack trace. Other new issues are not looked at.
+	 * Same waiting and same exclusion of accounting issues as the step without text.
+	 * <p>
+	 * Example:
+	 * <pre>{@code
+	 * Then exactly one AD_Issue with IssueSummary containing "falls from 60.000 to -6.000" was created since the existing AD_Issue records were remembered
+	 * }</pre>
+	 */
+	@Then("exactly one AD_Issue with IssueSummary containing {string} was created since the existing AD_Issue records were remembered")
+	public void one_AD_Issue_with_summary_created_since_remembered(@NonNull final String issueSummaryPart) throws InterruptedException
+	{
+		final List<I_AD_Issue> newIssues = retrieveIssuesCreatedSinceRemembered(issueSummaryPart);
+
+		assertThat(newIssues).as("AD_Issue records with IssueSummary containing '" + issueSummaryPart + "'").hasSize(1);
+		assertThat(newIssues.get(0).getStackTrace()).as("AD_Issue.StackTrace").isNotBlank();
+	}
+
+	private void assertNoIssueCreatedSinceRemembered(@Nullable final String issueSummaryPart) throws InterruptedException
+	{
+		final List<String> newIssues = retrieveIssuesCreatedSinceRemembered(issueSummaryPart).stream()
+				.map(issue -> issue.getAD_Issue_ID() + ": " + issue.getIssueSummary())
+				.collect(Collectors.toList());
+		assertThat(newIssues)
+				.as("AD_Issue records created since they were remembered" + (issueSummaryPart != null ? ", IssueSummary containing '" + issueSummaryPart + "'" : ""))
+				.isEmpty();
+	}
+
+	/**
+	 * Waits for the async queues to drain (issues are raised by asynchronous event handlers), then returns the non-accounting issues
+	 * created since they were remembered, optionally only those whose {@code IssueSummary} contains the given text.
+	 */
+	private List<I_AD_Issue> retrieveIssuesCreatedSinceRemembered(@Nullable final String issueSummaryPart) throws InterruptedException
+	{
 		rabbitMQStepDef.wait_empty_all_queues();
 
 		assertThat(isExistingIssuesRemembered)
 				.as("Step 'the existing AD_Issue records are remembered' must run first")
 				.isTrue();
 
-		final List<String> newIssues = queryBL.createQueryBuilderOutOfTrx(I_AD_Issue.class)
+		final IQueryBuilder<I_AD_Issue> queryBuilder = queryBL.createQueryBuilderOutOfTrx(I_AD_Issue.class)
 				.addCompareFilter(I_AD_Issue.COLUMNNAME_AD_Issue_ID, CompareQueryFilter.Operator.GREATER, rememberedMaxIssueId != null ? rememberedMaxIssueId.getRepoId() : 0)
 				.addNotEqualsFilter(I_AD_Issue.COLUMNNAME_IssueCategory, X_AD_Issue.ISSUECATEGORY_Accounting)
-				.orderBy(I_AD_Issue.COLUMNNAME_AD_Issue_ID)
-				.create()
-				.stream()
-				.map(issue -> issue.getAD_Issue_ID() + ": " + issue.getIssueSummary())
-				.collect(Collectors.toList());
-		assertThat(newIssues).as("AD_Issue records created since they were remembered").isEmpty();
+				.orderBy(I_AD_Issue.COLUMNNAME_AD_Issue_ID);
+		if (issueSummaryPart != null)
+		{
+			queryBuilder.addStringLikeFilter(I_AD_Issue.COLUMNNAME_IssueSummary, issueSummaryPart, false);
+		}
+		return queryBuilder.create().list(I_AD_Issue.class);
 	}
 
 	@Nullable
