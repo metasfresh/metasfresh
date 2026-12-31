@@ -24,6 +24,7 @@ export function referencesEventSource({
 
   eventSource.onerror = () => {
     eventSource.close();
+    onComplete && onComplete();
   };
 
   return eventSource;
