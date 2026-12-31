@@ -5,10 +5,12 @@
 -- e.g. Jan-Dec years get Jan.-28 .. Dez.-28 in C_Year 2028; Jul-Jun years (FiscalYear 2027 = Jul 2027 - Jun 2028) get FiscalYear 2028 = Jul 2028 - Jun 2029.
 --
 -- * Can run more than once: when the periods already exist, nothing is done.
--- * An incomplete last fiscal year (less than 12 periods) is filled up first.
+-- * An incomplete last fiscal year (highest PeriodNo below 12) is filled up first.
+-- * Deactivated periods count as existing: they are neither replaced nor reactivated, and their PeriodNo is not used again.
 -- * A new C_Year gets FiscalYear = previous FiscalYear + 1; an existing C_Year with that FiscalYear is reused.
 -- * One C_PeriodControl per distinct DocBaseType of the client's active C_DocTypes.
 -- * Does nothing if the calendar has no periods, if its last period is not a whole calendar month, or if the last FiscalYear is not numeric.
+-- * Raises a warning if 2028 is not completely covered by active periods afterwards.
 -- * Reminder: extend to 2029 in December 2027.
 
 DO
@@ -22,42 +24,42 @@ $$
         v_LastPeriod          record;
         v_YearID              numeric;
         v_FiscalYear          integer;
-        v_PeriodNo            integer; -- number of periods the current fiscal year has so far
+        v_PeriodNo            integer; -- highest PeriodNo the current fiscal year has so far
         v_StartDate           date;
         v_EndDate             date;
         v_PeriodID            numeric;
         v_CreatedCount        integer   := 0;
+        v_CoveredMonths       integer;
     BEGIN
         SELECT p.StartDate::date AS StartDate, p.EndDate::date AS EndDate, y.C_Year_ID, y.FiscalYear
         INTO v_LastPeriod
         FROM C_Period p
                  JOIN C_Year y ON y.C_Year_ID = p.C_Year_ID
         WHERE y.C_Calendar_ID = c_CalendarID
-          AND p.IsActive = 'Y'
           AND p.PeriodType = 'S'
-        ORDER BY p.EndDate DESC
+        ORDER BY p.EndDate DESC, p.StartDate
         LIMIT 1;
 
         IF NOT FOUND THEN
-            RAISE NOTICE 'C_Calendar_ID=% has no periods; nothing to do', c_CalendarID;
+            RAISE WARNING 'C_Calendar_ID=% has no periods; nothing to do', c_CalendarID;
             RETURN;
         END IF;
 
         IF EXTRACT(DAY FROM v_LastPeriod.StartDate) <> 1
             OR v_LastPeriod.EndDate <> (v_LastPeriod.StartDate + INTERVAL '1 month - 1 day')::date THEN
-            RAISE NOTICE 'Last period of C_Calendar_ID=% (% - %) is not a whole calendar month; nothing to do', c_CalendarID, v_LastPeriod.StartDate, v_LastPeriod.EndDate;
+            RAISE WARNING 'Last period of C_Calendar_ID=% (% - %) is not a whole calendar month; nothing to do', c_CalendarID, v_LastPeriod.StartDate, v_LastPeriod.EndDate;
             RETURN;
         END IF;
 
         IF v_LastPeriod.FiscalYear !~ '^\d{4}$' THEN
-            RAISE NOTICE 'FiscalYear "%" of C_Calendar_ID=% is not numeric; nothing to do', v_LastPeriod.FiscalYear, c_CalendarID;
+            RAISE WARNING 'FiscalYear "%" of C_Calendar_ID=% is not numeric; nothing to do', v_LastPeriod.FiscalYear, c_CalendarID;
             RETURN;
         END IF;
 
         v_YearID := v_LastPeriod.C_Year_ID;
         v_FiscalYear := v_LastPeriod.FiscalYear::integer;
         v_EndDate := v_LastPeriod.EndDate;
-        SELECT COUNT(*) INTO v_PeriodNo FROM C_Period WHERE C_Year_ID = v_YearID AND IsActive = 'Y' AND PeriodType = 'S';
+        SELECT MAX(PeriodNo) INTO v_PeriodNo FROM C_Period WHERE C_Year_ID = v_YearID AND PeriodType = 'S';
 
         -- continue until we are past the target date AND the current fiscal year is complete
         WHILE v_EndDate < c_TargetDate OR v_PeriodNo < 12
@@ -102,5 +104,21 @@ $$
             END LOOP;
 
         RAISE NOTICE 'Created % periods for C_Calendar_ID=%; last one ends on %', v_CreatedCount, c_CalendarID, v_EndDate;
+
+        SELECT COUNT(DISTINCT p.StartDate)
+        INTO v_CoveredMonths
+        FROM C_Period p
+                 JOIN C_Year y ON y.C_Year_ID = p.C_Year_ID
+        WHERE y.C_Calendar_ID = c_CalendarID
+          AND y.IsActive = 'Y'
+          AND p.IsActive = 'Y'
+          AND p.PeriodType = 'S'
+          AND p.StartDate >= make_date(2028, 1, 1)
+          AND p.StartDate <= c_TargetDate
+          AND EXTRACT(DAY FROM p.StartDate) = 1;
+
+        IF v_CoveredMonths < 12 THEN
+            RAISE WARNING 'C_Calendar_ID=% has active periods for only % of the 12 months of 2028; please check', c_CalendarID, v_CoveredMonths;
+        END IF;
     END
 $$;
