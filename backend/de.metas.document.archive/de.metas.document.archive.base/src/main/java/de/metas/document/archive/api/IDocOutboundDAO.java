@@ -64,6 +64,8 @@ public interface IDocOutboundDAO extends ISingletonService
 	@Nullable
 	I_C_Doc_Outbound_Log retrieveLog(@NonNull TableRecordReference tableRecordReference);
 
+	void save(@NonNull I_C_Doc_Outbound_Log log);
+
 	/**
 	 * Find among the given <code>log</code>'s {@link I_C_Doc_Outbound_Log_Line}s the latest one with action <code>PDF</code> (i.e highest ID)
 	 *
