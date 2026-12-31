@@ -22,6 +22,7 @@ const createMasterdata = async () => await Backend.createMasterdata({
                 completeJobAutomatically: false,
                 pickTo: ['TU'],
                 allowCompletingPartialPickingJob: true,
+                allowSkippingRejectedReason: true, // picks of less than the open qty
             }
         },
         bpartners: { "BP1": {} },

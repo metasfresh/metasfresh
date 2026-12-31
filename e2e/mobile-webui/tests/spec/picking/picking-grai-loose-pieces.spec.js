@@ -30,6 +30,7 @@ const pickLoosePieces = async ({ graiRequired, isOnLU }) => {
                     completeJobAutomatically: false,
                     pickTo: [isOnLU ? 'LU_TU' : 'TU'],
                     allowCompletingPartialPickingJob: true,
+                    allowSkippingRejectedReason: true, // picks of less than the open qty
                 }
             },
             bpartners: { "BP1": { graiRequired } },

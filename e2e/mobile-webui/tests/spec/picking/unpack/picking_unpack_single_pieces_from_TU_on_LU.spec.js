@@ -35,6 +35,7 @@ const startJob = async ({ product, orderLine }) => {
                     completeJobAutomatically: false,
                     pickTo: ['LU_TU'],
                     allowCompletingPartialPickingJob: true,
+                    allowSkippingRejectedReason: true, // picks of less than the open qty
                 }
             },
             bpartners: { "BP1": {} },
