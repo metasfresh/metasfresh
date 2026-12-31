@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { ProvideAuth } from './hooks/useAuth';
 import ApplicationRoot from './containers/applicationRoot/ApplicationRoot';
 import { store } from './store/store';
-import { load } from 'redux-localstorage-simple';
+import { loadPersistedState } from './store/persistedState';
 import { setupCounterpart } from './utils/translations';
 import { setupOfflineModeDetector } from './services/offlineModeDetector';
 import { setupServiceWorker } from './services/serviceWorker/serviceWorkerRegistration';
@@ -21,7 +21,7 @@ import ErrorScreen from './components/ErrorScreen';
 setupCounterpart();
 installMutatingApiTraceIdInterceptor();
 
-export const globalStore = store(load());
+export const globalStore = store(loadPersistedState());
 
 ReactDOM.render(
   <React.StrictMode>
