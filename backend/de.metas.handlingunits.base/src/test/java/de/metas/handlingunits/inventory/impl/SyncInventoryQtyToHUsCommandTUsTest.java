@@ -381,6 +381,35 @@ class SyncInventoryQtyToHUsCommandTUsTest extends AbstractHUTestWithSampling
 	}
 
 	/**
+	 * The item of the pallet's packing instruction is bound to the counted product. If there is also an item without product, the pallet keeps its own one.
+	 */
+	@ParameterizedTest(name = "{0} counted {1} -> {2}, also an item without product: {3}")
+	@CsvSource({
+			"[68x10], 250, [25x10],     false",
+			"[68x10], 250, [25x10],     true",
+			"8x10,    85,  8x10 + 1x5,  false",
+			"8x10,    85,  8x10 + 1x5,  true",
+	})
+	void palletWhoseTUItemIsBoundToTheProduct(final String start, final String qtyCount, final String expected, final boolean isAlsoItemWithoutProduct)
+	{
+		setupPieces("10");
+		final I_M_HU_PI_Item palletItem = boxA.getPalletItem();
+		palletItem.setM_Product_ID(productId.getRepoId());
+		save(palletItem);
+		if (isAlsoItemWithoutProduct)
+		{
+			helper.createHU_PI_Item_IncludedHU(piPallet, boxA.getPi(), new BigDecimal("200"));
+		}
+		final I_M_HU pallet = createPallet(start, Link.NONE);
+
+		count(pallet, qtyCount);
+		assertPallet(pallet, qtyCount, expected);
+		assertThat(getTUs(pallet))
+				.as("packing instruction item of the TUs")
+				.allSatisfy(tu -> assertThat(tu.getM_HU_Item_Parent().getM_HU_PI_Item_ID()).isEqualTo(palletItem.getM_HU_PI_Item_ID()));
+	}
+
+	/**
 	 * New TUs get the lot and the best-before date, but not what identifies one single TU. Remaining TUs keep their own identifiers.
 	 */
 	@ParameterizedTest(name = "{0} counted {1} -> {2}, packing instruction linked: {4}")

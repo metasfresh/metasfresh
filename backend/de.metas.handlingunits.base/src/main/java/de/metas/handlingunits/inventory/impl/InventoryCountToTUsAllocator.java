@@ -34,6 +34,7 @@ import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.IHUContext;
 import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
+import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.allocation.IAllocationDestination;
 import de.metas.handlingunits.allocation.IAllocationSource;
 import de.metas.handlingunits.allocation.impl.AllocationUtils;
@@ -50,6 +51,7 @@ import de.metas.handlingunits.attribute.weightable.Weightables;
 import de.metas.handlingunits.inventory.InventoryLineHU;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_HU_Item;
+import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.I_M_HU_PI_Item;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_M_HU_PI_Version;
@@ -122,6 +124,7 @@ class InventoryCountToTUsAllocator
 			.build();
 
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+	@NonNull private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	@NonNull private final IHUPIItemProductDAO huPIItemProductDAO = Services.get(IHUPIItemProductDAO.class);
 	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
@@ -359,7 +362,8 @@ class InventoryCountToTUsAllocator
 	}
 
 	/**
-	 * @return the item of the pallet's packing instruction which allows to put such TUs on the pallet. An item of the given partner is preferred to a generic one.
+	 * @return the item of the pallet's packing instruction which allows to put such TUs on the pallet:
+	 * the product-specific one that the pallet already uses, else the one of the given partner, else the generic one, else a product-specific one (preferably of the counted product).
 	 */
 	@Nullable
 	private I_M_HU_PI_Item retrievePalletItemOrNull(
@@ -367,13 +371,20 @@ class InventoryCountToTUsAllocator
 			@NonNull final HuPackingInstructionsId tuPackingInstructionsId,
 			@Nullable final BPartnerId bpartnerId)
 	{
+		final I_M_HU_PI tuPI = handlingUnitsBL.getPI(tuPackingInstructionsId);
+		final I_M_HU_PI_Item itemByPallet = handlingUnitsDAO.retrieveParentPIItemForChildHUOrNull(pallet, tuPI, huContext);
+		if (itemByPallet != null && itemByPallet.getM_Product_ID() > 0)
+		{
+			return itemByPallet;
+		}
+
 		return handlingUnitsBL.retrievePIItems(handlingUnitsBL.getPIVersion(pallet), bpartnerId)
 				.stream()
 				.filter(piItem -> X_M_HU_PI_Item.ITEMTYPE_HandlingUnit.equals(piItem.getItemType()))
 				.filter(piItem -> tuPackingInstructionsId.equals(HuPackingInstructionsId.ofRepoIdOrNull(piItem.getIncluded_HU_PI_ID())))
 				.min(Comparator.comparing((I_M_HU_PI_Item piItem) -> piItem.getC_BPartner_ID() > 0 ? 0 : 1)
 						.thenComparing(I_M_HU_PI_Item::getM_HU_PI_Item_ID))
-				.orElse(null);
+				.orElseGet(() -> handlingUnitsDAO.retrieveProductSpecificParentPIItemForChildHUOrNull(pallet, tuPI, productId, huContext));
 	}
 
 	/**
