@@ -26,8 +26,8 @@ import de.metas.ui.web.config.WebuiExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.servlet.mvc.annotation.ResponseStatusExceptionResolver;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;

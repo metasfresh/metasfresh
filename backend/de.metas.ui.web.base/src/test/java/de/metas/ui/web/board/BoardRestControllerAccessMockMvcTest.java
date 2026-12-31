@@ -46,7 +46,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.servlet.mvc.annotation.ResponseStatusExceptionResolver;
 import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver;
 
-import javax.servlet.ServletException;
+import jakarta.servlet.ServletException;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
