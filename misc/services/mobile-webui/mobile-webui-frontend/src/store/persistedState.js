@@ -1,6 +1,7 @@
 import { load } from 'redux-localstorage-simple';
 import { computeApplicationStateKey } from '../apps';
 import { APPLICATION_ID_Picking } from '../apps/picking';
+import { updateUserEditable } from '../reducers/wfProcesses/utils';
 
 /**
  * States which are not kept in the browser's localStorage.
@@ -11,11 +12,24 @@ import { APPLICATION_ID_Picking } from '../apps/picking';
 export const NOT_PERSISTED_STATES = ['appHandler', 'router', computeApplicationStateKey(APPLICATION_ID_Picking)];
 
 /**
- * Loads the state saved in localStorage, without the {@link NOT_PERSISTED_STATES}.
- * They have to be dropped here too, because an older version of the app might have saved them.
+ * A job is locked while the server processes one of its activities. That request did not survive the page reload,
+ * so nothing would unlock the job anymore.
+ */
+const unlockWFProcess = (wfProcess) => {
+  const lockedActivities = Object.values(wfProcess.activities).filter(({ dataStored }) => dataStored.processing);
+  if (!lockedActivities.length) return;
+
+  lockedActivities.forEach(({ dataStored }) => delete dataStored.processing);
+  updateUserEditable({ draftWFProcess: wfProcess });
+};
+
+/**
+ * Loads the state saved in localStorage, without what makes sense only until the page is reloaded:
+ * the {@link NOT_PERSISTED_STATES}, which an older version of the app might have saved, and the locks of jobs.
  */
 export const loadPersistedState = () => {
   const state = { ...load() };
   NOT_PERSISTED_STATES.forEach((key) => delete state[key]);
+  Object.values(state.wfProcesses ?? {}).forEach(unlockWFProcess);
   return state;
 };
