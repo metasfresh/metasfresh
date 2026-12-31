@@ -1,8 +1,7 @@
 // @ts-check
 import { defineConfig, devices, test as testOrig } from '@playwright/test';
 import { setCurrentPage, resetErrorWatchers } from "./tests/utils/common";
-import { installFakeCameraIfBrowserExposesNone } from "./tests/utils/fakeCamera";
-import { trackInFlightXhr } from "./tests/utils/inFlightXhr";
+import { preparePage } from "./tests/utils/preparePage";
 import { restoreSysconfigsChangedByTest } from "./tests/utils/screens/Backend";
 import os from 'os';
 
@@ -105,8 +104,7 @@ export const test = testOrig.extend({
         setCurrentPage(page);
         resetErrorWatchers();
         Object.keys(testContext).forEach(key => delete testContext[key]);
-        await installFakeCameraIfBrowserExposesNone(page);
-        await trackInFlightXhr(page);
+        await preparePage(page);
 
         try {
             await use(page);

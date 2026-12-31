@@ -1,6 +1,7 @@
 import { FRONTEND_BASE_URL, page, SLOW_ACTION_TIMEOUT } from "../common";
 import { test } from "../../../playwright.config";
 import { ApplicationsListScreen } from "./ApplicationsListScreen";
+import { BarcodeScannerComponent } from '../components/BarcodeScannerComponent';
 import { expect } from '@playwright/test';
 
 export const AUTH_METHOD_QR_Code = 'QR_Code';
@@ -15,6 +16,10 @@ export const LoginScreen = {
     waitForScreen: async () => await test.step(`${NAME} - Wait for screen`, async () => {
         await containerElement().waitFor({ timeout: SLOW_ACTION_TIMEOUT });
         await page.locator('.loading').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    switchAuthMethod: async () => await test.step(`${NAME} - Switch to the other login method`, async () => {
+        await page.locator('.alternative-button').click();
     }),
 
     login: async ({ username, password, expectDefaultAuthMethod }) => await test.step(`${NAME} - Login with user ${username}`, async () => {
@@ -38,7 +43,7 @@ export const LoginScreen = {
             expect(currentAuthMethod).toBe(expectDefaultAuthMethod);
         }
         if (currentAuthMethod !== AUTH_METHOD_UserPass) {
-            await page.locator('.alternative-button').click();
+            await LoginScreen.switchAuthMethod();
         }
         await page.locator('#password-auth').waitFor({ timeout: SLOW_ACTION_TIMEOUT });
 
@@ -49,7 +54,21 @@ export const LoginScreen = {
         await ApplicationsListScreen.waitForScreen();
 
         return { authToken, language };
-    })
+    }),
+
+    loginByQRCode: async ({ username, token }) => await test.step(`${NAME} - Login by QR code with user ${username}`, async () => {
+        await page.goto(FRONTEND_BASE_URL);
+        await LoginScreen.waitForScreen();
+        if (await getCurrentAuthMethod() !== AUTH_METHOD_QR_Code) {
+            await LoginScreen.switchAuthMethod();
+        }
+        await page.locator('#qr-code-auth').waitFor({ timeout: SLOW_ACTION_TIMEOUT });
+
+        // The payload needs a userId, but the server identifies the user by the token only.
+        await BarcodeScannerComponent.type(`AUTH#1#${JSON.stringify({ token, userId: 1 })}`);
+
+        await ApplicationsListScreen.waitForScreen();
+    }),
 };
 
 const getCurrentAuthMethod = async () => {
