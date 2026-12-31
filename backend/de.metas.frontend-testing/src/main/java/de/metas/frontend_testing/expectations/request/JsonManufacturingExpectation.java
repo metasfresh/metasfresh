@@ -78,6 +78,13 @@ public class JsonManufacturingExpectation
 		@Nullable Identifier tu;
 		@Nullable QtyAndUOMString qty;
 		@Nullable Boolean looseCUs;
+
+		/**
+		 * {@code M_HU_Assignment.Qty} of the order's assignment of the received HU (or else of its TU, or else of its LU).
+		 * Only the number is compared; the assignment's qty is in the order's UOM.
+		 * Finished goods only ({@code receivedHUs}); co-product HUs are assigned to the BOM line.
+		 */
+		@Nullable QtyAndUOMString assignedQty;
 	}
 
 	/**

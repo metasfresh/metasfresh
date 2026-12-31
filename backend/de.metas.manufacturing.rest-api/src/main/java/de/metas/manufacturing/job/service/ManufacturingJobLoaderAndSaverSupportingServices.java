@@ -4,17 +4,21 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Multimaps;
+import de.metas.bpartner.BPartnerId;
 import de.metas.common.util.time.SystemTime;
 import de.metas.handlingunits.HUItemType;
 import de.metas.handlingunits.HUPIItemProduct;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
+import de.metas.handlingunits.IHUPIItemProductQuery;
 import de.metas.handlingunits.model.I_C_OrderLine;
 import de.metas.handlingunits.generichumodel.HUType;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
+import de.metas.handlingunits.model.I_M_HU_PI_Version;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueSchedule;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueScheduleService;
@@ -41,6 +45,7 @@ import de.metas.uom.UomId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.mm.attributes.api.IAttributeSetInstanceBL;
@@ -50,6 +55,7 @@ import org.adempiere.warehouse.api.IWarehouseBL;
 import org.adempiere.warehouse.qrcode.LocatorQRCode;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_UOM;
+import org.compiere.util.Env;
 import org.eevolution.api.IPPOrderRoutingRepository;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderId;
@@ -58,6 +64,7 @@ import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.Nullable;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -207,6 +214,19 @@ public class ManufacturingJobLoaderAndSaverSupportingServices
 	}
 
 	/**
+	 * @return the packing of the order itself (its LU/TU configuration, else its own packing, the sales order line's or the product's default);
+	 * empty if that is only the virtual packing, i.e. the order has none
+	 */
+	public Optional<HUPIItemProduct> getOrderTUPacking(@NonNull final I_PP_Order ppOrder)
+	{
+		final I_M_HU_PI_Item_Product record = ppOrderBL.createReceiptLUTUConfigurationManager(ppOrder)
+				.getM_HU_PI_Item_Product();
+
+		final HUPIItemProductId id = HUPIItemProductId.ofRepoId(record.getM_HU_PI_Item_Product_ID());
+		return id.isVirtualHU() ? Optional.empty() : Optional.of(getTUPIItemProduct(id));
+	}
+
+	/**
 	 * @return the packing (CU-TU association) of the given TU for the given product.
 	 * Taken from the TU record if it carries one, else from the TU's material item (a TU received on mobile does not carry it).
 	 */
@@ -225,6 +245,35 @@ public class ManufacturingJobLoaderAndSaverSupportingServices
 				.stream()
 				.map(materialItem -> huPIItemProductDAO.retrievePIMaterialItemProduct(materialItem, productId, date))
 				.filter(Objects::nonNull)
+				.findFirst()
+				.map(record -> getTUPIItemProduct(HUPIItemProductId.ofRepoId(record.getM_HU_PI_Item_Product_ID())));
+	}
+
+	/**
+	 * @return the packing of the given TU which the app offers for that product, customer and date: only with a finite capacity,
+	 * the customer's own one first, then the default one, then the latest
+	 */
+	public Optional<HUPIItemProduct> getFiniteTUPacking(
+			@NonNull final HuPackingInstructionsId tuPackingInstructionsId,
+			@NonNull final ProductId productId,
+			@Nullable final BPartnerId customerId,
+			@NonNull final ZonedDateTime date)
+	{
+		final I_M_HU_PI_Version piVersion = handlingUnitsBL.retrievePICurrentVersion(tuPackingInstructionsId);
+		return handlingUnitsBL.retrievePIItems(piVersion, customerId)
+				.stream()
+				.filter(item -> HUItemType.Material.getCode().equals(item.getItemType()))
+				.map(item -> {
+					final IHUPIItemProductQuery query = huPIItemProductDAO.createHUPIItemProductQuery();
+					query.setM_HU_PI_Item_ID(item.getM_HU_PI_Item_ID());
+					query.setProductId(productId);
+					query.setBPartnerId(customerId);
+					query.setDate(date);
+					query.setAllowAnyProduct(false);
+					query.setAllowInfiniteCapacity(false);
+					return huPIItemProductDAO.retrieveHUItemProducts(Env.getCtx(), query, ITrx.TRXNAME_None);
+				})
+				.flatMap(List::stream)
 				.findFirst()
 				.map(record -> getTUPIItemProduct(HUPIItemProductId.ofRepoId(record.getM_HU_PI_Item_Product_ID())));
 	}

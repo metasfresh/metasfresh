@@ -156,6 +156,12 @@ public class HUPIItemProductDAO implements IHUPIItemProductDAO
 	}
 
 	@Override
+	public void save(@NonNull final I_M_HU_PI_Item_Product record)
+	{
+		InterfaceWrapperHelper.save(record);
+	}
+
+	@Override
 	public IHUPIItemProductQuery createHUPIItemProductQuery()
 	{
 		return new HUPIItemProductQuery();

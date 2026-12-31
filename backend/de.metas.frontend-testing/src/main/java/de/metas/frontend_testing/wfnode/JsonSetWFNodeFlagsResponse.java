@@ -15,4 +15,5 @@ public class JsonSetWFNodeFlagsResponse
 	int adWfNodeId;
 	Boolean isActive;
 	@Nullable String alwaysAvailableToUser;
+	@Nullable String activityType;
 }

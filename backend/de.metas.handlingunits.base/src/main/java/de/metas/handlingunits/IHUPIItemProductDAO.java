@@ -61,6 +61,8 @@ public interface IHUPIItemProductDAO extends ISingletonService
 
 	@NonNull I_M_HU_PI_Item_Product create(@NonNull HUPIItemProductCreateRequest request);
 
+	void save(@NonNull I_M_HU_PI_Item_Product record);
+
 	IHUPIItemProductQuery createHUPIItemProductQuery();
 
 	List<I_M_HU_PI_Item_Product> retrievePIMaterialItemProducts(I_M_HU_PI_Item itemDef);

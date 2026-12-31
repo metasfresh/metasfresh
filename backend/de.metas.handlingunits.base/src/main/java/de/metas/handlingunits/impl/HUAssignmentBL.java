@@ -22,6 +22,7 @@ package de.metas.handlingunits.impl;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.common.util.CoalesceUtil;
@@ -56,6 +57,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Function;
 
 import static org.compiere.model.I_M_InOutLine.COLUMNNAME_MovementQty;
 import static org.compiere.model.I_M_InOutLine.COLUMNNAME_QtyEntered;
@@ -292,6 +294,27 @@ public class HUAssignmentBL implements IHUAssignmentBL
 	{
 		final boolean deleteOld = false;
 		setAssignedHandlingUnits(model, handlingUnits, deleteOld, ITrx.TRXNAME_ThreadInherited);
+	}
+
+	@Override
+	public void setAssignedQtys(@NonNull final Object model, @NonNull final Map<HuId, BigDecimal> qtyByHuId)
+	{
+		final ImmutableMap<HuId, I_M_HU_Assignment> assignmentsByHuId = huAssignmentDAO.retrieveHUAssignmentsForModel(
+						InterfaceWrapperHelper.getCtx(model),
+						InterfaceWrapperHelper.getModelTableId(model),
+						InterfaceWrapperHelper.getId(model),
+						ITrx.TRXNAME_ThreadInherited)
+				.stream()
+				.filter(assignment -> qtyByHuId.containsKey(HuId.ofRepoId(assignment.getM_HU_ID())))
+				.collect(ImmutableMap.toImmutableMap(assignment -> HuId.ofRepoId(assignment.getM_HU_ID()), Function.identity()));
+
+		qtyByHuId.forEach((huId, qty) -> {
+			final I_M_HU_Assignment assignment = assignmentsByHuId.get(huId);
+			Check.assumeNotNull(assignment, "M_HU_Assignment exists for {} and {}", huId, model);
+
+			assignment.setQty(qty);
+			huAssignmentDAO.save(assignment);
+		});
 	}
 
 	/**
