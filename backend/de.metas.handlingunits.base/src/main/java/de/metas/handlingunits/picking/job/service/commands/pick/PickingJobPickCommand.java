@@ -387,36 +387,45 @@ public class PickingJobPickCommand
 	 * Server-side ordered-qty ceiling, checked before anything is taken. Refuses the pick if it would take the line's picked qty above its ordered qty,
 	 * unless over-pick is allowed or nothing is picked on the line yet.
 	 * <p>
-	 * If the qty to book is not known yet (see {@link #isBookedQtyKnownOnlyAfterPicking()}), only a line on which nothing is open anymore is refused here.
+	 * If the content of whole TUs is booked, only a line on which nothing is open anymore is refused here; see {@link #assertNotAboveOrderedQtyAfterPicking(Quantity)}.
+	 * <p>
+	 * Catches a repeated save: the already-picked qty comes from the job's steps, which the first pick saved in its transaction, so no lock is needed.
+	 * Two truly concurrent requests are not caught here; the mobile client prevents them.
 	 */
 	private void assertNotAboveOrderedQtyBeforePicking()
 	{
 		final PickingJobLine line = getLine();
-		if (!isBookedQtyKnownOnlyAfterPicking() || line.isFullyPickedExcludingRejectedQty())
+		if (!isContentOfTUsBooked() || line.isFullyPickedExcludingRejectedQty())
 		{
 			assertNotAboveOrderedQty(line.getQtyPicked(), qtyToPickCUs);
 		}
 	}
 
+	/** Same ceiling for loose pieces which are packed into new TUs: they get the planned qty, so there is no need to pick first. */
+	private void assertNotAboveOrderedQtyBeforePackingLoosePieces()
+	{
+		if (pickingUnit.isTU() && huService.isVirtual(huService.getById(getHuIdToBePicked())))
+		{
+			assertNotAboveOrderedQty(getLine().getQtyPicked(), qtyToPickCUs);
+		}
+	}
+
 	/**
-	 * Same ceiling for the picks {@link #assertNotAboveOrderedQtyBeforePicking()} could not decide: checks the qty that was actually booked on the line.
+	 * Same ceiling for whole TUs: checks the qty that was actually booked on the line.
 	 * Must run in the transaction of the pick, because a refusal has to roll it back.
 	 */
 	private void assertNotAboveOrderedQtyAfterPicking(@NonNull final Quantity qtyPickedBefore)
 	{
-		if (isBookedQtyKnownOnlyAfterPicking())
+		if (isContentOfTUsBooked())
 		{
 			assertNotAboveOrderedQty(qtyPickedBefore, getLine().getQtyPicked().subtract(qtyPickedBefore));
 		}
 	}
 
-	/**
-	 * Whole TUs can hold more or less than planned, and which TUs are taken from an LU is decided while picking.
-	 * With {@code isConsiderSalesOrderCapacity} the planned qty, capped to the open qty, stays decisive.
-	 */
-	private boolean isBookedQtyKnownOnlyAfterPicking()
+	/** Whole TUs can hold more or less than planned, and which TUs are taken from an LU is decided while picking. */
+	private boolean isContentOfTUsBooked()
 	{
-		return pickingUnit.isTU() ? !pickingJobOptions.isConsiderSalesOrderCapacity() : isPickWholeTU;
+		return pickingUnit.isTU() || isPickWholeTU;
 	}
 
 	private void assertNotAboveOrderedQty(@NonNull final Quantity qtyAlreadyPicked, @NonNull final Quantity qtyToBook)
@@ -468,6 +477,8 @@ public class PickingJobPickCommand
 		checkOrAllocatePickingSlot();
 
 		validatePickFromHU();
+
+		assertNotAboveOrderedQtyBeforePackingLoosePieces();
 
 		checkShelfLifeIfNeeded();
 

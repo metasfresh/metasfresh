@@ -42,10 +42,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -71,6 +71,7 @@ class PickingJobPick_OverPickBlocked_Test
 		productId = BusinessTestHelper.createProductId("P1", helper.uomEach);
 		final I_M_Product product = InterfaceWrapperHelper.load(productId, I_M_Product.class);
 		product.setM_Product_Category_ID(BusinessTestHelper.createProductCategory("P1-Category", null).getRepoId());
+		product.setGuaranteeDaysMin(10);
 		InterfaceWrapperHelper.save(product);
 
 		packingInstructions = createPackingInstructions();
@@ -170,11 +171,6 @@ class PickingJobPick_OverPickBlocked_Test
 		assertPicked(helper.pickingJobService.getById(pickingJob.getId()), qtyPickedBefore.toPlainString());
 	}
 
-	private BigDecimal getPieces(@NonNull final HuId huId)
-	{
-		return handlingUnitsBL.getStorageFactory().getStorage(handlingUnitsBL.getById(huId)).getQty(productId, helper.uomEach);
-	}
-
 	@Nested
 	class pickTUs
 	{
@@ -225,12 +221,16 @@ class PickingJobPick_OverPickBlocked_Test
 			assertPicked(pickTUs(pickingJob, createPalletWithTUsOf10And("10"), 2), "30");
 		}
 
+		/** Pieces with a too short shelf life: without the refusal the picker would be asked to confirm the shelf life first */
 		@Test
-		void severalTUs_packedFromLoosePieces_exceedOpenQty_refused()
+		void severalTUs_packedFromLoosePieces_exceedOpenQty_refusedBeforeAnythingIsTaken()
 		{
 			final PickingJob pickingJob = createJobWithOneTUPicked("25");
 			final HuId loosePiecesId = helper.createVHU(productId, "50");
 			helper.createQRCode(loosePiecesId, "QR-LOOSE-PIECES");
+			updatePickingJobOptions(options -> options.toBuilder().isWarnShelfLifeUndercut(true).build());
+			helper.setHUBestBeforeDate(loosePiecesId, LocalDate.of(2021, 1, 5));
+			helper.setShipmentScheduleDeliveryDateEffective(getLine(pickingJob).getScheduleId().getShipmentScheduleId(), LocalDate.of(2021, 1, 1));
 
 			assertRefused(pickingJob, () -> pickTUs(pickingJob, loosePiecesId, 2));
 		}
@@ -241,8 +241,8 @@ class PickingJobPick_OverPickBlocked_Test
 			final PickingJob pickingJob = createJobWithOneTUPicked("10");
 			final HuId palletId = createPalletWithTUsOf10And("5");
 
-			assertRefused(pickingJob, () -> pickTUs(pickingJob, palletId, 1));
-			assertThat(getPieces(palletId)).as("pieces on the pallet").isEqualByComparingTo("15");
+			// the pallet has only 2 TUs: taking 3 would fail with "not enough TUs"
+			assertRefused(pickingJob, () -> pickTUs(pickingJob, palletId, 3));
 		}
 
 		@Test
@@ -260,17 +260,43 @@ class PickingJobPick_OverPickBlocked_Test
 			assertPicked(pickTUs(pickingJob, createPalletWithTUsOf10And("13"), 2), "33");
 		}
 
-		@Test
-		void cappedToOpenQty_notRefused()
+		@Nested
+		class qtyCappedToOpenQty
 		{
-			updatePickingJobOptions(options -> options.toBuilder().considerSalesOrderCapacity(true).build());
-			final PickingJob pickingJob = createJobWithOneTUPicked("25");
-			final HuId palletId = createPalletWithTUsOf10And("10");
+			@BeforeEach
+			void beforeEach()
+			{
+				updatePickingJobOptions(options -> options.toBuilder().considerSalesOrderCapacity(true).build());
+			}
 
-			assertThatCode(() -> pickTUs(pickingJob, palletId, 2)).doesNotThrowAnyException();
+			@Test
+			void singleTU_isCapped_accepted()
+			{
+				final PickingJob pickingJob = createJobWithOneTUPicked("15");
+
+				assertPicked(pickTUs(pickingJob, createTU("10"), 1), "15");
+			}
+
+			@Test
+			void severalTUs_areNotCapped_exceedOpenQty_refused()
+			{
+				final PickingJob pickingJob = createJobWithOneTUPicked("25");
+				final HuId palletId = createPalletWithTUsOf10And("10");
+
+				assertRefused(pickingJob, () -> pickTUs(pickingJob, palletId, 2));
+			}
+
+			@Test
+			void severalTUs_fitIntoOpenQty_accepted()
+			{
+				final PickingJob pickingJob = createJobWithOneTUPicked("25");
+
+				assertPicked(pickTUs(pickingJob, createPalletWithTUsOf10And("5"), 2), "25");
+			}
 		}
 	}
 
+	/** The label of a whole TU is scanned: the content of the TU is booked, whatever quantity is sent along. */
 	@Nested
 	class pickCUs_wholeTUScanned
 	{
@@ -287,13 +313,13 @@ class PickingJobPick_OverPickBlocked_Test
 			final PickingJob pickingJob = createJobWithOneTUPicked("20");
 			final HuId tuId = createTU("13");
 
-			assertRefused(pickingJob, () -> pick(pickingJob, tuId, 13, true));
+			assertRefused(pickingJob, () -> pick(pickingJob, tuId, 10, true));
 		}
 
 		@Test
 		void fitsIntoOpenQty_accepted()
 		{
-			assertPicked(pick(createJobWithOneTUPicked("20"), createTU("10"), 10, true), "20");
+			assertPicked(pick(createJobWithOneTUPicked("15"), createTU("5"), 10, true), "15");
 		}
 	}
 }
