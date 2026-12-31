@@ -12,8 +12,8 @@ import { updateUserEditable } from '../reducers/wfProcesses/utils';
 export const NOT_PERSISTED_STATES = ['appHandler', 'router', computeApplicationStateKey(APPLICATION_ID_Picking)];
 
 /**
- * A job is locked while the server processes one of its activities. That request did not survive the page reload,
- * so nothing would unlock the job anymore.
+ * A job is locked until the server has answered the request to complete one of its activities. After a page reload
+ * nobody waits for that answer anymore, so nothing would unlock the job.
  */
 const unlockWFProcess = (wfProcess) => {
   const lockedActivities = Object.values(wfProcess.activities).filter(({ dataStored }) => dataStored.processing);
