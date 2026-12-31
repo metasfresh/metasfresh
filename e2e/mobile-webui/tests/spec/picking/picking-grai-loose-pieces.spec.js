@@ -88,6 +88,7 @@ for (const isOnLU of [true, false]) {
     // noinspection JSUnusedLocalSymbols
     test(`GRAI required, none scanned, loose pieces in a ${where} - completing is refused, nothing is shipped`, async ({ page }) => {
         allure.epic('E0105: Picking');
+        allure.feature('F5230: GRAI on Returnable Assets');
         allure.story('GRAI check for loose pieces');
         allure.severity('critical');
 
@@ -115,6 +116,7 @@ for (const isOnLU of [true, false]) {
     // noinspection JSUnusedLocalSymbols
     test(`Dummy GRAIs, loose pieces in a ${where} - the TU gets a GRAI on completion`, async ({ page }) => {
         allure.epic('E0105: Picking');
+        allure.feature('F5230: GRAI on Returnable Assets');
         allure.story('GRAI check for loose pieces');
         allure.severity('critical');
 
