@@ -390,42 +390,61 @@ public class PickingJobPickCommand
 	}
 
 	/**
-	 * Server-side ordered-qty ceiling: refuses a pick that would take the line's picked qty above its ordered qty,
-	 * but only when over-pick is blocked ({@code !isShowConfirmationPromptWhenOverPick}) or the CU quantity entry mode always refuses it. Otherwise the
-	 * server never hard-rejects (the mobile client in-flight guard protects there). A partial pick within the remaining qty
-	 * is never refused; neither is a FIRST pick (nothing yet picked on the line), so a flow that over-delivers by design on
-	 * the first pick (e.g. AlwaysSplitHU "pick more than available") is unaffected - only a REPEAT pick that would push an
-	 * already-picked line above ordered is blocked.
+	 * Server-side ordered-qty ceiling, checked before anything is taken. Refuses the pick if it would take the line's picked qty above its ordered qty,
+	 * unless over-pick is allowed or nothing is picked on the line yet.
 	 * <p>
-	 * Guards the sequential repeat-save: the first pick already committed (line full), a second request would otherwise be
-	 * booked again, because {@link #computeQtyToPickCUs} caps only when remaining &gt; 0 and (independently) only when
-	 * {@code isConsiderSalesOrderCapacity}; on a full line it falls through to the full packing qty. This check is
-	 * deliberately independent of both that cap and {@code isConsiderSalesOrderCapacity}.
+	 * If the content of whole TUs is booked, only a line on which nothing is open anymore is refused here; see {@link #assertNotAboveOrderedQtyAfterPicking(Quantity)}.
 	 * <p>
-	 * The already-picked qty is summed from the job's steps ({@link PickingJobLine#getQtyPicked()}), which each pick
-	 * persists synchronously (M_Picking_Job_Step), so the reloaded job a sequential second request works from already
-	 * reflects the first pick's committed qty - no recompute wait and no row lock are needed to catch the observed
-	 * double-save. A truly concurrent double-submit under the blocked config is prevented client-side by the in-flight
-	 * guard. Must run inside {@link #executeInTrx()}.
+	 * Catches a repeated save: the already-picked qty comes from the job's steps, which the first pick saved in its transaction, so no lock is needed.
+	 * Two truly concurrent requests are not caught here; the mobile client prevents them.
 	 */
-	private void assertNotAboveOrderedQty()
+	private void assertNotAboveOrderedQtyBeforePicking()
+	{
+		final PickingJobLine line = getLine();
+		if (!isContentOfTUsBooked() || line.isFullyPickedExcludingRejectedQty())
+		{
+			assertNotAboveOrderedQty(line.getQtyPicked(), qtyToPickCUs);
+		}
+	}
+
+	/** Same ceiling for loose pieces which are packed into new TUs: they get the planned qty, so there is no need to pick first. */
+	private void assertNotAboveOrderedQtyBeforePackingLoosePieces()
+	{
+		if (pickingUnit.isTU() && huService.isVirtual(huService.getById(getHuIdToBePicked())))
+		{
+			assertNotAboveOrderedQty(getLine().getQtyPicked(), qtyToPickCUs);
+		}
+	}
+
+	/**
+	 * Same ceiling for whole TUs: checks the qty that was actually booked on the line.
+	 * Must run in the transaction of the pick, because a refusal has to roll it back.
+	 */
+	private void assertNotAboveOrderedQtyAfterPicking(@NonNull final Quantity qtyPickedBefore)
+	{
+		if (isContentOfTUsBooked())
+		{
+			assertNotAboveOrderedQty(qtyPickedBefore, getLine().getQtyPicked().subtract(qtyPickedBefore));
+		}
+	}
+
+	/** Whole TUs can hold more or less than planned, and which TUs are taken from an LU is decided while picking. */
+	private boolean isContentOfTUsBooked()
+	{
+		return pickingUnit.isTU() || isPickWholeTU;
+	}
+
+	private void assertNotAboveOrderedQty(@NonNull final Quantity qtyAlreadyPicked, @NonNull final Quantity qtyToBook)
 	{
 		final boolean isOverPickAllowed = pickingJobOptions.isShowConfirmationPromptWhenOverPick() && !cuQtyEntryPolicy.isOverPickAlwaysRefused();
-		if (isOverPickAllowed || qtyToPickCUs.signum() <= 0)
+		if (isOverPickAllowed || qtyToBook.signum() <= 0 || qtyAlreadyPicked.signum() <= 0)
 		{
 			return;
 		}
 
-		final PickingJobLine line = getLine();
-		final Quantity qtyAlreadyPicked = line.getQtyPicked();
-
-		if (qtyAlreadyPicked.signum() <= 0)
-		{
-			return;
-		}
-
-		final Quantity qtyAllowedToPick = line.getQtyToPick().subtract(qtyAlreadyPicked).toZeroIfNegative();
-		if (qtyToPickCUs.compareTo(qtyAllowedToPick) <= 0)
+		final Quantity qtyOrdered = getLine().getQtyToPick();
+		final Quantity qtyAllowedToPick = qtyOrdered.subtract(qtyAlreadyPicked).toZeroIfNegative();
+		if (qtyToBook.compareTo(qtyAllowedToPick) <= 0)
 		{
 			return;
 		}
@@ -433,8 +452,8 @@ public class PickingJobPickCommand
 		final AdempiereException exception = new AdempiereException(PICK_OVERDELIVERY_BLOCKED_ERROR_MSG)
 				.setParameter("pickingJobId", _pickingJob.getId())
 				.setParameter("pickingJobLineId", getLineId())
-				.setParameter("qtyToPick", qtyToPickCUs)
-				.setParameter("qtyOrdered", line.getQtyToPick())
+				.setParameter("qtyToPick", qtyToBook)
+				.setParameter("qtyOrdered", qtyOrdered)
 				.setParameter("qtyAlreadyPicked", qtyAlreadyPicked);
 
 		if (cuQtyEntryPolicy.isRefusalParametersShownToPicker())
@@ -458,11 +477,14 @@ public class PickingJobPickCommand
 
 		assertCULabelBookingAllowed();
 
-		assertNotAboveOrderedQty();
+		assertNotAboveOrderedQtyBeforePicking();
+		final Quantity qtyPickedBefore = getLine().getQtyPicked();
 
 		checkOrAllocatePickingSlot();
 
 		validatePickFromHU();
+
+		assertNotAboveOrderedQtyBeforePackingLoosePieces();
 
 		checkShelfLifeIfNeeded();
 
@@ -475,6 +497,7 @@ public class PickingJobPickCommand
 		}
 
 		changeStep(step -> updateStepFromPickedHUs(step, pickedHUs));
+		assertNotAboveOrderedQtyAfterPicking(qtyPickedBefore);
 
 		foldPickedLineIntoHeaderCarrier();
 
