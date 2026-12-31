@@ -62,6 +62,7 @@ import lombok.Value;
 	private final String locationPhone;
 	private final String locationPhone2;
 	private final String locationFax;
+	private final String locationExternalId;
 
 	// Contact
 	private final String firstName;
@@ -95,6 +96,7 @@ import lombok.Value;
 			ibpartner.setPhone(locationPhone);
 			ibpartner.setPhone2(locationPhone2);
 			ibpartner.setFax(locationFax);
+			ibpartner.setC_BPartner_Location_ExternalId(locationExternalId);
 
 			//
 			// Contact
