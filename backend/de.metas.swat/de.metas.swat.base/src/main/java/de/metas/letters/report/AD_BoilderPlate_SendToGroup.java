@@ -25,6 +25,8 @@ package de.metas.letters.report;
  * #L%
  */
 
+import com.google.common.annotations.VisibleForTesting;
+import de.metas.callcenter.model.I_R_Group_Prospect;
 import de.metas.callcenter.model.MRGroupProspect;
 import de.metas.email.EMail;
 import de.metas.email.EMailRequest;
@@ -39,6 +41,9 @@ import de.metas.process.JavaProcess;
 import de.metas.process.ProcessInfoParameter;
 import de.metas.process.RunOutOfTrx;
 import de.metas.user.UserId;
+import de.metas.user.api.IUserDAO;
+import de.metas.util.Services;
+import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.FillMandatoryException;
 import org.compiere.SpringContextHolder;
@@ -47,7 +52,10 @@ import org.compiere.model.MGroup;
 import org.compiere.model.Query;
 import org.compiere.model.X_R_Group;
 
+import javax.annotation.Nullable;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import static de.metas.letters.report.AD_BoilderPlate_SendToUsers.toEMailAddresses;
 
@@ -107,13 +115,56 @@ public class AD_BoilderPlate_SendToGroup extends JavaProcess
 		int count_all = 0;
 		for (MRGroupProspect prospect : getProspects(p_R_Group_ID))
 		{
-			if (notify(text, prospect))
+			if (sendOrSkip(prospect, p -> notify(text, (MRGroupProspect)p), this::addLog))
 			{
 				count_ok++;
 			}
 			count_all++;
 		}
 		return "@Sent@ #" + count_ok + "/" + count_all;
+	}
+
+	/**
+	 * @return {@code false} if the member was skipped or the notifier failed
+	 */
+	@VisibleForTesting
+	static boolean sendOrSkip(
+			@NonNull final I_R_Group_Prospect member,
+			@NonNull final Predicate<I_R_Group_Prospect> notifier,
+			@NonNull final Consumer<String> log)
+	{
+		final String skipReason = getSkipReasonOrNull(member);
+		if (skipReason != null)
+		{
+			log.accept(skipReason);
+			return false;
+		}
+		return notifier.test(member);
+	}
+
+	/**
+	 * @return the reason why the given member must not be mailed, or {@code null} if it may be mailed.
+	 */
+	@VisibleForTesting
+	@Nullable
+	static String getSkipReasonOrNull(@NonNull final I_R_Group_Prospect member)
+	{
+		if (!member.isActive())
+		{
+			return "Skipped: group membership is inactive (R_Group_ID=" + member.getR_Group_ID()
+					+ ", AD_User_ID=" + member.getAD_User_ID()
+					+ ", C_BPartner_ID=" + member.getC_BPartner_ID() + ")";
+		}
+		if (member.getAD_User_ID() <= 0)
+		{
+			return null;
+		}
+		final I_AD_User user = Services.get(IUserDAO.class).getById(UserId.ofRepoId(member.getAD_User_ID()));
+		if (!user.isActive())
+		{
+			return "Skipped: contact " + user.getName() + " (AD_User_ID=" + user.getAD_User_ID() + ") is inactive";
+		}
+		return null;
 	}
 
 	private boolean notify(final MADBoilerPlate text, final MRGroupProspect prospect)
