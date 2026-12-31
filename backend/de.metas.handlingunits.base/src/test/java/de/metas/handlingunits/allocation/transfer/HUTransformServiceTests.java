@@ -2279,6 +2279,19 @@ public class HUTransformServiceTests
 		}
 
 		@Test
+		public void expectedProduct_tuWithoutStockIsSkipped()
+		{
+			final I_M_HU sourceLU = createPallet("30");
+			final I_M_HU emptyTU = addSeparateTU(sourceLU, productId, "5");
+			handlingUnitsBL.getStorageFactory().getStorage(emptyTU).addQty(productId, new BigDecimal("-5"), helper.uomEach);
+			Assertions.assertThat(countTUs(sourceLU)).as("guard: TUs on source LU").isEqualTo(4);
+
+			final LUTUResult result = huTransformService.luExtractTUs(newRequest(sourceLU, 5).expectedProductId(productId).isPartFilledTUsLast(true).build());
+
+			Assertions.assertThat(result.getQtyTUs()).isEqualTo(QtyTU.ofInt(3));
+		}
+
+		@Test
 		public void palletThatOnceHeldAnotherProduct_isTakenAsItIs()
 		{
 			final I_M_HU sourceLU = createPallet("30");

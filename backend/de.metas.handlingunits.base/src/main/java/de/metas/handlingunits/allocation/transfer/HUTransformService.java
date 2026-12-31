@@ -1153,7 +1153,7 @@ public class HUTransformService
 			{
 				continue;
 			}
-			if (expectedProductId != null && !isSingleProductMatching(tu.toHU(), expectedProductId))
+			if (expectedProductId != null && !huContext.getHUStorageFactory().isSingleProductStorageMatching(tu.toHU(), expectedProductId))
 			{
 				continue;
 			}
@@ -1332,12 +1332,6 @@ public class HUTransformService
 		return relevantStorages.size() == 1 ? relevantStorages.get(0) : null;
 	}
 
-	private boolean isSingleProductMatching(@NonNull final I_M_HU hu, @NonNull final ProductId expectedProductId)
-	{
-		final IHUProductStorage productStorage = getSingleProductStorageOrNull(hu);
-		return productStorage != null && ProductId.equals(productStorage.getProductId(), expectedProductId);
-	}
-
 	private boolean isSourceLUMatching_TargetLU(
 			@NonNull final LU sourceLU,
 			@NonNull final TargetLU targetLU)
@@ -1360,7 +1354,7 @@ public class HUTransformService
 			@NonNull final LU sourceLU,
 			@Nullable final ProductId expectedProductId)
 	{
-		return expectedProductId == null || isSingleProductMatching(sourceLU.toHU(), expectedProductId);
+		return expectedProductId == null || huContext.getHUStorageFactory().isSingleProductStorageMatching(sourceLU.toHU(), expectedProductId);
 	}
 
 	private LU retrieveLUWithTUs(@NonNull final I_M_HU luHU)
