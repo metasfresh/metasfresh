@@ -27,10 +27,10 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
       | M_Warehouse_ID | Value        |
       | warehouse      | StdWarehouse |
     And metasfresh contains M_Products:
-      | Identifier | X12DE355 | WeightNet  | WeightGross |
-      | product    | PCE      | 0.600 KGM  | 0.615 KGM   |
-      | box        | PCE      | 0.500 KGM  |             |
-      | pallet     | PCE      | 20.000 KGM |             |
+      | Identifier | X12DE355 | WeightNet  | WeightGross | REST.Context.Value |
+      | product    | PCE      | 0.600 KGM  | 0.615 KGM   | productValue       |
+      | box        | PCE      | 0.500 KGM  |             |                    |
+      | pallet     | PCE      | 20.000 KGM |             |                    |
     And metasfresh contains M_HU_PackingMaterial:
       | M_HU_PackingMaterial_ID | M_Product_ID |
       | boxMaterial             | box          |
@@ -184,3 +184,113 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
       | lu      | WeightNet            | 240.000     |
       | lu      | WeightTare           | 46.000      |
       | lu      | WeightGross          | 286.000     |
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: A pallet of 40 TUs of 10 PCE, counted 250 PCE via the REST endpoint, holds one group of 25 TUs
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | M_HU_ID | M_AttributeSetInstance_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 400 PCE  | TUx10                   | LU            | lu      | asiLotAndBestBefore       |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 400 PCE | 40     | Y           |
+    And generate QR Codes for HUs
+      | M_HU_ID | REST.Context |
+      | lu      | palletQRCode |
+
+    When a 'POST' request with the below payload is sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfills with '200' status code
+      """
+      {
+        "huQRCode": @palletQRCode/asJsonString@,
+        "qty": { "qty": 250, "uomCode":"PCE" }
+      }
+      """
+
+    Then the M_InventoryLines for the M_HU identified by lu other than those of the inventory identified by initial are:
+      | DocStatus | QtyBook | QtyCount |
+      | CO        | 400     | 250      |
+    And validate M_HU_Storage:
+      | M_HU_ID | M_Product_ID | Qty |
+      | lu      | product      | 250 |
+    # the group holds the whole quantity of the pallet, and it is also the newest HU on the pallet
+    And validate M_HUs:
+      | M_HU_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | tuGroup | product      | 250 PCE | 25     | Y           |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 250 PCE | 25     | Y           |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | Value |
+      | lu,tuGroup | Lot-Nummer           | L1    |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | ValueDate  |
+      | lu,tuGroup | HU_BestBeforeDate    | 2027-06-30 |
+    # tare: 250 x 0.015 kg + 25 boxes x 0.5 kg + 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 150.000     |
+      | lu      | WeightTare           | 36.250      |
+      | lu      | WeightGross          | 186.250     |
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: A pallet of 40 TUs of 10 PCE, counted 250 PCE via inventory import, holds one group of 25 TUs
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | M_HU_ID | M_AttributeSetInstance_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 400 PCE  | TUx10                   | LU            | lu      | asiLotAndBestBefore       |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 400 PCE | 40     | Y           |
+    # HUAggregationType M (Multiple HUs): the import counts the HUs which are on the locator, instead of creating a new one
+    And AD_ImpFormat "countFormat" for table "I_Inventory" with columns:
+      | ColumnName        | DataType | OPT.DataFormat |
+      | WarehouseValue    | S        |                |
+      | LocatorValue      | S        |                |
+      | InventoryDate     | D        | yyyy-MM-dd     |
+      | ProductValue      | S        |                |
+      | QtyCount          | N        |                |
+      | HUAggregationType | S        |                |
+      | Lot               | S        |                |
+      | HU_BestBeforeDate | D        | yyyy-MM-dd     |
+    And C_DataImport config "countImport" using AD_ImpFormat "countFormat"
+
+    When the following CSV with REST context variables is imported via data import config "countImport":
+      """
+      StdWarehouse,Hauptlager,2026-04-29,@productValue@,250,M,L1,2027-06-30
+      """
+    # the import leaves the inventory in draft, then the user completes it
+    And the M_Inventory for the M_HU identified by lu other than the inventory identified by initial is identified by count
+    And the M_InventoryLine_HUs of the inventory identified by count are:
+      | M_Product_ID | M_HU_ID | QtyBook | QtyCount |
+      | product      | lu      | 400     | 250      |
+    And the inventory identified by count is completed
+
+    Then the M_InventoryLines for the M_HU identified by lu other than those of the inventory identified by initial are:
+      | DocStatus | QtyBook | QtyCount |
+      | CO        | 400     | 250      |
+    And validate M_HU_Storage:
+      | M_HU_ID | M_Product_ID | Qty |
+      | lu      | product      | 250 |
+    # the group holds the whole quantity of the pallet, and it is also the newest HU on the pallet
+    And validate M_HUs:
+      | M_HU_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | tuGroup | product      | 250 PCE | 25     | Y           |
+    And validate M_HUs:
+      | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
+      | lu          | tuGroup | TU         | product      | 250 PCE | 25     | Y           |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | Value |
+      | lu,tuGroup | Lot-Nummer           | L1    |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | ValueDate  |
+      | lu,tuGroup | HU_BestBeforeDate    | 2027-06-30 |
+    # tare: 250 x 0.015 kg + 25 boxes x 0.5 kg + 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 150.000     |
+      | lu      | WeightTare           | 36.250      |
+      | lu      | WeightGross          | 186.250     |
