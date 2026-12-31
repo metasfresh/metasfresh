@@ -331,9 +331,11 @@ public class PickingJobUnPickCommand
 		extractedTopLevelHUs.addAll(unpickBoundaryHU(step, boundaryHu, boundarySplitQty, unpickInfoBuilder));
 
 		// Delete the rows booked on the extracted HUs themselves. For those HUs which don't have such a row, reduce the row booked on their TU.
-		// A picked TU without LU is only reduced: there is nothing to extract, and later picks might be booked on it too.
-		extractedTopLevelHUs.removeIf(hu -> topLevelTUIds.contains(HuId.ofRepoId(hu.getM_HU_ID())));
-		shipmentScheduleService.deleteByTopLevelHUsAndShipmentScheduleId(extractedTopLevelHUs, shipmentScheduleId);
+		// For a picked TU without LU, the row is only reduced: later picks might be booked on it too.
+		final List<I_M_HU> husToDeleteRowsOf = extractedTopLevelHUs.stream()
+				.filter(hu -> !topLevelTUIds.contains(HuId.ofRepoId(hu.getM_HU_ID())))
+				.collect(ImmutableList.toImmutableList());
+		shipmentScheduleService.deleteByTopLevelHUsAndShipmentScheduleId(husToDeleteRowsOf, shipmentScheduleId);
 		qtyBookedOnTUs.forEach((tuId, qty) -> shipmentScheduleService.reduceQtyPickedForPickToTU(shipmentScheduleId, tuId, qty));
 
 		return step.reduceWithUnpickEvent(pickFromKey, unpickInfoBuilder.build());

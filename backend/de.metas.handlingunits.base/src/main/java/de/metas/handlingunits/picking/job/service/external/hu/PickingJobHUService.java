@@ -231,8 +231,9 @@ public class PickingJobHUService
 	 */
 	public ImmutableSet<HuId> getTransportUnitIdsOrSelf(@NonNull final Collection<HuId> huIds)
 	{
-		return huIds.stream()
-				.map(huId -> CoalesceUtil.coalesceNotNull(getParentTransportUnitId(huId), huId))
+		return handlingUnitsBL.getByIds(huIds).stream()
+				.map(hu -> CoalesceUtil.coalesceNotNull(handlingUnitsBL.getTransportUnitHU(hu), hu))
+				.map(hu -> HuId.ofRepoId(hu.getM_HU_ID()))
 				.collect(ImmutableSet.toImmutableSet());
 	}
 

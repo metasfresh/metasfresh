@@ -1,7 +1,6 @@
 package de.metas.handlingunits.picking.job.service.commands.grai;
 
 import com.google.common.collect.HashMultimap;
-import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.SetMultimap;
 import de.metas.bpartner.BPartnerId;
 import de.metas.common.util.CoalesceUtil;
@@ -63,7 +62,8 @@ public class PickingJobGRAIValidator
 		final GRAIRequired graiRequired = segment.getGraiRequired();
 		if (graiRequired.isNo()) {return;}
 
-		final HUGraiSnapshotsCollection snapshots = huService.getGraiSnapshots(ImmutableSet.copyOf(pickedHUIds));
+		// NOTE: the picked HU might be a CU inside a TU, but the GRAI is always on the TU.
+		final HUGraiSnapshotsCollection snapshots = huService.getGraiSnapshots(huService.getTransportUnitIdsOrSelf(pickedHUIds));
 
 		if (graiRequired == GRAIRequired.Yes)
 		{
@@ -76,16 +76,13 @@ public class PickingJobGRAIValidator
 		}
 	}
 
-	/**
-	 * NOTE: the picked HU might be a CU inside a TU, but the GRAI is always on the TU.
-	 */
 	private Map<GRAIValidationSegment, Collection<HuId>> getPickedHUIdsBySegment()
 	{
 		final SetMultimap<GRAIValidationSegment, HuId> pickedHUIdsBySegment = HashMultimap.create();
 		for (final PickingJobLine line : pickingJob.getLines())
 		{
 			final GRAIValidationSegment segment = extractGRAIValidationSegment(line);
-			pickedHUIdsBySegment.putAll(segment, huService.getTransportUnitIdsOrSelf(line.getPickedHUIds()));
+			pickedHUIdsBySegment.putAll(segment, line.getPickedHUIds());
 		}
 		return pickedHUIdsBySegment.asMap();
 	}
