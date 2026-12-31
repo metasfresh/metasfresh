@@ -30,6 +30,7 @@ import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUServic
 import de.metas.handlingunits.picking.job.service.external.shipmentschedule.PickingJobShipmentScheduleService;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.reservation.HUReservationDocRef;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -55,6 +56,8 @@ import java.util.stream.Stream;
 
 public class PickingJobUnPickCommand
 {
+	private static final AdMessageKey UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.job.UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG");
+
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	@NonNull private final PickingJobShipmentScheduleService shipmentScheduleService;
 	@NonNull private final PickingJobRepository pickingJobRepository;
@@ -272,6 +275,8 @@ public class PickingJobUnPickCommand
 
 	private PickingJob executeInTrx()
 	{
+		assertTargetHUNotPickedOrShipped();
+
 		PickingJob pickingJob = initialPickingJob.withChangedSteps(unpickInstructionsMap.keySet(), this::unpickStep);
 		pickingJob = reinitializePickingTargetIfDestroyed(pickingJob);
 		pickingJobRepository.save(pickingJob);
@@ -279,6 +284,26 @@ public class PickingJobUnPickCommand
 		pickingCandidateService.deleteDraftPickingCandidates(unprocessedPickingCandidates);
 
 		return pickingJob;
+	}
+
+	/**
+	 * A picked target is already packed for shipping (usually it's the HU from which we are just unpacking):
+	 * goods put there would be shipped without being booked. The same goes for a target which is already shipped.
+	 */
+	private void assertTargetHUNotPickedOrShipped()
+	{
+		if (unpickToHU == null)
+		{
+			return;
+		}
+
+		final I_M_HU targetHU = huService.getById(huService.getHuIdByQRCode(unpickToHU));
+		final String targetHUStatus = targetHU.getHUStatus();
+		if (X_M_HU.HUSTATUS_Picked.equals(targetHUStatus) || X_M_HU.HUSTATUS_Shipped.equals(targetHUStatus))
+		{
+			throw new AdempiereException(UNPICK_TARGET_ALREADY_PICKED_ERROR_MSG)
+					.markAsUserValidationError();
+		}
 	}
 
 	@Nullable
@@ -337,6 +362,10 @@ public class PickingJobUnPickCommand
 				.collect(ImmutableList.toImmutableList());
 		shipmentScheduleService.deleteByTopLevelHUsAndShipmentScheduleId(husToDeleteRowsOf, shipmentScheduleId);
 		qtyBookedOnTUs.forEach((tuId, qty) -> shipmentScheduleService.reduceQtyPickedForPickToTU(shipmentScheduleId, tuId, qty));
+
+		// Only now: the rows above are found by top-level HU. Once moved into the target, the HUs are not top-level anymore,
+		// their rows would stay and be shipped in addition to what is picked next.
+		moveToTargetHUIfNeeded(extractedTopLevelHUs);
 
 		return step.reduceWithUnpickEvent(pickFromKey, unpickInfoBuilder.build());
 	}
@@ -414,11 +443,6 @@ public class PickingJobUnPickCommand
 		final List<I_M_HU> topLevelHUs = extractToTopLevelHUs(huIdAndQRCodeList);
 		changeHUStatusFromPickedToActive(topLevelHUs);
 
-		// Move the EXTRACTED top-level HUs, not the original picked-CU references: extracting an aggregate
-		// CU splits out a new TU and relocates its QR assignment onto that TU, so the original (huId,QR)
-		// pairs are stale and the move's re-extraction would fail the QR-assignment assertion.
-		moveToTargetHUIfNeeded(toCurrentHuIdAndQRCodes(topLevelHUs));
-
 		return topLevelHUs;
 	}
 
@@ -454,13 +478,11 @@ public class PickingJobUnPickCommand
 						.build());
 		final HuId carvedCUId = HuId.ofRepoId(carvedCU.getM_HU_ID());
 
-		// Delete the carved CU's allocation before re-activating it — the source VHU's allocation then covers the physical remainder.
 		final HUQRCode carvedQRCode = huService.getQRCodeByHuId(carvedCUId);
 		final ImmutableSet<HUIdAndQRCode> carvedHuIdAndQRCode = ImmutableSet.of(
 				HUIdAndQRCode.builder().huId(carvedCUId).huQRCode(carvedQRCode).build());
 		final List<I_M_HU> carvedTopLevelHUs = extractToTopLevelHUs(carvedHuIdAndQRCode);
 		changeHUStatusFromPickedToActive(carvedTopLevelHUs);
-		moveToTargetHUIfNeeded(carvedHuIdAndQRCode);
 
 		unpickInfoBuilder
 				.huToReduce(boundaryHu)
@@ -469,15 +491,20 @@ public class PickingJobUnPickCommand
 		return carvedTopLevelHUs;
 	}
 
-	private void moveToTargetHUIfNeeded(final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)
+	/**
+	 * Moves the EXTRACTED top-level HUs, not the original picked-CU references: extracting an aggregate CU splits out
+	 * a new TU and relocates its QR assignment onto that TU, so the original (huId,QR) pairs are stale and the move's
+	 * re-extraction would fail the QR-assignment assertion.
+	 */
+	private void moveToTargetHUIfNeeded(@NonNull final Collection<I_M_HU> extractedTopLevelHUs)
 	{
-		if (unpickToHU == null)
+		if (unpickToHU == null || extractedTopLevelHUs.isEmpty())
 		{
 			return;
 		}
 
 		huService.newMoveHUCommandBuilder()
-				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
+				.requestItems(toCurrentHuIdAndQRCodes(extractedTopLevelHUs).stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
 				.targetQRCode(unpickToHU.toScannedCode())
 				.build()
 				.execute();
