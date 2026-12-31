@@ -461,6 +461,19 @@ export const PickingJobScreen = {
         await ConfirmActivityErrorPanel.waitForPanel();
     }),
 
+    // The caller has to make sure that the confirmation gets no answer. The job is locked as long as it is pending.
+    completeWithoutAnswer: async () => await step(`${NAME} - Complete, no answer from the server`, async () => {
+        await waitForJobScreenToSettle();
+        await page.locator('#last-confirm-button').tap();
+        await YesNoDialog.waitForDialog();
+        await YesNoDialog.clickYesButton();
+        await expect(page.locator('#last-confirm-button')).toBeDisabled();
+    }),
+
+    expectCompleteButtonEnabled: async () => await step(`${NAME} - Expect the Complete button to be enabled`, async () => {
+        await expect(page.locator('#last-confirm-button')).toBeEnabled();
+    }),
+
     goBack: async () => await test.step(`${NAME} - Go back`, async () => {
         await PickingJobScreen.waitForScreen();
         await page.locator(ID_BACK_BUTTON).tap();

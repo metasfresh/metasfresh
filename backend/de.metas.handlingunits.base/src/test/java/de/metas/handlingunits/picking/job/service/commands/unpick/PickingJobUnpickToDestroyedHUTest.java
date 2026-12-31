@@ -6,6 +6,7 @@ import de.metas.handlingunits.HuId;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.PickingJobLine;
@@ -160,6 +161,29 @@ class PickingJobUnpickToDestroyedHUTest
 		assertThat(qtyOf(pickFromHUId, picked.productId)).isEqualByComparingTo("100");
 		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("5");
 		assertThat(huQRCodesService.getHuIdByQRCode(liveVHU.getQrCode())).isEqualTo(liveVHU.getId());
+	}
+
+	/**
+	 * Same as above, but the live HU which shares the QR code is already picked: the typed HU is the target, so this is not refused.
+	 */
+	@Test
+	void unpickOntoTypedHUIdOfPickedFromDestroyedHU_whoseQRCodeAlsoBelongsToPickedHU_movesOntoTheTypedHU()
+	{
+		final PickedStep picked = pickPartOfStep("QR-SHARED");
+		final HUInfo pickedVHU = picked.otherVHU;
+
+		final HuId pickFromHUId = picked.pickFromVHU.getId();
+		releaseReservation(pickFromHUId);
+		assignQRCodeToHUThenDestroyHU(pickedVHU.getQrCode(), pickFromHUId);
+
+		final I_M_HU pickedHURecord = handlingUnitsBL.getById(pickedVHU.getId());
+		pickedHURecord.setHUStatus(X_M_HU.HUSTATUS_Picked);
+		InterfaceWrapperHelper.saveRecord(pickedHURecord);
+
+		unpickOntoQRCode(picked, ScannedCode.ofString(String.valueOf(pickFromHUId.getRepoId())));
+
+		assertThat(qtyOf(pickFromHUId, picked.productId)).isEqualByComparingTo("100");
+		assertThat(qtyOf(pickedVHU.getId(), picked.productId)).isEqualByComparingTo("5");
 	}
 
 	/**
