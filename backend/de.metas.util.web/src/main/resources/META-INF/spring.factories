@@ -1,0 +1,2 @@
+org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration=\
+de.metas.util.web.management.ManagementServletEndpointsAuthConfiguration
