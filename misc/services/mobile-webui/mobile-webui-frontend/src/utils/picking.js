@@ -60,7 +60,7 @@ export const isAllowPickingAnyHUForLine = ({ line }) => {
   return !!line?.allowPickingAnyHU;
 };
 
-export const isLineNotCompleted = ({ line }) => line.completeStatus !== CompleteStatus.COMPLETED;
+export const isLineNotCompleted = ({ line }) => line?.completeStatus !== CompleteStatus.COMPLETED;
 
 export const isCatchWeight = ({ line }) => {
   return !!line.catchWeightUOM;
