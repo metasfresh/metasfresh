@@ -5,8 +5,9 @@ import thunk from 'redux-thunk';
 
 import createRootReducer from '../reducers';
 
-// Import the necessary methods for saving and loading
+// Import the necessary method for saving
 import { save } from 'redux-localstorage-simple';
+import { NOT_PERSISTED_STATES } from './persistedState';
 
 // import { offline } from '@redux-offline/redux-offline';
 // import offlineConfig from '@redux-offline/redux-offline/lib/defaults';
@@ -24,6 +25,6 @@ export const store = function configureStore(preloadedState) {
     createRootReducer(history),
     preloadedState,
     // composeEnhancer(offline(offlineConfig), applyMiddleware(routerMiddleware(history), thunk)) // unhook offline due to caching issues
-    composeEnhancer(applyMiddleware(routerMiddleware(history), thunk, save({ ignoreStates: ['appHandler', 'router'] })))
+    composeEnhancer(applyMiddleware(routerMiddleware(history), thunk, save({ ignoreStates: NOT_PERSISTED_STATES })))
   );
 };
