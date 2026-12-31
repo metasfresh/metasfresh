@@ -59,6 +59,7 @@ import de.metas.handlingunits.qrcodes.model.HUQRCodeUniqueId;
 import de.metas.handlingunits.qrcodes.model.HUQRCodeUnitType;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.report.labels.HULabelService;
+import de.metas.inventory.InventoryCandidateRepository;
 import de.metas.inventory.InventoryCandidateService;
 import de.metas.material.planning.ddorder.DistributionNetworkRepository;
 import de.metas.product.ProductId;
@@ -124,9 +125,9 @@ class HandlingUnitsServiceUpdateQtyTest
 		POJOLookupMap.get().addModelValidator(new M_Inventory(inventoryService));
 		handlingUnitsService = new HandlingUnitsService(
 				huQRCodesService,
-				new HUQtyService(inventoryService),
+				new HUQtyService(inventoryService, huQRCodesService),
 				HULabelService.newInstanceForUnitTesting(),
-				new InventoryCandidateService(adReferenceService),
+				new InventoryCandidateService(adReferenceService, new InventoryCandidateRepository()),
 				new HUGraiService(new HUPIGraiRepository()));
 
 		final I_M_Product product = BusinessTestHelper.createProduct("product", helper.uomKg);
