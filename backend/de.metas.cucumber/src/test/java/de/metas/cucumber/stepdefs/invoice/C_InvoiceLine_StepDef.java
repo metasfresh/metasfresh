@@ -241,6 +241,8 @@ public class C_InvoiceLine_StepDef
 	 * <b>M_Product_ID</b> — (required, identifier-ref or id) filter and assertion: the line's product<br>
 	 * <b>QtyInvoiced</b> — (required) filter and assertion: the line's invoiced quantity<br>
 	 * <b>C_Project_ID</b> — (optional, identifier-ref or id) filter and assertion: the line's project; {@code null} selects the project-less line<br>
+	 * <b>GroupCompensationPercentage</b> — (optional) the line's compensation percentage; {@code null} expects an empty column<br>
+	 * <b>GroupCompensationBaseAmt</b> — (optional) the line's compensation base amount; {@code null} expects an empty column<br>
 	 * plus the same optional assertion columns as {@code validate created invoice lines} (QtyEntered, PriceEntered, PriceActual, LineNetAmt, Discount, C_Tax_ID, …)
 	 * @cucumber.depends StepDefData: C_Invoice_StepDefData, M_Product_StepDefData, C_Project_StepDefData
 	 * @cucumber.example <pre>
@@ -455,9 +457,38 @@ public class C_InvoiceLine_StepDef
 		row.getAsOptionalString(I_C_InvoiceLine.COLUMNNAME_Reason)
 				.ifPresent(reason -> softly.assertThat(invoiceLine.getReason()).as("Reason").isEqualTo(DataTableUtil.nullToken2Null(reason)));
 
+		row.getAsOptionalString(I_C_InvoiceLine.COLUMNNAME_GroupCompensationPercentage)
+				.ifPresent(expected -> assertNullableBigDecimal(softly, invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationPercentage, expected));
+		row.getAsOptionalString(I_C_InvoiceLine.COLUMNNAME_GroupCompensationBaseAmt)
+				.ifPresent(expected -> assertNullableBigDecimal(softly, invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationBaseAmt, expected));
+
 		softly.assertAll();
 
 		row.getAsOptionalIdentifier().ifPresent(identifier -> invoiceLineTable.putOrReplace(identifier, invoiceLine));
+	}
+
+	/**
+	 * The generated BigDecimal getters return zero for an empty column, so emptiness is checked on the column itself.
+	 *
+	 * @param expected a number, or the {@code null} placeholder for an empty column
+	 */
+	private static void assertNullableBigDecimal(
+			@NonNull final SoftAssertions softly,
+			@NonNull final I_C_InvoiceLine invoiceLine,
+			@NonNull final String columnName,
+			@NonNull final String expected)
+	{
+		final boolean isActualNull = InterfaceWrapperHelper.isNull(invoiceLine, columnName);
+		final BigDecimal actual = InterfaceWrapperHelper.getValueOrNull(invoiceLine, columnName);
+		if (DataTableUtil.nullToken2Null(expected) == null)
+		{
+			softly.assertThat(isActualNull).as("%s is null (actual value: %s)", columnName, actual).isTrue();
+		}
+		else
+		{
+			softly.assertThat(isActualNull).as("%s is null", columnName).isFalse();
+			softly.assertThat(actual).as(columnName).isEqualByComparingTo(new BigDecimal(expected));
+		}
 	}
 
 	private Quantity getQtyMatched(final @NonNull I_C_InvoiceLine invoiceLine, final @NonNull I_C_Invoice invoice)

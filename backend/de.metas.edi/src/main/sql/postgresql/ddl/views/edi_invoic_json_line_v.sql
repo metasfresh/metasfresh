@@ -22,8 +22,9 @@
 
 -- View: public.edi_invoic_json_line_v
 -- Copy of edi_cctop_invoic_500_incl_packaging_v that reads the quantities and amounts per delivery note from edi_invoic_json_line_shipment_v
--- and adds m_inout_id, Shipment_DocumentNo, QtyCUsPerTU and QtyCUsPerTU_UOM.
--- Has dependents: c_invoice_export_edi_invoic_json_v (the INVOIC JSON): change it only via db_alter_view in a new migration script.
+-- and adds m_inout_id, Shipment_DocumentNo, QtyCUsPerTU, QtyCUsPerTU_UOM, PriceEntered, GroupCompensationPercentage,
+-- GroupCompensationBaseAmt and M_Product_ID.
+-- Has dependents: c_invoice_export_edi_invoic_json_v (the INVOIC JSON) and edi_invoic_json_allowancecharge_v: change it only via db_alter_view in a new migration script.
 
 CREATE OR REPLACE VIEW edi_invoic_json_line_v AS
 SELECT il.ispackagingmaterial                                                  AS IsPackagingMaterial,
@@ -119,7 +120,11 @@ SELECT il.ispackagingmaterial                                                  A
                                                    END)
            WHEN ol.BPartner_QtyItemCapacity > 0 THEN u_product.x12de355
            WHEN pip.IsInfiniteCapacity = 'N' AND pip.Qty > 0 THEN COALESCE(u_pip.x12de355, u_product.x12de355)
-       END                                                                       AS QtyCUsPerTU_UOM
+       END                                                                       AS QtyCUsPerTU_UOM,
+       il.priceentered,
+       il.groupcompensationpercentage,
+       il.groupcompensationbaseamt,
+       il.m_product_id
 FROM c_invoiceline il
          JOIN edi_invoic_json_line_shipment_v a ON a.c_invoiceline_id = il.c_invoiceline_id AND a.c_invoice_id = il.c_invoice_id /* lets a c_invoice_id filter reach the allocation view */
          LEFT JOIN c_orderline ol ON ol.c_orderline_id = il.c_orderline_id AND ol.isactive = 'Y'
@@ -206,7 +211,11 @@ GROUP BY il.c_invoice_id,
                                                       END)
               WHEN ol.BPartner_QtyItemCapacity > 0 THEN u_product.x12de355
               WHEN pip.IsInfiniteCapacity = 'N' AND pip.Qty > 0 THEN COALESCE(u_pip.x12de355, u_product.x12de355)
-          END)
+          END),
+         il.priceentered,
+         il.groupcompensationpercentage,
+         il.groupcompensationbaseamt,
+         il.m_product_id
 ;
 
 COMMENT ON VIEW edi_invoic_json_line_v IS 'INVOIC JSON line source: the lines of edi_cctop_invoic_500_incl_packaging_v, but one row per delivery note (quantities and amounts from edi_invoic_json_line_shipment_v; lines of different shipments are never grouped together).

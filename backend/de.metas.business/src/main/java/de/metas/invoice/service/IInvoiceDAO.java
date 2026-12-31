@@ -196,6 +196,11 @@ public interface IInvoiceDAO extends ISingletonService
 
 	org.compiere.model.I_C_InvoiceLine getByIdOutOfTrx(InvoiceLineId invoiceLineId);
 
+	/**
+	 * @return the invoice lines with the given IDs, in no particular order; loaded within the current transaction
+	 */
+	List<org.compiere.model.I_C_InvoiceLine> getLinesByIdsInTrx(@NonNull Collection<InvoiceLineId> invoiceLineIds);
+
 	<T extends org.compiere.model.I_C_Invoice> T getByIdOutOfTrx(@NonNull InvoiceId invoiceId, @NonNull Class<T> clazz);
 
 	List<I_C_Invoice> retrieveBySalesrepPartnerId(BPartnerId salesRepBPartnerId, InstantInterval invoicedDateInterval);

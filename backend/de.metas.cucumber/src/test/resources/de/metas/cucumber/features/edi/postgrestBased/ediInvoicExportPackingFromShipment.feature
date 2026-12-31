@@ -250,6 +250,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_Currency_Code": "EUR",
       "Invoice_GrandTotal": 474.43,
       "Invoice_TotalLines": 437.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 36.93,
       "Invoice_TotalVATBaseAmt": 437.5,
       "Invoice_SurchargeAmt": 0.0,
@@ -376,6 +377,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Discount_Amt": 0.0
         }
       ],
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -390,8 +392,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 220,
           "Tax_Percent": 7,
@@ -407,7 +410,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_Line": 20,
@@ -422,8 +426,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 165,
           "Tax_Percent": 7,
@@ -439,7 +444,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 15,
@@ -453,8 +459,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 22.5,
           "Tax_Percent": 19,
@@ -472,7 +479,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -486,8 +494,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 30.0,
           "Tax_Percent": 19,
@@ -505,7 +514,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         }
       ],
       "Sums": [
@@ -517,7 +527,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 52.5,
-          "Tax_AmtWithSurchargeAmt": 9.98
+          "Tax_AmtWithSurchargeAmt": 9.98,
+          "TotalLinesAmt": 52.5,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 411.95,
@@ -527,7 +539,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 385.0,
-          "Tax_AmtWithSurchargeAmt": 26.95
+          "Tax_AmtWithSurchargeAmt": 26.95,
+          "TotalLinesAmt": 385,
+          "TotalAllowancesChargesAmt": 0
         }
       ],
       "Version": "0.3"
@@ -535,6 +549,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
     And the INVOIC JSON response lists its Lines in this Invoice_Line order:
       | Invoice_Line |
       | 10           |
@@ -549,7 +566,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   @allure.label.epic:E0292_EDI
   @allure.label.feature:F00359_EDI_INVOICE_JSON
   @F00359
-  Scenario: order with the contract's bonus line: the INVOIC JSON lists goods, the bonus line and a 0,00 crate line without GTIN
+  Scenario: order with the contract's bonus line: the INVOIC JSON lists goods and a 0,00 crate line without GTIN, the bonus as a header allowance
     # Real case: goods packed in EPS crates (TU x 11), the central partner's contract adds a 3 % bonus line on completion.
     # The crate carries no GTIN and no deposit type and is priced 0,00 (packing master data without GTIN / deposit type, not charged).
     # Line order: here the bonus line is on the same shipment as the goods, so the invoice lists goods, bonus, crate.
@@ -560,10 +577,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       | goods_category |
       | pm_category    |
     And metasfresh contains M_Products:
-      | Identifier   | M_Product_Category_ID | IsStocked | REST.Context.Value | REST.Context.Name |
-      | goodsEvelina | goods_category        | false     | evelinaValue       | evelinaName       |
-      | bonusWare    | goods_category        | false     | bonusValue         | bonusName         |
-      | eps186       | pm_category           | false     | crateValue         | crateName         |
+      | Identifier   | M_Product_Category_ID | IsStocked | REST.Context.Value | REST.Context.Name | AllowanceChargeServiceCode |
+      | goodsEvelina | goods_category        | false     | evelinaValue       | evelinaName       |                            |
+      | bonusWare    | goods_category        | false     | bonusValue         | bonusName         | DI                         |
+      | eps186       | pm_category           | false     | crateValue         | crateName         |                            |
     And metasfresh contains M_ProductPrices
       | M_PriceList_Version_ID | M_Product_ID | PriceStd | C_UOM_ID | C_TaxCategory_ID |
       | plv_sales              | goodsEvelina | 1.00     | PCE      | tax7Category     |
@@ -676,9 +693,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
-    # - Lines: goods 550 × 1.00, the contract's bonus line 1 × -16.50 (both 7 %, with an order line), crate 50 × 0.00 (19 %, Packaging marker, Order_Line null).
+    # - Lines: goods 550 × 1.00 (7 %, with an order line), crate 50 × 0.00 (19 %, Packaging marker, Order_Line null).
+    # - AllowancesAndCharges: the contract's bonus (invoice line 20), 3 % of 550.00 = -16.50 (7 %), service code DI.
     # - The crate has no GTIN and no deposit type: identified by Packaging and Product_Supplier_ProductNo.
-    # - Σ NetAmt 550 - 16.50 + 0 = 533.50 = Invoice_TotalLines; VAT 7 % of 533.50 = 37.35 (document-level; the line taxes sum to 37.34), 19 % of 0 = 0; gross 570.85.
+    # - Invoice_TotalLines = Σ NetAmt 550 + 0; VAT base 550 - 16.50 = 533.50; VAT 7 % of 533.50 = 37.35 (document-level; line and allowance taxes sum to 37.34), 19 % of 0 = 0; gross 570.85.
     # - Partners as in the drop-ship case: BY / DP / SN = store, IV = central, SU = the warehouse partner location; exactly one DP.
     Then the metasfresh REST-API responds with
     """
@@ -704,11 +722,12 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "DESADV_DocumentNo": null,
       "Invoice_Currency_Code": "EUR",
       "Invoice_GrandTotal": 570.85,
-      "Invoice_TotalLines": 533.5,
+      "Invoice_TotalLines": 550,
+      "Invoice_TotalAllowancesCharges": -16.5,
       "Invoice_TotalVAT": 37.35,
       "Invoice_TotalVATBaseAmt": 533.5,
       "Invoice_SurchargeAmt": 0.0,
-      "Invoice_TotalLinesWithSurchargeAmt": 533.5,
+      "Invoice_TotalLinesWithSurchargeAmt": 550,
       "Invoice_TotalVATWithSurchargeAmt": 37.35,
       "Invoice_GrandTotalWithSurchargeAmt": 570.85,
       "Partners": [
@@ -831,6 +850,20 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Discount_Amt": 0.0
         }
       ],
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 3,
+          "AllowanceCharge_BaseAmt": 550,
+          "Invoice_Line": 20,
+          "Product_Supplier_ProductNo": "@bonusValue@",
+          "Product_Name": "@bonusName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": -1.16,
+          "AllowanceCharge_Amt": -16.5
+        }
+      ],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -845,8 +878,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 550,
           "Tax_Percent": 7,
@@ -866,39 +900,6 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Shipment_DocumentNo": "@shipmentDocNo@"
         },
         {
-          "Invoice_Line": 20,
-          "Invoice_QtyInvoiced": 1,
-          "Invoice_QtyInvoiced_UOM": "PCE",
-          "ORDERS_Line": null,
-          "ORDERS_QtyInvoiced": null,
-          "ORDERS_QtyInvoiced_UOM": null,
-          "Order_POReference": "ED04711B",
-          "Order_Line": 20,
-          "Order_QtyInvoiced": 1,
-          "Order_QtyInvoiced_UOM": "PCE",
-          "Currency_Code": "EUR",
-          "PricePerUnit": -16.5,
-          "PriceUOM": "PCE",
-          "Discount_Amt": 0,
-          "QtyBasedOn": "Nominal",
-          "NetAmt": -16.5,
-          "Tax_Percent": 7,
-          "Tax_Amount": -1.16,
-          "Product_Name": "@bonusName@",
-          "Product_Description": "@bonusName@",
-          "Product_Buyer_CU_GTIN": null,
-          "Product_Buyer_TU_GTIN": null,
-          "Product_Buyer_ProductNo": null,
-          "Product_Supplier_TU_GTIN": null,
-          "Product_Supplier_ProductNo": "@bonusValue@",
-          "Product_DepositType": null,
-          "Packaging": null,
-          "Line_Type": "Allowance",
-          "QtyCUsPerTU": null,
-          "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": "@shipmentDocNo@"
-        },
-        {
           "Invoice_Line": 30,
           "Invoice_QtyInvoiced": 50,
           "Invoice_QtyInvoiced_UOM": "PCE",
@@ -911,8 +912,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 0,
+          "PricePerUnit_BeforeDiscount": 0,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 0,
           "Tax_Percent": 19,
@@ -943,7 +945,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 0.0,
-          "Tax_AmtWithSurchargeAmt": 0.0
+          "Tax_AmtWithSurchargeAmt": 0.0,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 570.85,
@@ -953,7 +957,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 533.5,
-          "Tax_AmtWithSurchargeAmt": 37.35
+          "Tax_AmtWithSurchargeAmt": 37.35,
+          "TotalLinesAmt": 550,
+          "TotalAllowancesChargesAmt": -16.5
         }
       ],
       "Version": "0.3"
@@ -961,10 +967,424 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
     And the INVOIC JSON response lists its Lines in this Invoice_Line order:
       | Invoice_Line |
       | 10           |
-      | 20           |
+      | 30           |
+
+  # ################################################################################################
+  # ################################################################################################
+  @Id:S34433_RP_B_CRATE
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00359_EDI_INVOICE_JSON
+  @F00359
+  Scenario: order with the contract's bonus line and a charged crate: the INVOIC JSON states the bonus base without the crate
+    # As the 0,00 crate case, but the crate is charged 1,50: the crate counts in the line total, not in the base of the bonus.
+    Given metasfresh contains M_Product_Categories:
+      | Identifier     |
+      | goods_category |
+      | pm_category    |
+    And metasfresh contains M_Products:
+      | Identifier   | M_Product_Category_ID | IsStocked | REST.Context.Value | REST.Context.Name | AllowanceChargeServiceCode |
+      | goodsEvelina | goods_category        | false     | evelinaValue       | evelinaName       |                            |
+      | bonusWare    | goods_category        | false     | bonusValue         | bonusName         | DI                         |
+      | eps186       | pm_category           | false     | crateValue         | crateName         |                            |
+    And metasfresh contains M_ProductPrices
+      | M_PriceList_Version_ID | M_Product_ID | PriceStd | C_UOM_ID | C_TaxCategory_ID |
+      | plv_sales              | goodsEvelina | 1.00     | PCE      | tax7Category     |
+      | plv_sales              | bonusWare    | 1.00     | PCE      | tax7Category     |
+      | plv_sales              | eps186       | 1.50     | PCE      | tax19Category    |
+    And metasfresh contains M_HU_PI:
+      | Identifier |
+      | huPI_eps   |
+    And metasfresh contains M_HU_PI_Version:
+      | Identifier    | M_HU_PI_ID | HU_UnitType |
+      | huVersion_eps | huPI_eps   | TU          |
+    And metasfresh contains M_HU_PackingMaterial:
+      | M_HU_PackingMaterial_ID | M_Product_ID |
+      | pm_eps                  | eps186       |
+    And metasfresh contains M_HU_PI_Item:
+      | Identifier   | M_HU_PI_Version_ID | Qty | ItemType | M_HU_PackingMaterial_ID |
+      | huPIItem_eps | huVersion_eps      | 10  | PM       | pm_eps                  |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | Identifier  | M_HU_PI_Item_ID | Qty | M_Product_ID |
+      | evelina_eps | huPIItem_eps    | 11  | goodsEvelina |
+    And metasfresh contains M_Warehouse:
+      | Identifier    | C_BPartner_ID | C_BPartner_Location_ID |
+      | mainWarehouse | depotOwner    | depotLoc               |
+
+    And load C_DocType:
+      | DocBaseType | DocSubType | C_DocType_ID      |
+      | SOO         | SO         | docTypeSalesOrder |
+    And metasfresh contains C_Flatrate_Transition:
+      | Identifier   | TermDuration | TermDurationUnit | OPT.TermOfNotice | OPT.TermOfNoticeUnit | OPT.ExtensionType | OPT.EnsurePeriodsForYears |
+      | zeroDurTrans | 0            | day              | 0                | day                  | EO                | 2026,2027                 |
+    And metasfresh contains C_CompensationGroup_Schema:
+      | Identifier  | Name                     | OPT.IsAdditive |
+      | bonusSchema | Bonus Ware 3% RP_B_CRATE | true           |
+    And metasfresh contains C_CompensationGroup_SchemaLine:
+      | Identifier      | C_CompensationGroup_Schema_ID.Identifier | M_Product_ID.Identifier | OPT.CompleteOrderDiscount | OPT.M_Product_Category_ID.Identifier |
+      | bonusSchemaLine | bonusSchema                              | bonusWare               | 3                         | goods_category                       |
+    And metasfresh contains C_CompensationGroup_ContractSettings:
+      | Identifier    | Name                              | C_CompensationGroup_Schema_ID.Identifier |
+      | bonusSettings | Bonus Ware 3% RP_B_CRATE settings | bonusSchema                              |
+    And metasfresh contains C_CompensationGroup_ContractSettings_DocType:
+      | C_CompensationGroup_ContractSettings_ID.Identifier | C_DocType_ID.Identifier |
+      | bonusSettings                                      | docTypeSalesOrder       |
+    And metasfresh contains C_Flatrate_Conditions:
+      | Identifier      | Name                                | Type_Conditions   | OPT.C_Flatrate_Transition_ID.Identifier | OPT.C_CompensationGroup_ContractSettings_ID.Identifier |
+      | bonusConditions | Bonus Ware 3% RP_B_CRATE conditions | CompensationGroup | zeroDurTrans                            | bonusSettings                                          |
+    And metasfresh contains C_Flatrate_Terms:
+      | Identifier | C_Flatrate_Conditions_ID.Identifier | Bill_BPartner_ID.Identifier | StartDate  | EndDate    | OPT.DocStatus | OPT.Processed |
+      | bonusTerm  | bonusConditions                     | central                     | 2026-06-15 | 2026-12-31 | DR            | false         |
+    And the C_Flatrate_Term identified by bonusTerm is completed
+
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | DeliveryRule | DateOrdered | PreparationDate      | M_Warehouse_ID | POReference |
+      | salesOrder | true    | store         | storeLoc               | centralLoc                      | F            | 2026-07-01  | 2026-06-30T22:00:00Z | mainWarehouse  | ED04711D    |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | M_HU_PI_Item_Product_ID |
+      | ol_evelina | salesOrder | goodsEvelina | 550        | evelina_eps             |
+    When the order identified by salesOrder is completed
+
+    # 3 % of 550,00
+    Then validate the created order lines
+      | C_OrderLine_ID.Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyOrdered | OPT.IsGroupCompensationLine | price  | OPT.C_Flatrate_Term_ID.Identifier |
+      | ol_bonus                  | salesOrder            | bonusWare               | 1          | true                        | -16.50 | bonusTerm                         |
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | ss_evelina | ol_evelina     | N             |
+      | ss_bonus   | ol_bonus       | N             |
+    When 'generate shipments' process is invoked with QuantityType=D, IsCompleteShipments=true and IsShipToday=false
+      | M_ShipmentSchedule_ID |
+      | ss_evelina            |
+      | ss_bonus              |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID | M_InOut_ID | REST.Context.DocumentNo |
+      | ss_evelina            | shipment   | shipmentDocNo           |
+    # 550 / 11 = 50 crates
+    And validate the created shipment lines
+      | M_InOutLine_ID | M_InOut_ID | M_Product_ID | MovementQty |
+      | crate_line     | shipment   | eps186       | 50          |
+
+    And after not more than 60s locate up2date invoice candidates by order line:
+      | C_OrderLine_ID | C_Invoice_Candidate_ID |
+      | ol_evelina     | ic_evelina             |
+      | ol_bonus       | ic_bonus               |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID | M_InOutLine_ID |
+      | ic_crate               | crate_line     |
+    And process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID | IgnoreInvoiceSchedule |
+      | ic_evelina             | Y                     |
+      | ic_bonus               | Y                     |
+      | ic_crate               | Y                     |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_ID | C_Invoice_Candidate_ID | REST.Context | REST.Context.DocumentNo |
+      | invoice      | ic_evelina             | invoice_ID   | invoiceDocNo            |
+
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoice_ID@"
+    }
+  ]
+}
+    """
+    # - Lines: goods 550 × 1.00 (7 %, with an order line), crate 50 × 1.50 = 75.00 (19 %, Packaging marker, Order_Line null).
+    # - AllowancesAndCharges: the contract's bonus (invoice line 20), 3 % of 550.00 = -16.50 (7 %), service code DI.
+    # - The crate has no GTIN and no deposit type: identified by Packaging and Product_Supplier_ProductNo.
+    # - Invoice_TotalLines = Σ NetAmt 550 + 75 = 625; VAT base 625 - 16.50 = 608.50; VAT 7 % of 533.50 = 37.35 (document-level; line and allowance taxes sum to 37.34), 19 % of 75 = 14.25, together 51.60; gross 660.10.
+    # - Partners as in the drop-ship case: BY / DP / SN = store, IV = central, SU = the warehouse partner location; exactly one DP.
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoice_ID@,
+      "Invoice_Receiver_Tec_GLN": "4300000000021",
+      "Invoice_Sender_Tec_GLN": null,
+      "Invoice_Sender_CountryCode": "DE",
+      "Invoice_Sender_VATaxId": null,
+      "Invoice_DocumentNo": "@invoiceDocNo@",
+      "Invoice_Date": "2026-07-01T00:00:00",
+      "Invoice_Acct_Date": "2026-07-01T00:00:00",
+      "DocType_Base": "ARI",
+      "DocType_Sub": null,
+      "CreditMemo_Reason": null,
+      "CreditMemo_ReasonText": null,
+      "Order_POReference": "ED04711D",
+      "Order_Date": "2026-07-01T00:00:00",
+      "Shipment_Date": "2026-07-01T00:00:00",
+      "Shipment_DocumentNo": "@shipmentDocNo@",
+      "DESADV_DocumentNo": null,
+      "Invoice_Currency_Code": "EUR",
+      "Invoice_GrandTotal": 660.1,
+      "Invoice_TotalLines": 625,
+      "Invoice_TotalAllowancesCharges": -16.5,
+      "Invoice_TotalVAT": 51.6,
+      "Invoice_TotalVATBaseAmt": 608.5,
+      "Invoice_SurchargeAmt": 0.0,
+      "Invoice_TotalLinesWithSurchargeAmt": 625,
+      "Invoice_TotalVATWithSurchargeAmt": 51.6,
+      "Invoice_GrandTotalWithSurchargeAmt": 660.1,
+      "Partners": [
+        {
+          "EANCOM_LocationType": "BY",
+          "GLN": "4300000000014",
+          "Name": "@storeName@",
+          "Name2": null,
+          "PartnerNo": "@storeValue@",
+          "VATaxID": null,
+          "ReferenceNo": null,
+          "SiteName": "storeSiteName",
+          "Setup_Place_No": null,
+          "Address1": "storeStreet 1",
+          "Address2": null,
+          "Postal": "85080",
+          "City": "storeCity",
+          "CountryCode": "DE",
+          "Phone": null,
+          "Fax": null,
+          "CustomEdiAttributes": null
+        },
+        {
+          "EANCOM_LocationType": "DP",
+          "GLN": "4300000000014",
+          "Name": "@storeName@",
+          "Name2": null,
+          "PartnerNo": "@storeValue@",
+          "VATaxID": null,
+          "ReferenceNo": null,
+          "SiteName": "storeSiteName",
+          "Setup_Place_No": null,
+          "Address1": "storeStreet 1",
+          "Address2": null,
+          "Postal": "85080",
+          "City": "storeCity",
+          "CountryCode": "DE",
+          "Phone": null,
+          "Fax": null,
+          "CustomEdiAttributes": null
+        },
+        {
+          "EANCOM_LocationType": "IV",
+          "GLN": "4300000000021",
+          "Name": "@centralName@",
+          "Name2": null,
+          "PartnerNo": "@centralValue@",
+          "VATaxID": null,
+          "ReferenceNo": null,
+          "SiteName": "centralSiteName",
+          "Setup_Place_No": null,
+          "Address1": "centralStreet 2",
+          "Address2": null,
+          "Postal": "22297",
+          "City": "centralCity",
+          "CountryCode": "DE",
+          "Phone": null,
+          "Fax": null,
+          "CustomEdiAttributes": null
+        },
+        {
+          "EANCOM_LocationType": "SN",
+          "GLN": "4300000000014",
+          "Name": "@storeName@",
+          "Name2": null,
+          "PartnerNo": "@storeValue@",
+          "VATaxID": null,
+          "ReferenceNo": null,
+          "SiteName": "storeSiteName",
+          "Setup_Place_No": null,
+          "Address1": "storeStreet 1",
+          "Address2": null,
+          "Postal": "85080",
+          "City": "storeCity",
+          "CountryCode": "DE",
+          "Phone": null,
+          "Fax": null,
+          "CustomEdiAttributes": null
+        },
+        {
+          "EANCOM_LocationType": "SU",
+          "GLN": "4300000000045",
+          "Name": "@depotName@",
+          "Name2": null,
+          "PartnerNo": "@depotValue@",
+          "VATaxID": null,
+          "ReferenceNo": null,
+          "SiteName": "depotSiteName",
+          "Setup_Place_No": null,
+          "Address1": "depotStreet 3",
+          "Address2": null,
+          "Postal": "88045",
+          "City": "depotCity",
+          "CountryCode": "DE",
+          "Phone": null,
+          "Fax": null,
+          "CustomEdiAttributes": null
+        }
+      ],
+      "PaymentTerms": [
+        {
+          "Net_Days": 30
+        }
+      ],
+      "PaymentDiscounts": [
+        {
+          "Discount_Name": "30 Tage netto",
+          "Tax_Percent": 7,
+          "Discount_Days": 0,
+          "Discount_Percent": 0,
+          "Discount_BaseAmt": 533.5,
+          "Discount_Amt": 0.0
+        },
+        {
+          "Discount_Name": "30 Tage netto",
+          "Tax_Percent": 19,
+          "Discount_Days": 0,
+          "Discount_Percent": 0,
+          "Discount_BaseAmt": 75.0,
+          "Discount_Amt": 0.0
+        }
+      ],
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 3,
+          "AllowanceCharge_BaseAmt": 550,
+          "Invoice_Line": 20,
+          "Product_Supplier_ProductNo": "@bonusValue@",
+          "Product_Name": "@bonusName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": -1.16,
+          "AllowanceCharge_Amt": -16.5
+        }
+      ],
+      "Lines": [
+        {
+          "Invoice_Line": 10,
+          "Invoice_QtyInvoiced": 550,
+          "Invoice_QtyInvoiced_UOM": "PCE",
+          "ORDERS_Line": null,
+          "ORDERS_QtyInvoiced": null,
+          "ORDERS_QtyInvoiced_UOM": null,
+          "Order_POReference": "ED04711D",
+          "Order_Line": 10,
+          "Order_QtyInvoiced": 550,
+          "Order_QtyInvoiced_UOM": "PCE",
+          "Currency_Code": "EUR",
+          "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
+          "PriceUOM": "PCE",
+          "Discount_Percent": 0,
+          "QtyBasedOn": "Nominal",
+          "NetAmt": 550,
+          "Tax_Percent": 7,
+          "Tax_Amount": 38.5,
+          "Product_Name": "@evelinaName@",
+          "Product_Description": "@evelinaName@",
+          "Product_Buyer_CU_GTIN": null,
+          "Product_Buyer_TU_GTIN": null,
+          "Product_Buyer_ProductNo": null,
+          "Product_Supplier_TU_GTIN": null,
+          "Product_Supplier_ProductNo": "@evelinaValue@",
+          "Product_DepositType": null,
+          "Packaging": null,
+          "Line_Type": "Item",
+          "QtyCUsPerTU": 11,
+          "QtyCUsPerTU_UOM": "PCE",
+          "Shipment_DocumentNo": "@shipmentDocNo@"
+        },
+        {
+          "Invoice_Line": 30,
+          "Invoice_QtyInvoiced": 50,
+          "Invoice_QtyInvoiced_UOM": "PCE",
+          "ORDERS_Line": null,
+          "ORDERS_QtyInvoiced": null,
+          "ORDERS_QtyInvoiced_UOM": null,
+          "Order_POReference": "ED04711D",
+          "Order_Line": null,
+          "Order_QtyInvoiced": 50,
+          "Order_QtyInvoiced_UOM": "PCE",
+          "Currency_Code": "EUR",
+          "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
+          "PriceUOM": "PCE",
+          "Discount_Percent": 0,
+          "QtyBasedOn": null,
+          "NetAmt": 75,
+          "Tax_Percent": 19,
+          "Tax_Amount": 14.25,
+          "Product_Name": "@crateName@",
+          "Product_Description": "@crateName@",
+          "Product_Buyer_CU_GTIN": null,
+          "Product_Buyer_TU_GTIN": null,
+          "Product_Buyer_ProductNo": null,
+          "Product_Supplier_TU_GTIN": null,
+          "Product_Supplier_ProductNo": "@crateValue@",
+          "Product_DepositType": null,
+          "Packaging": {
+            "IsPackagingMaterial": true
+          },
+          "Line_Type": "Item",
+          "QtyCUsPerTU": 1,
+          "QtyCUsPerTU_UOM": "PCE",
+          "Shipment_DocumentNo": "@shipmentDocNo@"
+        }
+      ],
+      "Sums": [
+        {
+          "TotalAmt": 89.25,
+          "Tax_Amt": 14.25,
+          "Tax_BaseAmt": 75,
+          "Tax_Percent": 19,
+          "Tax_Exempt": false,
+          "SurchargeAmt": 0.0,
+          "Tax_BaseAmtWithSurchargeAmt": 75,
+          "Tax_AmtWithSurchargeAmt": 14.25,
+          "TotalLinesAmt": 75,
+          "TotalAllowancesChargesAmt": 0
+        },
+        {
+          "TotalAmt": 570.85,
+          "Tax_Amt": 37.35,
+          "Tax_BaseAmt": 533.5,
+          "Tax_Percent": 7,
+          "Tax_Exempt": false,
+          "SurchargeAmt": 0.0,
+          "Tax_BaseAmtWithSurchargeAmt": 533.5,
+          "Tax_AmtWithSurchargeAmt": 37.35,
+          "TotalLinesAmt": 550,
+          "TotalAllowancesChargesAmt": -16.5
+        }
+      ],
+      "Version": "0.3"
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
+    And the INVOIC JSON response lists its Lines in this Invoice_Line order:
+      | Invoice_Line |
+      | 10           |
       | 30           |
 
   # ################################################################################################
@@ -974,17 +1394,18 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   @allure.label.epic:E0292_EDI
   @allure.label.feature:F00359_EDI_INVOICE_JSON
   @F00359
-  Scenario: order with a surcharge line and a hand-typed negative line: the INVOIC JSON marks the surcharge as Charge and the negative line as Item
+  Scenario: order with a surcharge line and a hand-typed negative line: the INVOIC JSON lists the surcharge as a header Charge and the negative line as an Item line
     # Line_Type: Item | Allowance | Charge. A surcharge line of a compensation group (GroupCompensationType S) is a Charge;
     # a negative line typed by hand (no group) stays an Item.
+    # The Charge is listed in AllowancesAndCharges, not in Lines; a product without a service code has none.
     Given metasfresh contains M_Product_Categories:
       | Identifier     |
       | goods_category |
     And metasfresh contains M_Products:
-      | Identifier     | M_Product_Category_ID | IsStocked | GroupCompensationType | GroupCompensationAmtType | REST.Context.Value |
-      | goodsItem      | goods_category        | false     |                       |                          | goodsValue         |
-      | surchargeWare  | goods_category        | false     | S                     | P                        | surchargeValue     |
-      | negativeWare   | goods_category        | false     |                       |                          | negativeValue      |
+      | Identifier     | M_Product_Category_ID | IsStocked | GroupCompensationType | GroupCompensationAmtType | REST.Context.Value | REST.Context.Name |
+      | goodsItem      | goods_category        | false     |                       |                          | goodsValue         |                   |
+      | surchargeWare  | goods_category        | false     | S                     | P                        | surchargeValue     | surchargeName     |
+      | negativeWare   | goods_category        | false     |                       |                          | negativeValue      |                   |
     And metasfresh contains M_ProductPrices
       | M_PriceList_Version_ID | M_Product_ID  | PriceStd | C_UOM_ID | C_TaxCategory_ID |
       | plv_sales              | goodsItem     | 10.00    | PCE      | tax7Category     |
@@ -1053,16 +1474,38 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
-    # - goods: Item; surcharge line of the group: Charge; hand-typed negative line (flag N): Item.
+    # - Lines: goods 100 × 10.00 and the hand-typed negative line (flag N), both Item.
+    # - AllowancesAndCharges: the surcharge line of the group as Charge (invoice line 20), 3 % of 1000 = 30 (7 %).
+    # - Invoice_TotalLines 1000 - 5 = 995; VAT base 995 + 30 = 1025.
     Then the metasfresh REST-API responds with
     """
 {
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Invoice_TotalLines": 995,
+      "Invoice_TotalAllowancesCharges": 30,
+      "Invoice_TotalVATBaseAmt": 1025,
+      "Invoice_TotalLinesWithSurchargeAmt": 995,
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Charge",
+          "AllowanceCharge_ServiceCode": null,
+          "AllowanceCharge_Percent": 3,
+          "AllowanceCharge_BaseAmt": 1000,
+          "Invoice_Line": 20,
+          "Product_Supplier_ProductNo": "@surchargeValue@",
+          "Product_Name": "@surchargeName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": 2.1,
+          "AllowanceCharge_Amt": 30
+        }
+      ],
       "Lines": [
         {
           "Order_Line": 10,
+          "PricePerUnit_BeforeDiscount": 10,
+          "Discount_Percent": 0,
           "NetAmt": 1000,
           "Product_Supplier_ProductNo": "@goodsValue@",
           "Line_Type": "Item",
@@ -1071,14 +1514,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Shipment_DocumentNo": "@shipmentDocNo@"
         },
         {
-          "NetAmt": 30,
-          "Product_Supplier_ProductNo": "@surchargeValue@",
-          "Line_Type": "Charge",
-          "QtyCUsPerTU": null,
-          "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": "@shipmentDocNo@"
-        },
-        {
+          "PricePerUnit_BeforeDiscount": -5,
+          "Discount_Percent": 0,
           "NetAmt": -5,
           "Product_Supplier_ProductNo": "@negativeValue@",
           "Line_Type": "Item",
@@ -1086,11 +1523,22 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "QtyCUsPerTU_UOM": null,
           "Shipment_DocumentNo": "@shipmentDocNo@"
         }
+      ],
+      "Sums": [
+        {
+          "Tax_BaseAmt": 1025,
+          "Tax_Percent": 7,
+          "TotalLinesAmt": 995,
+          "TotalAllowancesChargesAmt": 30
+        }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   # ################################################################################################
   # ################################################################################################
@@ -1239,6 +1687,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_Currency_Code": "EUR",
       "Invoice_GrandTotal": 2591.62,
       "Invoice_TotalLines": 2399.2,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 192.42,
       "Invoice_TotalVATBaseAmt": 2399.2,
       "Invoice_SurchargeAmt": 0.0,
@@ -1365,6 +1814,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Discount_Amt": 0.0
         }
       ],
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1379,8 +1829,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.4,
+          "PricePerUnit_BeforeDiscount": 1.4,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 1355.2,
           "Tax_Percent": 7,
@@ -1396,7 +1847,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_Line": 20,
@@ -1411,8 +1863,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 720.0,
           "Tax_Percent": 7,
@@ -1428,7 +1881,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 10,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_Line": 30,
@@ -1443,8 +1897,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 120,
           "Tax_Percent": 7,
@@ -1460,7 +1915,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 12,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -1474,8 +1930,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 0,
+          "PricePerUnit_BeforeDiscount": 0,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 0,
           "Tax_Percent": 19,
@@ -1493,7 +1950,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 136,
@@ -1507,8 +1965,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 204.0,
           "Tax_Percent": 19,
@@ -1526,7 +1985,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         }
       ],
       "Sums": [
@@ -1538,7 +1998,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 204.0,
-          "Tax_AmtWithSurchargeAmt": 38.76
+          "Tax_AmtWithSurchargeAmt": 38.76,
+          "TotalLinesAmt": 204.0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 2348.86,
@@ -1548,7 +2010,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 2195.2,
-          "Tax_AmtWithSurchargeAmt": 153.66
+          "Tax_AmtWithSurchargeAmt": 153.66,
+          "TotalLinesAmt": 2195.2,
+          "TotalAllowancesChargesAmt": 0
         }
       ],
       "Version": "0.3"
@@ -1556,6 +2020,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
     And the INVOIC JSON response lists its Lines in this Invoice_Line order:
       | Invoice_Line |
       | 10           |
@@ -1668,7 +2135,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -1678,7 +2147,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 30,
@@ -1690,7 +2162,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ],
       "Sums": [
@@ -1698,19 +2173,26 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "TotalAmt": 0.0,
           "Tax_Amt": 0.0,
           "Tax_BaseAmt": 0,
-          "Tax_Percent": 19
+          "Tax_Percent": 19,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 512.0,
           "Tax_Amt": 33.5,
           "Tax_BaseAmt": 478.5,
-          "Tax_Percent": 7
+          "Tax_Percent": 7,
+          "TotalLinesAmt": 478.5,
+          "TotalAllowancesChargesAmt": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   # ################################################################################################
   # ################################################################################################
@@ -1820,7 +2302,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 319.0,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 22.33,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 220,
@@ -1830,7 +2314,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1b@",
           "QtyCUsPerTU": 10,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -1842,7 +2329,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ],
       "Sums": [
@@ -1850,19 +2340,26 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "TotalAmt": 0.0,
           "Tax_Amt": 0.0,
           "Tax_BaseAmt": 0,
-          "Tax_Percent": 19
+          "Tax_Percent": 19,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 341.33,
           "Tax_Amt": 22.33,
           "Tax_BaseAmt": 319.0,
-          "Tax_Percent": 7
+          "Tax_Percent": 7,
+          "TotalLinesAmt": 319.0,
+          "TotalAllowancesChargesAmt": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -1988,7 +2485,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 110,
@@ -1998,7 +2497,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 220,
@@ -2008,7 +2510,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2020,7 +2525,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2032,13 +2540,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2168,7 +2682,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 110,
@@ -2179,7 +2695,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2b@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 220,
@@ -2190,7 +2709,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2b@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2202,7 +2724,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2214,13 +2739,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2354,7 +2885,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -2364,7 +2897,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2c@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2376,7 +2912,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2388,13 +2927,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 
@@ -2524,7 +3069,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 110,
@@ -2534,7 +3081,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2d@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 220,
@@ -2544,7 +3094,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2d@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2556,7 +3109,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2568,13 +3124,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2709,7 +3271,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 220,
@@ -2719,7 +3283,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 110,
@@ -2729,7 +3296,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2741,7 +3311,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2753,13 +3326,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2883,6 +3462,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -2890,13 +3470,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_d@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3014,6 +3600,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3021,13 +3608,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3129,6 +3722,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3136,13 +3730,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_b@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3243,6 +3843,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3250,13 +3851,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_c@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3392,7 +3999,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @reversalInvoiceID@,
       "Invoice_DocumentNo": "@reversalDocNo@",
       "Invoice_TotalLines": -478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": -33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": -110,
@@ -3402,7 +4011,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2f@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": -220,
@@ -3412,7 +4024,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2f@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": -10,
@@ -3424,7 +4039,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": -20,
@@ -3436,13 +4054,19 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3549,7 +4173,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3559,7 +4185,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 30,
@@ -3571,7 +4200,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ],
       "Sums": [
@@ -3579,16 +4211,23 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "TotalAmt": 0.0,
           "Tax_Amt": 0.0,
           "Tax_BaseAmt": 0,
-          "Tax_Percent": 19
+          "Tax_Percent": 19,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 512.0,
           "Tax_Amt": 33.5,
           "Tax_BaseAmt": 478.5,
-          "Tax_Percent": 7
+          "Tax_Percent": 7,
+          "TotalLinesAmt": 478.5,
+          "TotalAllowancesChargesAmt": 0
         }
       ]
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
