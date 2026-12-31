@@ -116,6 +116,15 @@ class PickingJobPickWholeTUTest
 				.build());
 	}
 
+	private void setAllowOverPick()
+	{
+		helper.updateMobileProfile(profile -> profile.toBuilder()
+				.defaultPickingJobOptions(profile.getDefaultPickingJobOptions().toBuilder()
+						.isShowConfirmationPromptWhenOverPick(true)
+						.build())
+				.build());
+	}
+
 	private PickingJob createPickingJob(@NonNull final String qtyToDeliver)
 	{
 		final LUPickingTarget newLU = LUPickingTarget.ofPackingInstructions(packingInstructions.getLuPackingInstructionsId(), "LU");
@@ -398,12 +407,13 @@ class PickingJobPickWholeTUTest
 	}
 
 	/**
-	 * Nothing is open any more: the quantity planned per TU is the cap.
+	 * Nothing is open any more: the quantity planned per TU is the cap. Such a pick is only possible if over-picking is allowed.
 	 */
 	@Test
 	void capTUContentToRemainingQty_nothingOpen()
 	{
 		setCapTUContentToRemainingQty();
+		setAllowOverPick();
 		final PickingJob pickingJob = pick(createPickingJob("10"), palletId, 1);
 		assertBooked(pickingJob, "10");
 
