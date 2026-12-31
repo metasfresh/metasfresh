@@ -4,7 +4,9 @@ import de.metas.dunning.DunningDocId;
 import de.metas.dunning.model.I_C_DunningDoc;
 import de.metas.dunning.model.I_C_Dunning_Candidate;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Invoice;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -133,5 +135,68 @@ class DunningServiceTest
 		final I_C_DunningDoc dunningDoc = createDunningDoc();
 
 		assertThat(dunningService.retrieveDunnedInvoices(DunningDocId.ofRepoId(dunningDoc.getC_DunningDoc_ID()))).isEmpty();
+	}
+
+	// getLocationEmail - rule 3: only active locations and contacts
+	////////////////////////////////
+
+	private static I_C_BPartner_Location locationWithEMail(final I_C_BPartner partner, final String eMail, final boolean active)
+	{
+		final I_C_BPartner_Location location = newInstance(I_C_BPartner_Location.class);
+		location.setC_BPartner_ID(partner.getC_BPartner_ID());
+		location.setEMail(eMail);
+		location.setIsActive(active);
+		saveRecord(location);
+		return location;
+	}
+
+	private static I_C_DunningDoc dunningDocOf(final I_C_BPartner partner, final I_C_BPartner_Location location, final I_AD_User dunningContactOrNull)
+	{
+		final I_C_DunningDoc dunningDoc = newInstance(I_C_DunningDoc.class);
+		dunningDoc.setC_BPartner_ID(partner.getC_BPartner_ID());
+		dunningDoc.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
+		dunningDoc.setC_Dunning_Contact_ID(dunningContactOrNull != null ? dunningContactOrNull.getAD_User_ID() : -1);
+		saveRecord(dunningDoc);
+		return dunningDoc;
+	}
+
+	@Test
+	void getLocationEmail_activeLocation_returnsLocationEMail()
+	{
+		final I_C_BPartner partner = newInstance(I_C_BPartner.class);
+		saveRecord(partner);
+		final I_C_BPartner_Location location = locationWithEMail(partner, "location@location.test", true);
+		final I_C_DunningDoc dunningDoc = dunningDocOf(partner, location, null);
+
+		assertThat(dunningService.getLocationEmail(DunningDocId.ofRepoId(dunningDoc.getC_DunningDoc_ID()))).isEqualTo("location@location.test");
+	}
+
+	@Test
+	void getLocationEmail_inactiveDocumentLocation_returnsNullWithoutError()
+	{
+		final I_C_BPartner partner = newInstance(I_C_BPartner.class);
+		saveRecord(partner);
+		final I_C_BPartner_Location location = locationWithEMail(partner, "location@location.test", false);
+		final I_C_DunningDoc dunningDoc = dunningDocOf(partner, location, null);
+
+		assertThat(dunningService.getLocationEmail(DunningDocId.ofRepoId(dunningDoc.getC_DunningDoc_ID()))).isNull();
+	}
+
+	@Test
+	void getLocationEmail_inactiveStoredContactWithLocationEMail_null()
+	{
+		final I_C_BPartner partner = newInstance(I_C_BPartner.class);
+		saveRecord(partner);
+		final I_C_BPartner_Location documentLocation = locationWithEMail(partner, null, true);
+		final I_C_BPartner_Location contactLocation = locationWithEMail(partner, "contact-location@location.test", true);
+		final I_AD_User contactA_inactive = newInstance(I_AD_User.class);
+		contactA_inactive.setName("contactA_inactive");
+		contactA_inactive.setC_BPartner_ID(partner.getC_BPartner_ID());
+		contactA_inactive.setC_BPartner_Location_ID(contactLocation.getC_BPartner_Location_ID());
+		contactA_inactive.setIsActive(false);
+		saveRecord(contactA_inactive);
+		final I_C_DunningDoc dunningDoc = dunningDocOf(partner, documentLocation, contactA_inactive);
+
+		assertThat(dunningService.getLocationEmail(DunningDocId.ofRepoId(dunningDoc.getC_DunningDoc_ID()))).isNull();
 	}
 }
