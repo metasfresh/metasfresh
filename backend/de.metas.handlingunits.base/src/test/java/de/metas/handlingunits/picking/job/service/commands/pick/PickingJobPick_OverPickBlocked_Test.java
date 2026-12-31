@@ -197,6 +197,24 @@ class PickingJobPick_OverPickBlocked_Test
 		}
 
 		@Test
+		void singleTU_holdsMoreThanPlanned_exceedsOpenQty_refused()
+		{
+			final PickingJob pickingJob = createJobWithOneTUPicked("20");
+			final HuId tuId = createTU("13");
+
+			assertRefused(pickingJob, () -> pickTUs(pickingJob, tuId, 1));
+		}
+
+		@Test
+		void singleTU_holdsLessThanPlanned_fitsIntoOpenQty_accepted()
+		{
+			final PickingJob pickingJob = pickTUs(createJobWithOneTUPicked("25"), createTU("10"), 1);
+			assertPicked(pickingJob, "20");
+
+			assertPicked(pickTUs(pickingJob, createTU("5"), 1), "25");
+		}
+
+		@Test
 		void severalTUs_holdMoreThanPlanned_exceedOpenQty_refused()
 		{
 			final PickingJob pickingJob = createJobWithOneTUPicked("30");
@@ -275,6 +293,14 @@ class PickingJobPick_OverPickBlocked_Test
 				final PickingJob pickingJob = createJobWithOneTUPicked("15");
 
 				assertPicked(pickTUs(pickingJob, createTU("10"), 1), "15");
+			}
+
+			@Test
+			void singleTU_holdsMoreThanOpenQty_isCapped_accepted()
+			{
+				final PickingJob pickingJob = createJobWithOneTUPicked("20");
+
+				assertPicked(pickTUs(pickingJob, createTU("13"), 1), "20");
 			}
 
 			@Test
