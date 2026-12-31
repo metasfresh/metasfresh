@@ -73,4 +73,14 @@ public interface IHUShipmentScheduleDAO extends ISingletonService
 	boolean existsActiveUnshippedQtyPickedForVHU(
 			@NonNull ShipmentScheduleId shipmentScheduleId,
 			@NonNull HuId vhuId);
+
+	/**
+	 * @return true if at least one active row (shipped or not) of the given schedule references the given VHU
+	 */
+	boolean existsActiveQtyPickedForVHU(@NonNull ShipmentScheduleId shipmentScheduleId, @NonNull HuId vhuId);
+
+	/**
+	 * @return active rows of the given schedule which are booked on the TU itself, i.e. they don't reference a VHU; oldest first
+	 */
+	List<I_M_ShipmentSchedule_QtyPicked> retrieveSchedsQtyPickedForTUWithoutVHU(@NonNull ShipmentScheduleId shipmentScheduleId, @NonNull HuId tuId);
 }

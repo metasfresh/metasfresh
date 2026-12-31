@@ -40,6 +40,7 @@ import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.util.lang.IAutoCloseable;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
@@ -342,10 +343,11 @@ public class PickingJobUnPickCommand
 
 		final ShipmentScheduleId shipmentScheduleId = step.getScheduleId().getShipmentScheduleId();
 
-		// Before extraction detaches anything: is the pick-to row TU-keyed (bare-TU pick → use the reduce path
-		// below) or CU/LU-keyed (extracted-CU delete still matches → unchanged)?
-		final HuId pickToTuId = resolvePickToTuId(wholeHUsToUnpick, boundaryHu);
-		final boolean isPickToBareTU = pickToTuId != null && !huService.hasLoadingUnit(pickToTuId);
+		// Before extraction detaches anything
+		final Map<HuId, Quantity> qtyBookedOnTUs = computeQtyBookedOnTUs(wholeHUsToUnpick, boundaryHu, boundarySplitQty, shipmentScheduleId);
+		final ImmutableSet<HuId> topLevelTUIds = qtyBookedOnTUs.keySet().stream()
+				.filter(tuId -> HuId.equals(huService.getTopLevelHuId(tuId), tuId))
+				.collect(ImmutableSet.toImmutableSet());
 
 		final PickingJobStepUnpickInfo.PickingJobStepUnpickInfoBuilder unpickInfoBuilder = PickingJobStepUnpickInfo.builder()
 				.unpickedHUs(wholeHUsToUnpick);
@@ -353,18 +355,13 @@ public class PickingJobUnPickCommand
 		final List<I_M_HU> extractedTopLevelHUs = new ArrayList<>(unpickWholeHUs(wholeHUsToUnpick));
 		extractedTopLevelHUs.addAll(unpickBoundaryHU(step, boundaryHu, boundarySplitQty, unpickInfoBuilder));
 
-		// Single reduce-vs-delete dispatch for the whole step: a bare-TU pick-to row is TU-keyed, so its
-		// schedule-side rows are reduced once for the step's total unpicked qty; otherwise the extracted
-		// top-level HUs' CU/LU-keyed rows are deleted.
-		if (isPickToBareTU)
-		{
-			final Quantity totalUnpickedQty = computeTotalUnpickedQty(wholeHUsToUnpick, boundaryHu, boundarySplitQty);
-			shipmentScheduleService.reduceQtyPickedForPickToTU(shipmentScheduleId, pickToTuId, totalUnpickedQty);
-		}
-		else
-		{
-			shipmentScheduleService.deleteByTopLevelHUsAndShipmentScheduleId(extractedTopLevelHUs, shipmentScheduleId);
-		}
+		// Delete the rows booked on the extracted HUs themselves. For those HUs which don't have such a row, reduce the row booked on their TU.
+		// For a picked TU without LU, the row is only reduced: later picks might be booked on it too.
+		final List<I_M_HU> husToDeleteRowsOf = extractedTopLevelHUs.stream()
+				.filter(hu -> !topLevelTUIds.contains(HuId.ofRepoId(hu.getM_HU_ID())))
+				.collect(ImmutableList.toImmutableList());
+		shipmentScheduleService.deleteByTopLevelHUsAndShipmentScheduleId(husToDeleteRowsOf, shipmentScheduleId);
+		qtyBookedOnTUs.forEach((tuId, qty) -> shipmentScheduleService.reduceQtyPickedForPickToTU(shipmentScheduleId, tuId, qty));
 
 		// Only now: the rows above are found by top-level HU. Once moved into the target, the HUs are not top-level anymore,
 		// their rows would stay and be shipped in addition to what is picked next.
@@ -374,39 +371,38 @@ public class PickingJobUnPickCommand
 	}
 
 	/**
-	 * Resolves the TU that this step's pick-to CU(s) are packed into, using any one of the step's picked-to CUs
-	 * (all CUs of one step share that step's single pick-to TU). Returns {@code null} when there is no pick-to CU
-	 * at all, or the CU has no TU parent (e.g. a standalone/top-level CU pick).
+	 * Computes the qty to unpick which is not booked on the picked HU itself but on its TU: that's the case for pieces picked
+	 * into a TU without LU and for the pick which created a TU on a LU. The booking decides, not where the TU is now,
+	 * because the TU might have been put on a LU or taken off it since then.
+	 *
+	 * @return qty to unpick by TU
 	 */
-	@Nullable
-	private HuId resolvePickToTuId(
-			@NonNull final List<PickingJobStepPickedToHU> wholeHUsToUnpick,
-			@Nullable final PickingJobStepPickedToHU boundaryHu)
-	{
-		final HuId representativeCuId = !wholeHUsToUnpick.isEmpty()
-				? wholeHUsToUnpick.get(0).getActualPickedHUId()
-				: boundaryHu != null ? boundaryHu.getActualPickedHUId() : null;
-		return representativeCuId != null ? huService.getParentTransportUnitId(representativeCuId) : null;
-	}
-
-	@NonNull
-	private static Quantity computeTotalUnpickedQty(
+	private Map<HuId, Quantity> computeQtyBookedOnTUs(
 			@NonNull final List<PickingJobStepPickedToHU> wholeHUsToUnpick,
 			@Nullable final PickingJobStepPickedToHU boundaryHu,
-			@Nullable final Quantity boundarySplitQty)
+			@Nullable final Quantity boundarySplitQty,
+			@NonNull final ShipmentScheduleId shipmentScheduleId)
 	{
-		Quantity total = wholeHUsToUnpick.stream()
-				.map(PickingJobStepPickedToHU::getQtyPicked)
-				.reduce(Quantity::add)
-				.orElse(null);
-
+		final Map<HuId, Quantity> result = new LinkedHashMap<>();
+		wholeHUsToUnpick.forEach(pickedHU -> addQtyIfBookedOnTU(result, pickedHU.getActualPickedHUId(), pickedHU.getQtyPicked(), shipmentScheduleId));
 		if (boundaryHu != null && boundarySplitQty != null)
 		{
-			total = total != null ? total.add(boundarySplitQty) : boundarySplitQty;
+			addQtyIfBookedOnTU(result, boundaryHu.getActualPickedHUId(), boundarySplitQty, shipmentScheduleId);
 		}
+		return result;
+	}
 
-		Check.assumeNotNull(total, "at least one of wholeHUsToUnpick or boundarySplitQty must be present when resolving the pick-to TU's total unpicked qty");
-		return total;
+	private void addQtyIfBookedOnTU(
+			@NonNull final Map<HuId, Quantity> qtyByTUId,
+			@NonNull final HuId pickedHUId,
+			@NonNull final Quantity qtyToUnpick,
+			@NonNull final ShipmentScheduleId shipmentScheduleId)
+	{
+		final HuId tuId = huService.getParentTransportUnitId(pickedHUId);
+		if (tuId != null && !shipmentScheduleService.hasQtyPickedForVHU(shipmentScheduleId, pickedHUId))
+		{
+			qtyByTUId.merge(tuId, qtyToUnpick, Quantity::add);
+		}
 	}
 
 	private static List<PickingJobStepPickedToHU> resolveWholeHUsToUnpick(
@@ -429,8 +425,8 @@ public class PickingJobUnPickCommand
 
 	/**
 	 * Pure HU operation: extracts the given whole picked-to HUs to top level and returns them. Does NOT touch
-	 * any {@code M_ShipmentSchedule_QtyPicked} row — the caller ({@link #unpickStep}) does the single
-	 * reduce-vs-delete dispatch for the whole step.
+	 * any {@code M_ShipmentSchedule_QtyPicked} row — the caller ({@link #unpickStep}) deletes
+	 * or reduces them.
 	 *
 	 * @return the extracted top-level HUs (empty if {@code wholeHUsToUnpick} is empty)
 	 */
@@ -452,8 +448,8 @@ public class PickingJobUnPickCommand
 
 	/**
 	 * Pure HU operation: carves the boundary split qty into a new CU, extracts it to top level and returns it.
-	 * Does NOT touch any {@code M_ShipmentSchedule_QtyPicked} row — the caller ({@link #unpickStep}) does the
-	 * single reduce-vs-delete dispatch for the whole step. Still fills {@code unpickInfoBuilder}.
+	 * Does NOT touch any {@code M_ShipmentSchedule_QtyPicked} row — the caller ({@link #unpickStep}) deletes
+	 * or reduces them. Still fills {@code unpickInfoBuilder}.
 	 *
 	 * @return the carved top-level HU (empty if there is no boundary HU to split)
 	 */
@@ -516,8 +512,12 @@ public class PickingJobUnPickCommand
 
 	private List<I_M_HU> extractToTopLevelHUs(@NonNull final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)
 	{
-		final Set<HuId> topLevelHUIds = newHUTransformService().extractToTopLevel(huIdAndQRCodeList);
-		return huService.getByIds(topLevelHUIds);
+		// A CU leaves its TU and LU: clear both in its schedule-side row, else the row is not found by the (now top-level) CU.
+		try (final IAutoCloseable ignored = shipmentScheduleService.temporaryEnableUpdateAllocationLUAndTUForCU())
+		{
+			final Set<HuId> topLevelHUIds = newHUTransformService().extractToTopLevel(huIdAndQRCodeList);
+			return huService.getByIds(topLevelHUIds);
+		}
 	}
 
 	private ImmutableSet<HUIdAndQRCode> toCurrentHuIdAndQRCodes(@NonNull final Collection<I_M_HU> hus)

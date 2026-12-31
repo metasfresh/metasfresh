@@ -90,7 +90,6 @@ import org.adempiere.ad.dao.IQueryOrderBy;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
 import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.ad.dao.impl.DateTruncQueryFilterModifier;
-import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeId;
 import org.adempiere.mm.attributes.AttributeValueType;
@@ -482,7 +481,7 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 	@Override
 	public void updateAllocationLUAndTUForCU(final I_M_HU cuHU)
 	{
-		Check.assume(handlingUnitsBL.isPureVirtual(cuHU), "{} shall be a CU", cuHU);
+		Check.assume(handlingUnitsBL.isVirtual(cuHU), "{} shall be a CU", cuHU);
 
 		final I_M_HU tuHU = handlingUnitsBL.getTransportUnitHU(cuHU);
 		final I_M_HU luHU = tuHU != null ? handlingUnitsBL.getLoadingUnitHU(tuHU) : null;
@@ -989,6 +988,12 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 	}
 
 	@Override
+	public boolean hasQtyPickedForVHU(@NonNull final ShipmentScheduleId shipmentScheduleId, @NonNull final HuId vhuId)
+	{
+		return huShipmentScheduleDAO.existsActiveQtyPickedForVHU(shipmentScheduleId, vhuId);
+	}
+
+	@Override
 	public void reduceQtyPickedForPickToTU(
 			@NonNull final ShipmentScheduleId shipmentScheduleId,
 			@NonNull final HuId pickToTuId,
@@ -999,8 +1004,7 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 			return;
 		}
 
-		final List<I_M_ShipmentSchedule_QtyPicked> qtyPickedRecords = huShipmentScheduleDAO.retrieveSchedsQtyPickedForTU(
-				shipmentScheduleId.getRepoId(), pickToTuId.getRepoId(), ITrx.TRXNAME_ThreadInherited);
+		final List<I_M_ShipmentSchedule_QtyPicked> qtyPickedRecords = huShipmentScheduleDAO.retrieveSchedsQtyPickedForTUWithoutVHU(shipmentScheduleId, pickToTuId);
 		if (qtyPickedRecords.isEmpty())
 		{
 			return;
@@ -1059,7 +1063,11 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 		// also reset the HU's partner and location, unless another schedule (or this one's partial
 		// remainder) still holds an active picked row on it. A bare TU can be shared across schedules,
 		// so we must not strip the consignee while another line still holds picked qty on it.
-		resetConsigneeIfNoActivePickedRows(tuHU);
+		// A TU on a LU keeps the consignee of its LU.
+		if (handlingUnitsBL.isTopLevel(tuHU))
+		{
+			resetConsigneeIfNoActivePickedRows(tuHU);
+		}
 	}
 
 	/**

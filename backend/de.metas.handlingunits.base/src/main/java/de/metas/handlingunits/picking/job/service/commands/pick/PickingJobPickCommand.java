@@ -916,12 +916,13 @@ public class PickingJobPickCommand
 				{
 					// Decouple the two recordings for a CU-into-TU pick (the TU now carries leaf CU parts):
 					// - Shipment schedule (M_ShipmentSchedule_QtyPicked): for a CU-into-BARE-TU pick (no LU)
-					//   record the destination TU (VHU_ID stays NULL; expanded into per-VHU COO candidates at
-					//   shipment time), NOT the leaf CU (which would materialise a spurious VHU and change
-					//   downstream shipment/reversal/DESADV handling). An LU pick keeps recording the leaf CU.
+					//   and for the first CU of a new TU on a LU record the destination TU (VHU_ID stays NULL;
+					//   expanded into per-VHU COO candidates at shipment time), NOT the leaf CU (which would
+					//   materialise a spurious VHU and change downstream shipment/reversal/DESADV handling).
+					//   A pick into an existing TU on a LU records the leaf CU.
 					// - Picking-job step: ALWAYS record the leaf CU(s), so a later unpick-to-floor can extract
 					//   and re-activate them.
-					final boolean recordTUOnShipmentSchedule = packedHUs.getLURecords().isEmpty();
+					final boolean recordTUOnShipmentSchedule = packedHUs.getLURecords().isEmpty() || !packToInfo.getTu().isExistingTU();
 
 					final ImmutableList<TUPart> cus = tu.getCUsNotEmpty();
 					final List<Quantity> catchWeights = getCatchWeight() != null ? getCatchWeight().spreadEqually(cus.size()) : null;

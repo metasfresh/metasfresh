@@ -7,6 +7,7 @@ import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.shipmentschedule.api.AddQtyPickedRequest;
 import de.metas.handlingunits.shipmentschedule.api.IHUShipmentScheduleBL;
+import de.metas.handlingunits.shipmentschedule.api.impl.ShipmentScheduleHUTrxListener;
 import de.metas.inout.ShipmentScheduleId;
 import com.google.common.collect.ImmutableSet;
 import de.metas.inoutcandidate.CarrierServiceId;
@@ -28,6 +29,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
+import org.adempiere.util.lang.IAutoCloseable;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
 import org.springframework.stereotype.Service;
@@ -146,6 +148,19 @@ public class PickingJobShipmentScheduleService
 	public void deleteByTopLevelHUsAndShipmentScheduleId(@NonNull final Collection<I_M_HU> topLevelHUs, @NonNull final ShipmentScheduleId shipmentScheduleId)
 	{
 		huShipmentScheduleBL.deleteByTopLevelHUsAndShipmentScheduleId(topLevelHUs, shipmentScheduleId);
+	}
+
+	/**
+	 * While enabled, taking a CU out of its TU clears TU and LU in the CU's schedule-side row (by default only the LU is updated).
+	 */
+	public IAutoCloseable temporaryEnableUpdateAllocationLUAndTUForCU()
+	{
+		return ShipmentScheduleHUTrxListener.temporaryEnableUpdateAllocationLUAndTUForCU();
+	}
+
+	public boolean hasQtyPickedForVHU(@NonNull final ShipmentScheduleId shipmentScheduleId, @NonNull final HuId vhuId)
+	{
+		return huShipmentScheduleBL.hasQtyPickedForVHU(shipmentScheduleId, vhuId);
 	}
 
 	/**
