@@ -154,6 +154,8 @@ public class PickingJobPickCommand
 	@Nullable private final QtyTU qtyToPickTUs;
 	@Nullable private final QtyRejectedWithReason qtyRejectedCUs;
 	private final boolean isPickWholeTU;
+	/** Cap for the quantity booked for a single whole TU; {@code null} if the picking profile does not cap it. */
+	@Nullable private final Quantity maxQtyOfSingleTU;
 	private final boolean checkIfAlreadyPacked;
 	private final boolean createInventoryForMissingQty;
 	private final boolean isCloseTarget;
@@ -272,6 +274,9 @@ public class PickingJobPickCommand
 			this.qtyToPickTUs = QtyTU.ofBigDecimal(qtyToPickBD);
 
 			this.qtyToPickCUs = computeQtyToPickCUs(pickingJobOptions, line, qtyToPickTUs);
+			this.maxQtyOfSingleTU = pickingJobOptions.isConsiderSalesOrderCapacity()
+					? (line.getQtyRemainingToPick().isPositive() ? line.getQtyRemainingToPick() : this.qtyToPickCUs)
+					: null;
 
 			if (qtyRejectedReasonCode != null)
 			{
@@ -297,6 +302,7 @@ public class PickingJobPickCommand
 			}
 			this.qtyToPickCUs = Quantity.of(cuQtyEntryPolicy.getQtyToPickCUs(qtyToPickBD), uom);
 			this.qtyToPickTUs = null;
+			this.maxQtyOfSingleTU = null;
 
 			if (qtyRejectedReasonCode != null)
 			{
@@ -916,6 +922,7 @@ public class PickingJobPickCommand
 		trxManager.assertThreadInheritedTrxExists();
 
 		final LUTUResult packedHUs;
+		final boolean isWholeTUsTaken; // false if loose CUs were packed into new TUs
 		if (pickingUnit.isTU())
 		{
 			final QtyTU qtyToPickTUs = Check.assumeNotNull(this.qtyToPickTUs, "qtyToPickTUs is set");
@@ -926,10 +933,12 @@ public class PickingJobPickCommand
 			{
 				// Whole-TU pick (picked unit is the TU): pack CUs into full TUs and record the TUs, not leaf CUs.
 				packedHUs = pickCUsAndPackTo(productId, pickFromHU.getId(), packToInfo, /*recordLeafCUsAsTUParts*/false);
+				isWholeTUsTaken = false;
 			}
 			else
 			{
 				packedHUs = pickWholeTUs(productId, pickFromHURecord, qtyToPickTUs);
+				isWholeTUsTaken = true;
 			}
 		}
 		else
@@ -940,12 +949,14 @@ public class PickingJobPickCommand
 			{
 				final I_M_HU pickFromHURecord = huService.getById(pickFromHU.getId());
 				packedHUs = pickWholeTUs(productId, pickFromHURecord, QtyTU.ONE);
+				isWholeTUsTaken = true;
 			}
 			else
 			{
 				// CU pick into a TU pick target (picked unit is the CU): record the leaf CU as a CU part so a
 				// later unpick-to-floor can extract & re-activate it.
 				packedHUs = pickCUsAndPackTo(productId, pickFromHU.getId(), packToInfo, /*recordLeafCUsAsTUParts*/true);
+				isWholeTUsTaken = false;
 			}
 		}
 
@@ -976,7 +987,7 @@ public class PickingJobPickCommand
 		else if (packedHUs.isSingleFullTU())
 		{
 			final TU tu = packedHUs.getSingleTU();
-			final Quantity qtyPicked = isPickWholeTU ? getStorageQty(tu, productId) : qtyToPickCUs;
+			final Quantity qtyPicked = computeQtyPickedOfSingleTU(tu, productId, isWholeTUsTaken);
 			addShipmentScheduleQtyPicked(tu, qtyPicked);
 
 			return ImmutableList.of(toSinglePickingJobStepPickedToHU(tu, qtyPicked, getCatchWeight(), pickFrom));
@@ -1042,6 +1053,21 @@ public class PickingJobPickCommand
 
 			return result.build();
 		}
+	}
+
+	private Quantity computeQtyPickedOfSingleTU(@NonNull final TU tu, @NonNull final ProductId productId, final boolean isWholeTUsTaken)
+	{
+		if (isPickWholeTU)
+		{
+			return getStorageQty(tu, productId);
+		}
+		if (!isWholeTUsTaken)
+		{
+			return qtyToPickCUs;
+		}
+
+		final Quantity qtyInTU = getStorageQtyNotZero(tu, productId, qtyToPickCUs.getUOM());
+		return maxQtyOfSingleTU != null ? qtyInTU.min(maxQtyOfSingleTU) : qtyInTU;
 	}
 
 	private void addShipmentScheduleQtyPicked(@NonNull final TU tu, @NonNull final Quantity qtyPicked)
@@ -1223,6 +1249,7 @@ public class PickingJobPickCommand
 					.targetLU(targetLU)
 					.expectedProductId(productId) // the pick-from LU only has to contain the picked product; never move TUs of other products
 					.newLUProductId(productId) // picked product: lets a new LU use its product-specific LU->TU packing item
+					.isPartFilledTUsLast(true)
 					.build());
 			InterfaceWrapperHelper.setThreadInheritedTrxName(result.getAllTURecords()); // workaround because the returned HUs have trxName=null
 		}
@@ -1418,6 +1445,19 @@ public class PickingJobPickCommand
 				.id(huId)
 				.qrCode(huService.getQRCodeByHuId(huId))
 				.build();
+	}
+
+	/**
+	 * @return quantity of the product in the TU, in the given UOM; fails if the TU does not hold the product
+	 */
+	private Quantity getStorageQtyNotZero(@NonNull final TU tu, @NonNull final ProductId productId, @NonNull final I_C_UOM uom)
+	{
+		final Quantity qty = HUContextHolder.getCurrent().getHUStorageFactory().getStorage(tu.toHU()).getQuantity(productId, uom);
+		if (qty.signum() <= 0)
+		{
+			throw new AdempiereException(NO_QTY_ERROR_MSG, tu, productId);
+		}
+		return qty;
 	}
 
 	public Quantity getStorageQty(@NonNull final TU tu, @NonNull final ProductId productId)

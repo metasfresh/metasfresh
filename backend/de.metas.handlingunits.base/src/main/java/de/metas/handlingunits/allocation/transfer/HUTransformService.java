@@ -23,8 +23,10 @@
 package de.metas.handlingunits.allocation.transfer;
 
 import com.google.common.base.Preconditions;
+import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ListMultimap;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.common.util.CoalesceUtil;
@@ -117,6 +119,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -1094,6 +1097,13 @@ public class HUTransformService
 		@Nullable ProductId expectedProductId;
 		/** product moved onto the new LU(s); only relevant if {@link #targetLU} is a new LU. See {@link #tuToNewLU(I_M_HU, QtyTU, HuPackingInstructionsId, ProductId)} */
 		@Nullable ProductId newLUProductId;
+
+		/**
+		 * If {@code true}, a TU is only taken after the fuller ones of the same product and packing instructions. An overfull TU goes first.
+		 * By default the LU's own order applies (separate TUs before aggregated ones), which callers that take single pieces need
+		 * to not split an aggregated TU without need.
+		 */
+		boolean isPartFilledTUsLast;
 	}
 
 	/**
@@ -1132,7 +1142,8 @@ public class HUTransformService
 		}
 
 		// if keepSourceLuAsParent==true, then includedHUs probably contains TUs we already extracted; that's why we need alreadyExtractedTUIds.
-		for (final TU tu : sourceLU.getTus())
+		final List<TU> sourceTUs = request.isPartFilledTUsLast() ? sortPartFilledTUsLast(sourceLU.getTus().toList()) : sourceLU.getTus().toList();
+		for (final TU tu : sourceTUs)
 		{
 			if (qtyTUsRemaining.isZero())
 			{
@@ -1142,7 +1153,7 @@ public class HUTransformService
 			{
 				continue;
 			}
-			if (expectedProductId != null && !huContext.getHUStorageFactory().isSingleProductStorageMatching(tu.toHU(), expectedProductId))
+			if (expectedProductId != null && !isSingleProductMatching(tu.toHU(), expectedProductId))
 			{
 				continue;
 			}
@@ -1255,6 +1266,78 @@ public class HUTransformService
 		return new TUsToNewLUsResult(result.mergeWith(resultOnNewLUs), newLUs.get(newLUs.size() - 1));
 	}
 
+	/**
+	 * Sorts the TUs of the same product and packing instructions by their content, fullest first. Equally full TUs keep their order.
+	 * An overfull TU therefore goes first.
+	 * <p>
+	 * TUs only change places within their group, so a LU with several products or kinds of TUs still gives them in the same order.
+	 */
+	private List<TU> sortPartFilledTUsLast(@NonNull final List<TU> tus)
+	{
+		final HashMap<HuId, Quantity> qtyCUsPerTU = new HashMap<>();
+		final ListMultimap<ProductAndPackingInstructions, Integer> positionsByGroup = ArrayListMultimap.create();
+		for (int position = 0; position < tus.size(); position++)
+		{
+			final TU tu = tus.get(position);
+			final IHUProductStorage productStorage = tu.isTransportUnitOrAggregate() ? getSingleProductStorageOrNull(tu.toHU()) : null;
+			if (productStorage != null)
+			{
+				qtyCUsPerTU.put(tu.getId(), computeQtyCUsPerTU(tu, productStorage));
+				positionsByGroup.put(
+						ProductAndPackingInstructions.of(productStorage.getProductId(), handlingUnitsBL.getEffectivePackingInstructionsId(tu.toHU())),
+						position);
+			}
+		}
+
+		final Comparator<TU> fullestFirst = Comparator.comparing((TU tu) -> qtyCUsPerTU.get(tu.getId())).reversed();
+
+		final ArrayList<TU> result = new ArrayList<>(tus);
+		for (final ProductAndPackingInstructions group : positionsByGroup.keySet())
+		{
+			final List<Integer> positions = positionsByGroup.get(group);
+			final List<TU> sortedTUs = positions.stream().map(tus::get).sorted(fullestFirst).collect(ImmutableList.toImmutableList());
+			for (int i = 0; i < positions.size(); i++)
+			{
+				result.set(positions.get(i), sortedTUs.get(i));
+			}
+		}
+		return result;
+	}
+
+	@Value(staticConstructor = "of")
+	private static class ProductAndPackingInstructions
+	{
+		@NonNull ProductId productId;
+		@NonNull HuPackingInstructionsId packingInstructionsId;
+	}
+
+	private static Quantity computeQtyCUsPerTU(@NonNull final TU tu, @NonNull final IHUProductStorage productStorage)
+	{
+		// more digits than the UOM has, because the TUs of an aggregated TU may hold an uneven quantity on average
+		return productStorage.getQtyInStockingUOM().divide(tu.getQtyTU().toBigDecimal(), 12, RoundingMode.HALF_UP);
+	}
+
+	/**
+	 * A product that was completely taken out leaves a storage with quantity zero; such storages only count if the HU holds nothing else.
+	 */
+	@Nullable
+	private IHUProductStorage getSingleProductStorageOrNull(@NonNull final I_M_HU hu)
+	{
+		final List<IHUProductStorage> productStorages = huContext.getHUStorageFactory().getStorage(hu).getProductStorages();
+		final List<IHUProductStorage> notEmptyStorages = productStorages.stream()
+				.filter(productStorage -> !productStorage.isEmpty())
+				.collect(ImmutableList.toImmutableList());
+
+		final List<IHUProductStorage> relevantStorages = notEmptyStorages.isEmpty() ? productStorages : notEmptyStorages;
+		return relevantStorages.size() == 1 ? relevantStorages.get(0) : null;
+	}
+
+	private boolean isSingleProductMatching(@NonNull final I_M_HU hu, @NonNull final ProductId expectedProductId)
+	{
+		final IHUProductStorage productStorage = getSingleProductStorageOrNull(hu);
+		return productStorage != null && ProductId.equals(productStorage.getProductId(), expectedProductId);
+	}
+
 	private boolean isSourceLUMatching_TargetLU(
 			@NonNull final LU sourceLU,
 			@NonNull final TargetLU targetLU)
@@ -1277,7 +1360,7 @@ public class HUTransformService
 			@NonNull final LU sourceLU,
 			@Nullable final ProductId expectedProductId)
 	{
-		return expectedProductId == null || huContext.getHUStorageFactory().isSingleProductStorageMatching(sourceLU.toHU(), expectedProductId);
+		return expectedProductId == null || isSingleProductMatching(sourceLU.toHU(), expectedProductId);
 	}
 
 	private LU retrieveLUWithTUs(@NonNull final I_M_HU luHU)

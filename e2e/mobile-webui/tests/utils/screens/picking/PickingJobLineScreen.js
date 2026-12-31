@@ -39,7 +39,8 @@ export const PickingJobLineScreen = {
 
     /** "Schließen" / "Close" */
     clickCloseButton: async () => await test.step(`${NAME} - Click Close button`, async () => {
-        await page.getByTestId('closeText-button').tap();
+        await page.getByTestId('closeText-button').tap({ timeout: SLOW_ACTION_TIMEOUT });
+        await PickingJobScreen.waitForScreen(); // closing the line takes the worker back to the job screen
     }),
 
     /** "Wieder öffnen" / "Re-open" */

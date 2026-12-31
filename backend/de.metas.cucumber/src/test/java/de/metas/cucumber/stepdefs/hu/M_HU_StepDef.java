@@ -251,7 +251,8 @@ public class M_HU_StepDef
 			final I_M_HU currentHU = getSingleIncludedHU(parentHUId);
 			huTable.putOrReplace(huIdentifier, currentHU);
 		}
-		final I_M_HU hu = huTable.get(huIdentifier);
+		// Load it again, because the one from the table still has the parent item (e.g. the number of TUs) which it had when it was first used
+		final I_M_HU hu = handlingUnitsBL.getById(huTable.getId(huIdentifier));
 		SharedTestContext.put("hu", hu);
 
 		//
