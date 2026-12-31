@@ -640,6 +640,16 @@ public class BPartnerImportTableSqlUpdater
 				+ I_I_BPartner.COLUMNNAME_C_Country_ID
 				+ "=l."
 				+ I_C_Location.COLUMNNAME_C_Country_ID
+				// The C_BPartner_Location ExternalId identifies the location. Several C_BPartner_Locations may have C_Locations with the same
+				// address fields (e.g. a ship-to equal to the main address), so matching on them only takes a location without ExternalId
+				// or with the row's ExternalId.
+				+ " AND (NULLIF(TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + "), '') IS NULL"
+				+ " OR NULLIF(TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + "), '') IS NULL"
+				+ " OR TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + ") = TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + "))"
+				// several locations can match on the address fields: prefer the row's own ExternalId, then the oldest location
+				+ " ORDER BY (TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + ") = TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + ")) DESC NULLS LAST,"
+				+ " bpl." + I_C_BPartner_Location.COLUMNNAME_C_BPartner_Location_ID
+				+ " LIMIT 1"
 				+ ") "
 				+ "WHERE "
 				+ I_I_BPartner.COLUMNNAME_C_BPartner_ID
