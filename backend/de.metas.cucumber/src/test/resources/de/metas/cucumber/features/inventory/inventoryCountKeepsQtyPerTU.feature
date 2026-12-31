@@ -221,6 +221,18 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
     And validate M_HUs:
       | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
       | lu          | tuGroup | TU         | product      | 250 PCE | 25     | Y           |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | Value |
+      | lu,tuGroup | Lot-Nummer           | L1    |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | ValueDate  |
+      | lu,tuGroup | HU_BestBeforeDate    | 2027-06-30 |
+    # tare: 250 x 0.015 kg + 25 boxes x 0.5 kg + 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 150.000     |
+      | lu      | WeightTare           | 36.250      |
+      | lu      | WeightGross          | 186.250     |
 
 # ##############################################################################################################################
 # ##############################################################################################################################
@@ -270,3 +282,15 @@ Feature: A count keeps the quantity per TU and changes the number of TUs
     And validate M_HUs:
       | M_HU_Parent | M_HU_ID | M_HU_PI_ID | M_Product_ID | Qty     | QtyTUs | IsAggregate |
       | lu          | tuGroup | TU         | product      | 250 PCE | 25     | Y           |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | Value |
+      | lu,tuGroup | Lot-Nummer           | L1    |
+    And M_HU_Attribute is validated
+      | M_HU_ID    | M_Attribute_ID.Value | ValueDate  |
+      | lu,tuGroup | HU_BestBeforeDate    | 2027-06-30 |
+    # tare: 250 x 0.015 kg + 25 boxes x 0.5 kg + 20 kg
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightNet            | 150.000     |
+      | lu      | WeightTare           | 36.250      |
+      | lu      | WeightGross          | 186.250     |
