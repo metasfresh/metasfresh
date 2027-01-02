@@ -389,8 +389,10 @@ Feature: Switch to Moving Average Invoice
     #
     # The recompute driver deliberately has no product parameter: it recomputes EVERY product of the
     # accounting schema. So this scenario is separated from what other scenarios leave behind in the shared
-    # test database by ACCOUNTING DATE - it books its post-switch stock counts into 2027 and recomputes from
-    # 2027 onwards - and every assertion below names the documents it expects rather than counting rows.
+    # test database by ACCOUNTING DATE - it books its post-switch stock counts into 2028 and recomputes from
+    # 2028 onwards - and every assertion below names the documents it expects rather than counting rows.
+    # That year must lie in the future: once other scenarios book into it too, their products end up in this
+    # recompute's range and break it. Before 2028 begins, move the dates on to a year whose periods exist.
     #
     # Whatever an earlier scenario left in the repost queue is let through first, so this run starts from a
     # queue the accounting server has caught up with.
@@ -418,16 +420,16 @@ Feature: Switch to Moving Average Invoice
       | invPreCutProduct3 | invPreCutProduct3_l1 | 2025-12-15   | warehouseStd   | product3     | 0       | 10       | PCE          |
     #
     # One post-cut-off stock count per product, each on its own accounting date. Posting explodes into EVERY
-    # active material cost element, so MovingAverageInvoice already carries 2027 cost details before the
+    # active material cost element, so MovingAverageInvoice already carries 2028 cost details before the
     # switch - built without an opening balance, i.e. from zero. Purging exactly those is the driver's first job.
     # The dates deliberately run opposite to the product order: the driver batches products by M_Product_ID
     # but must release documents by accounting date, so the two orders have to disagree to prove anything.
     #
     When metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
-      | invProduct1    | invProduct1_l1     | 2027-03-01   | warehouseStd   | product1     | 10      | 20       | PCE          |
-      | invProduct2    | invProduct2_l1     | 2027-02-01   | warehouseStd   | product2     | 10      | 20       | PCE          |
-      | invProduct3    | invProduct3_l1     | 2027-01-15   | warehouseStd   | product3     | 10      | 20       | PCE          |
+      | invProduct1    | invProduct1_l1     | 2028-03-01   | warehouseStd   | product1     | 10      | 20       | PCE          |
+      | invProduct2    | invProduct2_l1     | 2028-02-01   | warehouseStd   | product2     | 10      | 20       | PCE          |
+      | invProduct3    | invProduct3_l1     | 2028-01-15   | warehouseStd   | product3     | 10      | 20       | PCE          |
     #
     # Switch to MovingAverageInvoice, back-dated to the 31.12.2025 cut-off: one opening anchor per product,
     # dated at the cut-off and therefore far outside the recompute's range.
@@ -449,7 +451,7 @@ Feature: Switch to Moving Average Invoice
     #
     When the cost recompute driver run dies while staging document invProduct3:
       | C_AcctSchema_ID | M_CostElement_ID | StartDateAcct | ProductsPerCommit | Resume |
-      | acctSchema      | AveragePO        | 2027-01-01    | 1                 | N      |
+      | acctSchema      | AveragePO        | 2028-01-01    | 1                 | N      |
     Then the cost recompute run left these documents:
       | Record_ID   | IsStaged | IsReleased |
       | invProduct1 | Y        | N          |
@@ -462,7 +464,7 @@ Feature: Switch to Moving Average Invoice
     #
     When the cost recompute driver runs:
       | C_AcctSchema_ID | M_CostElement_ID | StartDateAcct | ProductsPerCommit | Resume |
-      | acctSchema      | AveragePO        | 2027-01-01    | 1                 | Y      |
+      | acctSchema      | AveragePO        | 2028-01-01    | 1                 | Y      |
     Then the cost recompute run finished 1 more batch than the run before it
     And the cost recompute run left these documents:
       | Record_ID   | IsStaged | IsReleased |
@@ -516,10 +518,10 @@ Feature: Switch to Moving Average Invoice
     #
     # Same isolation technique as the batched-recompute scenario above: the driver recomputes EVERY product
     # of the accounting schema, so this scenario is separated from the shared test database by ACCOUNTING
-    # DATE - it books its post-switch stock counts into the SECOND HALF of 2027 and recomputes from
-    # 01.06.2027 onwards, which is disjoint from the 01.2027-03.2027 slice the scenario above uses - and
+    # DATE - it books its post-switch stock counts into the SECOND HALF of 2028 and recomputes from
+    # 01.06.2028 onwards, which is disjoint from the 01.2028-03.2028 slice the scenario above uses - and
     # names the documents it expects instead of counting rows.
-    # The range stays inside 2027 on purpose: the test database's fiscal calendar ends with 2027, so a
+    # The range stays inside 2028 on purpose: the test database's fiscal calendar ends with 2028, so a
     # later year has no C_Period at all and completing a document there fails with @PeriodClosed@.
     #
     Given after not more than 60s, the repost queue is drained
@@ -539,13 +541,13 @@ Feature: Switch to Moving Average Invoice
       | invPreCutFirst  | invPreCutFirst_l1  | 2025-12-15   | warehouseStd   | resumeFirst  | 0       | 10       | PCE          |
       | invPreCutSecond | invPreCutSecond_l1 | 2025-12-15   | warehouseStd   | resumeSecond | 0       | 10       | PCE          |
     #
-    # One post-cut-off stock count per product, both inside the recompute's second-half-of-2027 range:
+    # One post-cut-off stock count per product, both inside the recompute's second-half-of-2028 range:
     # exactly the two commit-batches the crashed run below is cut into.
     #
     When metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
-      | invFirst       | invFirst_l1        | 2027-08-01   | warehouseStd   | resumeFirst  | 10      | 20       | PCE          |
-      | invSecond      | invSecond_l1       | 2027-07-01   | warehouseStd   | resumeSecond | 10      | 20       | PCE          |
+      | invFirst       | invFirst_l1        | 2028-08-01   | warehouseStd   | resumeFirst  | 10      | 20       | PCE          |
+      | invSecond      | invSecond_l1       | 2028-07-01   | warehouseStd   | resumeSecond | 10      | 20       | PCE          |
     #
     # Switch to MovingAverageInvoice, back-dated to the 31.12.2025 cut-off - far outside the recompute range.
     #
@@ -564,7 +566,7 @@ Feature: Switch to Moving Average Invoice
     #
     When the cost recompute driver run dies while staging document invSecond:
       | C_AcctSchema_ID | M_CostElement_ID | StartDateAcct | ProductsPerCommit | Resume |
-      | acctSchema      | AveragePO        | 2027-06-01    | 1                 | N      |
+      | acctSchema      | AveragePO        | 2028-06-01    | 1                 | N      |
     Then the cost recompute run left these documents:
       | Record_ID | IsStaged | IsReleased |
       | invFirst  | Y        | N          |
@@ -579,7 +581,7 @@ Feature: Switch to Moving Average Invoice
     #
     When the cost recompute driver run is refused because the recorded run used a different products-per-commit:
       | C_AcctSchema_ID | M_CostElement_ID | StartDateAcct | ProductsPerCommit | Resume | RecordedProductsPerCommit |
-      | acctSchema      | AveragePO        | 2027-06-01    | 2                 | Y      | 1                         |
+      | acctSchema      | AveragePO        | 2028-06-01    | 2                 | Y      | 1                         |
     #
     # A refused resume changes nothing: it finished no further batch, released nothing to the repost queue,
     # and left the crashed run's parked document exactly where it was - so resuming correctly is still possible.
@@ -595,12 +597,12 @@ Feature: Switch to Moving Average Invoice
     #
     # Same isolation technique as the two batched-recompute scenarios above: the driver recomputes EVERY
     # product of the accounting schema, so this scenario is separated from the shared test database by
-    # ACCOUNTING DATE - it books its post-switch stock counts into the LAST QUARTER of 2027 and recomputes
-    # from 01.09.2027 onwards, disjoint from the 01.2027-03.2027 slice of the resume-after-a-crash scenario
-    # and from the 07.2027-08.2027 slice of the regrouping-resume scenario.
+    # ACCOUNTING DATE - it books its post-switch stock counts into the LAST QUARTER of 2028 and recomputes
+    # from 01.09.2028 onwards, disjoint from the 01.2028-03.2028 slice of the resume-after-a-crash scenario
+    # and from the 07.2028-08.2028 slice of the regrouping-resume scenario.
     # Its slice is the LATEST of the three on purpose: a run's range is open-ended - every document at or
     # after the start date takes part - so a scenario may only book into dates no EARLIER scenario's range
-    # already reaches into. The range still stays inside 2027, because the test database's fiscal calendar
+    # already reaches into. The range still stays inside 2028, because the test database's fiscal calendar
     # ends with it.
     #
     Given after not more than 60s, the repost queue is drained
@@ -635,8 +637,8 @@ Feature: Switch to Moving Average Invoice
     #
     When metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID      | QtyBook | QtyCount | UOM.X12DE355 |
-      | invDone        | invDone_l1         | 2027-10-01   | warehouseStd   | doneBatchProduct  | 10      | 20       | PCE          |
-      | invCrash       | invCrash_l1        | 2027-11-01   | warehouseStd   | crashBatchProduct | 10      | 20       | PCE          |
+      | invDone        | invDone_l1         | 2028-10-01   | warehouseStd   | doneBatchProduct  | 10      | 20       | PCE          |
+      | invCrash       | invCrash_l1        | 2028-11-01   | warehouseStd   | crashBatchProduct | 10      | 20       | PCE          |
     #
     # Switch to MovingAverageInvoice, back-dated to the 31.12.2025 cut-off - far outside the recompute range.
     #
@@ -656,7 +658,7 @@ Feature: Switch to Moving Average Invoice
     #
     When the cost recompute driver run dies while staging document invCrash:
       | C_AcctSchema_ID | M_CostElement_ID | StartDateAcct | ProductsPerCommit | Resume |
-      | acctSchema      | AveragePO        | 2027-09-01    | 1                 | N      |
+      | acctSchema      | AveragePO        | 2028-09-01    | 1                 | N      |
     Then the cost recompute run left these documents:
       | Record_ID | IsStaged | IsReleased |
       | invDone   | Y        | N          |
@@ -669,7 +671,7 @@ Feature: Switch to Moving Average Invoice
     #
     When metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
-      | invLate        | invLate_l1         | 2027-12-01   | warehouseStd   | lateJoiner   | 10      | 20       | PCE          |
+      | invLate        | invLate_l1         | 2028-12-01   | warehouseStd   | lateJoiner   | 10      | 20       | PCE          |
     #
     # Wait for it to be posted: what the refusal below must leave alone only exists once it is.
     #
@@ -693,7 +695,7 @@ Feature: Switch to Moving Average Invoice
     #
     When the cost recompute driver run is refused because the product population changed:
       | C_AcctSchema_ID | M_CostElement_ID | StartDateAcct | ProductsPerCommit | Resume | RecordedProduct  | CurrentProduct |
-      | acctSchema      | AveragePO        | 2027-09-01    | 1                 | Y      | doneBatchProduct | lateJoiner     |
+      | acctSchema      | AveragePO        | 2028-09-01    | 1                 | Y      | doneBatchProduct | lateJoiner     |
     #
     # A refused resume changes NOTHING: it finished no further batch, released nothing to the repost queue,
     # and left the crashed run's parked document exactly where it was.
@@ -732,8 +734,8 @@ Feature: Switch to Moving Average Invoice
     #
     # Same isolation technique as the batched-recompute scenarios above: this driver also has no product
     # parameter, so the scenario is separated from the shared test database by ACCOUNTING DATE - it books its
-    # stock counts into the LAST THREE WEEKS of 2027 and reposts from 10.12.2027 onwards, later than every
-    # range the scenarios above reach into. It stays inside 2027, whose end is also the end of the test
+    # stock counts into the LAST THREE WEEKS of 2028 and reposts from 10.12.2028 onwards, later than every
+    # range the scenarios above reach into. It stays inside 2028, whose end is also the end of the test
     # database's fiscal calendar.
     #
     Given after not more than 60s, the repost queue is drained
@@ -769,9 +771,9 @@ Feature: Switch to Moving Average Invoice
     #
     When metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
-      | invRepost1     | invRepost1_l1      | 2027-12-28   | warehouseStd   | repostFirst  | 10      | 20       | PCE          |
-      | invRepost2     | invRepost2_l1      | 2027-12-20   | warehouseStd   | repostSecond | 10      | 20       | PCE          |
-      | invRepost3     | invRepost3_l1      | 2027-12-12   | warehouseStd   | repostThird  | 10      | 20       | PCE          |
+      | invRepost1     | invRepost1_l1      | 2028-12-28   | warehouseStd   | repostFirst  | 10      | 20       | PCE          |
+      | invRepost2     | invRepost2_l1      | 2028-12-20   | warehouseStd   | repostSecond | 10      | 20       | PCE          |
+      | invRepost3     | invRepost3_l1      | 2028-12-12   | warehouseStd   | repostThird  | 10      | 20       | PCE          |
     #
     # Wait until they are posted. Their cost details are what the repost has to REUSE - so they must exist
     # before it runs, and the very same rows must still be there afterwards.
@@ -796,7 +798,7 @@ Feature: Switch to Moving Average Invoice
     #
     When the accounting repost driver runs:
       | C_AcctSchema_ID | StartDateAcct |
-      | acctSchema      | 2027-12-10    |
+      | acctSchema      | 2028-12-10    |
     Then the accounting repost run left these documents:
       | Record_ID        | IsStaged | IsReleased |
       | invRepost3       | N        | Y          |
