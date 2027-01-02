@@ -70,9 +70,11 @@ Feature: Copying a sales order does not copy the contract's compensation group
     And metasfresh contains C_Flatrate_Conditions:
       | Identifier     | Name            | Type_Conditions   | OPT.C_Flatrate_Transition_ID.Identifier | OPT.C_CompensationGroup_ContractSettings_ID.Identifier |
       | mainConditions | Main conditions | CompensationGroup | zeroDurTrans                            | mainSettings                                           |
+    # The order recreated on voiding is dated today, so the contract has to run beyond the day the test runs on.
+    # 2028 is the last year with periods.
     And metasfresh contains C_Flatrate_Terms:
       | Identifier | C_Flatrate_Conditions_ID.Identifier | Bill_BPartner_ID.Identifier | StartDate  | EndDate    | OPT.DocStatus | OPT.Processed |
-      | mainTerm   | mainConditions                      | headOfficeBP                | 2026-06-15 | 2026-12-31 | DR            | false         |
+      | mainTerm   | mainConditions                      | headOfficeBP                | 2026-06-15 | 2028-12-31 | DR            | false         |
     And the C_Flatrate_Term identified by mainTerm is completed
 
 
