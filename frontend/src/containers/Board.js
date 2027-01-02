@@ -6,8 +6,7 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { connect } from 'react-redux';
 
 import { getData, deleteRequest, patchRequest } from '../api';
-import { addCard } from '../actions/BoardActions';
-import { getRequest } from '../actions/GenericActions';
+import { addCard, getCards } from '../actions/BoardActions';
 import { connectWS, disconnectWS } from '../utils/websockets';
 
 import BlankPage from '../components/BlankPage';
@@ -53,14 +52,9 @@ class Board extends Component {
     const { laneId, cardIds } = event;
     const laneIndex = board.lanes.findIndex((lane) => lane.laneId === laneId);
 
-    const prom = Promise.all(
-      cardIds.map((id) => getRequest('board', board.boardId, 'card', id))
+    getCards(board.boardId, cardIds).then((cards) =>
+      this.addCards(laneIndex, cards)
     );
-
-    prom.then((res) => {
-      const cards = res.map((item) => item.data);
-      this.addCards(laneIndex, cards);
-    });
 
     // refresh the view once the ws event is received
     this.sideNav && this.sideNav.instanceRef.refreshView(board.boardId);
