@@ -37,10 +37,10 @@ jest.mock('../../../../reducers/wfProcesses', () => ({
   isAnonymousPickHUsOnTheFly: () => true,
 }));
 jest.mock('../../../../utils/picking', () => ({
+  ...jest.requireActual('../../../../utils/picking'),
   getCurrentPickFromHUQRCode: () => mockPickFromHUQRCode,
   getQtyPickedOrRejectedTotalForLine: () => 0,
   getQtyToPickForLine: () => 10,
-  getQtyToPickRemainingForLine: () => 10,
   isAllowPickingAnyHUForLine: () => true,
 }));
 

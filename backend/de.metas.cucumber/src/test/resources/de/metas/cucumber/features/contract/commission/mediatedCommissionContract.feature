@@ -12,7 +12,6 @@ Feature: Mediated commission
     And metasfresh has current date and time
     And set sys config boolean value true for sys config SKIP_WP_PROCESSOR_FOR_AUTOMATION
 
-  @ignore # https://github.com/metasfresh/metasfresh/issues/19699
   @from:cucumber
 @allure.label.epic:E0900_Commission
 @allure.label.feature:F09000
@@ -39,7 +38,7 @@ Feature: Mediated commission
       | pp_1       | plv_pl_so                         | commission_product      | 1.0      | PTS               | Normal                        |
       | pp_4       | plv_pl_po                         | transaction_product     | 20.0     | PCE               | Normal                        |
     And metasfresh contains C_BPartners:
-      | Identifier      | OPT.C_BPartner_Location_ID.Identifier | Name            | M_PricingSystem_ID.Identifier | OPT.IsVendor | OPT.IsCustomer | OPT.IsSalesRep | PO_PaymentTerm_ID.Value | OPT.CompanyName     | OPT.GLN       |
+      | Identifier      | OPT.C_BPartner_Location_ID.Identifier | Name            | M_PricingSystem_ID.Identifier | OPT.IsVendor | OPT.IsCustomer | OPT.IsSalesRep | C_PaymentTerm_ID.Value  | OPT.CompanyName     | OPT.GLN       |
       | mediated_vendor | mediated_vendor_location              | mediated_vendor | psv_1                         | Y            | Y              | Y              | 10 Tage 1 %             | mediated_vendor cmp | 1234567891236 |
     And metasfresh contains C_MediatedCommissionSettings:
       | C_MediatedCommissionSettings_ID.Identifier | Name       | Commission_Product_ID.Identifier | PointsPrecision |

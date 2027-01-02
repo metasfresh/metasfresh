@@ -133,6 +133,8 @@ public interface IHandlingUnitsBL extends ISingletonService
 
 	void save(@NonNull I_M_HU_PI_Item piItem);
 
+	void saveHUItem(@NonNull I_M_HU_Item huItem);
+
 	/**
 	 * @return default storage factory
 	 */

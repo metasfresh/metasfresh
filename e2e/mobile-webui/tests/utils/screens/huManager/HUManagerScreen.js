@@ -37,6 +37,7 @@ export const HUManagerScreen = {
     goBack: async () => await test.step(`${NAME} - Go back`, async () => {
         await HUManagerScreen.expectVisible();
         await page.locator(ID_BACK_BUTTON).tap();
+        await ApplicationsListScreen.waitForScreen();
     }),
 
     waitForHUInfoPanel: async () => await test.step(`${NAME} - Wait for HU Info Panel`, async () => {
