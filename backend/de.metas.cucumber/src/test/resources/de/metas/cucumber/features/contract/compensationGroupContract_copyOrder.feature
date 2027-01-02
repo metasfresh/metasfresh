@@ -165,6 +165,11 @@ Feature: Copying a sales order does not copy the contract's compensation group
     And the order identified by orderRecreated has 2 order lines
     And no C_Order_CompensationGroup exists for order "orderRecreated"
 
+    # The recreated order is dated today. Date it back into the contract's term, so the contract applies whatever day the test runs on.
+    And update order
+      | C_Order_ID     | DateOrdered |
+      | orderRecreated | 2026-07-01  |
+
     # ── completing the recreated order creates the contract's discount line again ──
     When the order identified by orderRecreated is completed
     Then the order identified by orderRecreated has 3 order lines
